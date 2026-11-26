@@ -11,6 +11,7 @@ const fs = require('fs');
 const path = require('path');
 const { createNotification } = require('../services/notificationService');
 const inventoryService = require('../services/inventoryService');
+const { getSupplierScope, canManageProduct } = require('../services/productAccess');
 
 const getFullUrl = (req, filePath) => {
   if (!filePath) return '';
@@ -213,7 +214,7 @@ const createAdminController = (database) => ({
       });
     } catch (err) {
       console.error('[admin] getDashboardStats:', err.message);
-      res.status(500).json({ message: 'Database error: ' + err.message });
+      res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
 
@@ -331,7 +332,7 @@ const createAdminController = (database) => ({
       });
     } catch (err) {
       console.error('[admin] getAnalytics:', err.message);
-      res.status(500).json({ message: 'Database error: ' + err.message });
+      res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
 
@@ -339,6 +340,7 @@ const createAdminController = (database) => ({
 
   getAllProducts: async (req, res) => {
     try {
+      const supplierId = await getSupplierScope(database, req);
       const products = await database.all(`
         SELECT p.product_id,
                p.product_name,
@@ -364,10 +366,10 @@ const createAdminController = (database) => ({
         LEFT JOIN product_variants pv ON p.product_id = pv.product_id
         LEFT JOIN inventory  i  ON pv.variant_id   = i.variant_id
         LEFT JOIN reviews    r  ON p.product_id   = r.product_id
-        WHERE p.product_status <> 'archived'
+        WHERE p.product_status <> 'archived' AND (CAST(? AS INTEGER) IS NULL OR p.supplier_id = ?)
         GROUP BY p.product_id
         ORDER BY p.created_at DESC
-      `);
+      `, [supplierId, supplierId]);
       
       const mapped = products.map(p => ({
         ...p,
@@ -376,7 +378,7 @@ const createAdminController = (database) => ({
       res.json(mapped);
     } catch (err) {
       console.error('[admin] getAllProducts:', err.message);
-      res.status(500).json({ message: 'Database error: ' + err.message });
+      res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
 
@@ -387,23 +389,28 @@ const createAdminController = (database) => ({
       );
       res.json(categories);
     } catch (err) {
-      res.status(500).json({ message: 'Database error: ' + err.message });
+      res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
 
   getSuppliers: async (req, res) => {
     try {
+      const supplierId = await getSupplierScope(database, req);
       const suppliers = await database.all(
-        `SELECT supplier_id, supplier_name FROM suppliers WHERE supplier_status = 'active' ORDER BY supplier_name`
+        `SELECT supplier_id, supplier_name FROM suppliers WHERE supplier_status = 'active' AND (CAST(? AS INTEGER) IS NULL OR supplier_id = ?) ORDER BY supplier_name`,
+        [supplierId, supplierId]
       );
       res.json(suppliers);
     } catch (err) {
-      res.status(500).json({ message: 'Database error: ' + err.message });
+      res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
 
   updateProduct: async (req, res) => {
     const { id } = req.params;
+    if (!await canManageProduct(database, req, id)) {
+      return res.status(403).json({ message: 'You cannot manage this product.' });
+    }
     const {
       product_name,
       brand,
@@ -782,12 +789,15 @@ const createAdminController = (database) => ({
     } catch (err) {
       await database.run('ROLLBACK');
       console.error('[admin] updateProduct:', err.message);
-      res.status(500).json({ message: 'Database error: ' + err.message });
+      res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
 
   setProductStatus: async (req, res) => {
     const { id } = req.params;
+    if (!await canManageProduct(database, req, id)) {
+      return res.status(403).json({ message: 'You cannot manage this product.' });
+    }
     const { status } = req.body;
     if (!['active', 'inactive', 'archived'].includes(status)) {
       return res.status(400).json({ message: 'Status must be active, inactive or archived' });
@@ -803,7 +813,7 @@ const createAdminController = (database) => ({
       }
       res.json({ message: `Product set to ${status}` });
     } catch (err) {
-      res.status(500).json({ message: 'Database error: ' + err.message });
+      res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
 
@@ -837,12 +847,15 @@ const createAdminController = (database) => ({
       res.json({ fileUrl: relativePath });
     } catch (err) {
       console.error('[admin] uploadFile:', err.message);
-      res.status(500).json({ message: 'Upload error: ' + err.message });
+      res.status(500).json({ message: 'Unable to upload this file.' });
     }
   },
 
   duplicateProduct: async (req, res) => {
     const { id } = req.params;
+    if (!await canManageProduct(database, req, id)) {
+      return res.status(403).json({ message: 'You cannot manage this product.' });
+    }
     try {
       const prod = await database.get('SELECT * FROM products WHERE product_id = ?', [id]);
       if (!prod) return res.status(404).json({ message: 'Product not found' });
@@ -987,7 +1000,7 @@ const createAdminController = (database) => ({
     } catch (err) {
       await database.run('ROLLBACK');
       console.error('[admin] duplicateProduct:', err.message);
-      res.status(500).json({ message: 'Database error: ' + err.message });
+      res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
 
@@ -1015,7 +1028,7 @@ const createAdminController = (database) => ({
       res.json(orders);
     } catch (err) {
       console.error('[admin] getAllOrders:', err.message);
-      res.status(500).json({ message: 'Database error: ' + err.message });
+      res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
 
@@ -1057,7 +1070,7 @@ const createAdminController = (database) => ({
       res.json({ ...order, items, requests });
     } catch (err) {
       console.error('[admin] getOrderById:', err.message);
-      res.status(500).json({ message: 'Database error: ' + err.message });
+      res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
 
@@ -1162,7 +1175,7 @@ const createAdminController = (database) => ({
         throw txErr;
       }
     } catch (err) {
-      res.status(500).json({ message: 'Database error: ' + err.message });
+      res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
 
@@ -1193,7 +1206,7 @@ const createAdminController = (database) => ({
       res.json(requests);
     } catch (err) {
       console.error('[admin] getAllRequests:', err.message);
-      res.status(500).json({ message: 'Database error: ' + err.message });
+      res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
 
@@ -1333,7 +1346,7 @@ const createAdminController = (database) => ({
       }
     } catch (err) {
       console.error('[admin] handleRequest:', err.message);
-      res.status(500).json({ message: 'Database error: ' + err.message });
+      res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
 
@@ -1360,7 +1373,7 @@ const createAdminController = (database) => ({
       res.json(customers);
     } catch (err) {
       console.error('[admin] getAllCustomers:', err.message);
-      res.status(500).json({ message: 'Database error: ' + err.message });
+      res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
 
@@ -1411,7 +1424,7 @@ const createAdminController = (database) => ({
       });
     } catch (err) {
       console.error('[admin] getCustomerById:', err.message);
-      res.status(500).json({ message: 'Database error: ' + err.message });
+      res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
 
@@ -1432,7 +1445,7 @@ const createAdminController = (database) => ({
       if (result.changes === 0) return res.status(404).json({ message: 'Customer not found' });
       res.json({ message: `Customer ${status === 'blocked' ? 'blocked' : 'activated'}` });
     } catch (err) {
-      res.status(500).json({ message: 'Database error: ' + err.message });
+      res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
 
@@ -1475,7 +1488,7 @@ const createAdminController = (database) => ({
       res.json(enriched);
     } catch (err) {
       console.error('[admin] getAllReviews:', err.message);
-      res.status(500).json({ message: 'Database error: ' + err.message });
+      res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
 
@@ -1547,7 +1560,7 @@ const createAdminController = (database) => ({
         throw err;
       }
     } catch (err) {
-      res.status(500).json({ message: 'Database error: ' + err.message });
+      res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
 
@@ -1580,7 +1593,7 @@ const createAdminController = (database) => ({
       });
     } catch (err) {
       console.error('[admin] getInventoryValue:', err.message);
-      res.status(500).json({ message: 'Database error: ' + err.message });
+      res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
 
@@ -1606,7 +1619,7 @@ const createAdminController = (database) => ({
       res.json(history);
     } catch (err) {
       console.error('[admin] getInventoryHistory:', err.message);
-      res.status(500).json({ message: 'Database error: ' + err.message });
+      res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
 
@@ -1635,7 +1648,7 @@ const createAdminController = (database) => ({
       res.json(alerts);
     } catch (err) {
       console.error('[admin] getAlerts:', err.message);
-      res.status(500).json({ message: 'Database error: ' + err.message });
+      res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
 
@@ -1675,7 +1688,7 @@ const createAdminController = (database) => ({
       res.json(inventoryList);
     } catch (err) {
       console.error('[admin] getInventory:', err.message);
-      res.status(500).json({ message: 'Database error: ' + err.message });
+      res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
 
@@ -1757,7 +1770,7 @@ const createAdminController = (database) => ({
       res.json(history);
     } catch (err) {
       console.error('[admin] getInventoryHistoryByVariant:', err.message);
-      res.status(500).json({ message: 'Database error: ' + err.message });
+      res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
 
@@ -1772,7 +1785,7 @@ const createAdminController = (database) => ({
       res.json({ message: 'Alert marked as resolved' });
     } catch (err) {
       console.error('[admin] resolveAlert:', err.message);
-      res.status(500).json({ message: 'Database error: ' + err.message });
+      res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
 
@@ -1839,7 +1852,7 @@ const createAdminController = (database) => ({
       res.json(formatted);
     } catch (err) {
       console.error('[admin] getSupplierPerformance error:', err.message);
-      res.status(500).json({ message: 'Database error: ' + err.message });
+      res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
 
@@ -1926,7 +1939,7 @@ const createAdminController = (database) => ({
       res.json(formatted);
     } catch (err) {
       console.error('[admin] getInventoryForecast error:', err.message);
-      res.status(500).json({ message: 'Database error: ' + err.message });
+      res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
 
@@ -2029,7 +2042,7 @@ const createAdminController = (database) => ({
       res.json(formatted);
     } catch (err) {
       console.error('[admin] getOperationsMetrics error:', err.message);
-      res.status(500).json({ message: 'Database error: ' + err.message });
+      res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
 
@@ -2161,7 +2174,7 @@ const createAdminController = (database) => ({
       });
     } catch (err) {
       console.error('[admin] getSalesAnalytics:', err.message);
-      res.status(500).json({ message: 'Database error: ' + err.message });
+      res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
 
@@ -2229,7 +2242,7 @@ const createAdminController = (database) => ({
       });
     } catch (err) {
       console.error('[admin] getOrderAnalytics:', err.message);
-      res.status(500).json({ message: 'Database error: ' + err.message });
+      res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
 
@@ -2357,7 +2370,7 @@ const createAdminController = (database) => ({
       });
     } catch (err) {
       console.error('[admin] getCustomerAnalytics:', err.message);
-      res.status(500).json({ message: 'Database error: ' + err.message });
+      res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
 
@@ -2466,7 +2479,7 @@ const createAdminController = (database) => ({
       });
     } catch (err) {
       console.error('[admin] getProductAnalytics:', err.message);
-      res.status(500).json({ message: 'Database error: ' + err.message });
+      res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
 
@@ -2521,7 +2534,7 @@ const createAdminController = (database) => ({
       });
     } catch (err) {
       console.error('[admin] getFunnelAnalytics:', err.message);
-      res.status(500).json({ message: 'Database error: ' + err.message });
+      res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
 
@@ -2589,7 +2602,7 @@ const createAdminController = (database) => ({
       });
     } catch (err) {
       console.error('[admin] getOperationalMetrics:', err.message);
-      res.status(500).json({ message: 'Database error: ' + err.message });
+      res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
 
@@ -2730,7 +2743,7 @@ const createAdminController = (database) => ({
       });
     } catch (err) {
       console.error('[supplier] getSupplierAnalytics:', err.message);
-      res.status(500).json({ message: 'Database error: ' + err.message });
+      res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
 
@@ -2815,9 +2828,9 @@ const createAdminController = (database) => ({
       });
     } catch (err) {
       console.error('[admin] getDashboardSummary:', err.message);
-      res.status(500).json({ message: 'Database error: ' + err.message });
+      res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
 });
 
-module.exports = { createAdminController };
+module.exports = { createAdminController: require('../services/controllerScope').scopeController(createAdminController) };

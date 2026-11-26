@@ -1,17 +1,26 @@
 const crypto = require('crypto');
 
 const createPaymentController = (database) => {
-  // Helper to check idempotency key
-  const checkIdempotency = async (key, type) => {
+  const simulatorEnabled = () => process.env.NODE_ENV !== 'production' && process.env.ENABLE_PAYMENT_SIMULATOR === 'true';
+  const validAmount = (value) => typeof value === 'number' && Number.isFinite(value) && value > 0 && value <= 10000000 && Math.abs(value * 100 - Math.round(value * 100)) < 0.00001;
+  const checkIdempotency = async (key, type, req) => {
     if (!key) return null;
-    if (type === 'payment') {
-      return await database.get("SELECT * FROM payments WHERE idempotency_key = ?", [key]);
-    } else if (type === 'refund') {
-      return await database.get("SELECT * FROM refunds WHERE idempotency_key = ?", [key]);
-    } else if (type === 'wallet') {
-      return await database.get("SELECT * FROM wallet_transactions WHERE idempotency_key = ?", [key]);
+    if (typeof key !== 'string' || key.length > 200) throw Object.assign(new Error('Invalid idempotency key'), { status: 400 });
+    const table = { payment: 'payments', refund: 'refunds', wallet: 'wallet_transactions' }[type];
+    const row = await database.get(`SELECT * FROM ${table} WHERE idempotency_key = ?`, [key]);
+    if (!row) return null;
+    let ownerId = row.user_id;
+    if (type === 'payment') ownerId = (await database.get('SELECT user_id FROM orders WHERE order_id = ?', [row.order_id]))?.user_id;
+    if (type === 'refund') ownerId = (await database.get('SELECT o.user_id FROM orders o JOIN payments p ON p.order_id = o.order_id WHERE p.payment_id = ?', [row.payment_id]))?.user_id;
+    const matches = type === 'payment'
+      ? String(row.order_id) === String(req.body.order_id) && row.payment_method === req.body.payment_method
+      : type === 'refund'
+        ? String(row.payment_id) === String(req.body.payment_id) && Number(row.amount) === req.body.amount && row.reason === req.body.reason
+        : Number(row.amount) === req.body.amount && String(row.user_id) === String(req.body.user_id);
+    if ((String(ownerId) !== String(req.userId) && req.role !== 'admin') || !matches) {
+      throw Object.assign(new Error('Idempotency key is already used for another request.'), { status: 409 });
     }
-    return null;
+    return row;
   };
 
   // Helper to log platform financial event
@@ -57,6 +66,9 @@ const createPaymentController = (database) => {
   return {
     // ─── Initiate Payment ───
     initiatePayment: async (req, res) => {
+      if (!simulatorEnabled() || req.role !== 'admin') {
+        return res.status(503).json({ message: 'Online payments are unavailable. Please use cash on delivery.' });
+      }
       const { order_id, payment_method } = req.body;
       const idempotencyKey = req.headers['x-idempotency-key'] || req.body.idempotency_key;
 
@@ -66,7 +78,7 @@ const createPaymentController = (database) => {
 
       try {
         // 1. Idempotency Check
-        const existing = await checkIdempotency(idempotencyKey, 'payment');
+        const existing = await checkIdempotency(idempotencyKey, 'payment', req);
         if (existing) {
           return res.status(200).json(existing);
         }
@@ -82,7 +94,7 @@ const createPaymentController = (database) => {
         }
 
         // 3. Check order paid status
-        if (order.payment_status === 'paid') {
+        if (['cancelled', 'returned'].includes(order.status) || ['paid', 'refunded', 'partially_refunded'].includes(order.payment_status)) {
           return res.status(400).json({ message: 'Order has already been paid.' });
         }
 
@@ -146,12 +158,15 @@ const createPaymentController = (database) => {
         }
       } catch (err) {
         console.error('[Payment initiate error]:', err.message);
-        return res.status(500).json({ message: 'Database error: ' + err.message });
+        return res.status(err.status || 500).json({ message: err.status ? err.message : 'Unable to complete payment operation.' });
       }
     },
 
     // ─── Simulate Gateway Payment Outcome ───
     simulatePayment: async (req, res) => {
+      if (!simulatorEnabled() || req.role !== 'admin') {
+        return res.status(503).json({ message: 'Online payments are unavailable. Please use cash on delivery.' });
+      }
       const { payment_id, outcome, failure_reason } = req.body;
 
       if (!payment_id || !outcome) {
@@ -225,7 +240,7 @@ const createPaymentController = (database) => {
           await database.run(
             `INSERT INTO order_events (order_id, status, message)
              VALUES (?, ?, ?)`,
-            [payment.order_id, orderStatus, `Order status synced. Payment: ${orderPaymentStatus}.`]
+            [payment.order_id, orderStatus === 'pending' ? 'placed' : orderStatus, `Order status synced. Payment: ${orderPaymentStatus}.`]
           );
 
           // 4. Financial Audit Event & Telemetry
@@ -237,12 +252,12 @@ const createPaymentController = (database) => {
             if (payment.payment_method === 'WALLET') {
               const walletRef = `order:${payment.order_id}`;
               const walletIdempotency = `wallet-debit-${payment.payment_id}`;
-              await database.run(
+              const walletInsert = await database.run(
                 `INSERT INTO wallet_transactions (user_id, type, amount, reference_id, idempotency_key)
                  VALUES (?, 'payment', ?, ?, ?)`,
                 [order.user_id, payment.amount, walletRef, walletIdempotency]
               );
-              const walletTxRow = await database.get("SELECT last_insert_rowid() AS id");
+              const walletTxRow = { id: walletInsert.lastID };
               await logFinancialEvent('wallet_transaction', walletTxRow.id, 'wallet_debited', 'system', { user_id: order.user_id, amount: payment.amount });
               await logTelemetryEvent('wallet_debit', order.user_id, null, null, { order_id: payment.order_id, amount: payment.amount });
             }
@@ -252,25 +267,26 @@ const createPaymentController = (database) => {
             const supplierGroups = {};
             orderItems.forEach(item => {
               if (!supplierGroups[item.supplier_id]) supplierGroups[item.supplier_id] = 0;
-              supplierGroups[item.supplier_id] += item.line_total;
+              supplierGroups[item.supplier_id] += Number(item.line_total);
             });
 
             const comms = await getCommissionSettings();
 
             for (const [supplierId, itemTotal] of Object.entries(supplierGroups)) {
-              let commission = (itemTotal * comms.pct / 100) + comms.flat;
+              let commission = (itemTotal * comms.pct / 100);
               if (commission < comms.min) commission = comms.min;
               if (commission > comms.max) commission = comms.max;
-              const netPayout = itemTotal - commission;
+              commission = Math.round(Math.min(Number(itemTotal), Math.max(0, commission)) * 100) / 100;
+              const flatFee = Math.round(Math.min(Math.max(0, Number(comms.flat)), Number(itemTotal) - commission) * 100) / 100;
+              const netPayout = Math.round((Number(itemTotal) - commission - flatFee) * 100) / 100;
 
               const payoutIdempotency = `payout-${payment.order_id}-${supplierId}`;
-              await database.run(
+              const payoutInsert = await database.run(
                 `INSERT INTO supplier_payouts (supplier_id, order_id, amount, commission_deducted, platform_fee_deducted, status, timeline, idempotency_key)
-                 VALUES (?, ?, ?, ?, ?, 'pending', ?, ?)`,
-                [supplierId, payment.order_id, netPayout, commission, comms.flat, JSON.stringify({ created_at: new Date() }), payoutIdempotency]
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+                [supplierId, payment.order_id, netPayout, commission, flatFee, order.status === 'delivered' ? 'scheduled' : 'pending', JSON.stringify({ created_at: new Date() }), payoutIdempotency]
               );
-
-              const payoutRow = await database.get("SELECT last_insert_rowid() AS id");
+              const payoutRow = { id: payoutInsert.lastID };
               await logFinancialEvent('payout', payoutRow.id, 'payout_created', 'system', { supplier_id: supplierId, amount: netPayout });
             }
           } else {
@@ -286,12 +302,15 @@ const createPaymentController = (database) => {
         }
       } catch (err) {
         console.error('[Payment simulation error]:', err.message);
-        return res.status(500).json({ message: 'Database error: ' + err.message });
+        return res.status(err.status || 500).json({ message: err.status ? err.message : 'Unable to complete payment operation.' });
       }
     },
 
     // ─── Switch Method & Retry Payment ───
     retryPayment: async (req, res) => {
+      if (!simulatorEnabled() || req.role !== 'admin') {
+        return res.status(503).json({ message: 'Online payments are unavailable. Please use cash on delivery.' });
+      }
       const { order_id, payment_method } = req.body;
       const idempotencyKey = req.headers['x-idempotency-key'] || req.body.idempotency_key;
 
@@ -301,7 +320,7 @@ const createPaymentController = (database) => {
 
       try {
         // 1. Idempotency Check
-        const existing = await checkIdempotency(idempotencyKey, 'payment');
+        const existing = await checkIdempotency(idempotencyKey, 'payment', req);
         if (existing) {
           return res.status(200).json(existing);
         }
@@ -315,7 +334,7 @@ const createPaymentController = (database) => {
           return res.status(403).json({ message: 'Forbidden.' });
         }
 
-        if (order.payment_status === 'paid') {
+        if (['cancelled', 'returned'].includes(order.status) || ['paid', 'refunded', 'partially_refunded'].includes(order.payment_status)) {
           return res.status(400).json({ message: 'Order is already paid.' });
         }
 
@@ -376,97 +395,82 @@ const createPaymentController = (database) => {
         }
       } catch (err) {
         console.error('[Payment retry error]:', err.message);
-        return res.status(500).json({ message: 'Database error: ' + err.message });
+        return res.status(err.status || 500).json({ message: err.status ? err.message : 'Unable to complete payment operation.' });
       }
     },
 
     // ─── Request Refund ───
     requestRefund: async (req, res) => {
       const { payment_id, amount, reason } = req.body;
-      const idempotencyKey = req.headers['x-idempotency-key'] || req.body.idempotency_key;
-
-      if (!payment_id || !amount || amount <= 0 || !reason) {
-        return res.status(400).json({ message: 'Payment ID, positive amount, and reason are required.' });
+      const key = req.headers['x-idempotency-key'] || req.body.idempotency_key;
+      if (!payment_id || !validAmount(amount) || typeof reason !== 'string' || !reason.trim()) {
+        return res.status(400).json({ message: 'Payment ID, positive amount and reason are required.' });
       }
-
+      let transaction = false;
       try {
-        const existing = await checkIdempotency(idempotencyKey, 'refund');
-        if (existing) {
-          return res.status(200).json(existing);
+        const existing = await checkIdempotency(key, 'refund', req);
+        if (existing) return res.status(200).json(existing);
+        await database.run('BEGIN TRANSACTION'); transaction = true;
+        const payment = await database.get('SELECT * FROM payments WHERE payment_id = ?' + (database.isPostgres ? ' FOR UPDATE' : ''), [payment_id]);
+        if (!payment || !['completed', 'captured', 'partially_refunded'].includes(payment.status)) {
+          await database.run('ROLLBACK'); transaction = false;
+          return res.status(400).json({ message: 'Refunds require a successful payment with a remaining balance.' });
         }
-
-        const payment = await database.get("SELECT * FROM payments WHERE payment_id = ?", [payment_id]);
-        if (!payment) {
-          return res.status(404).json({ message: 'Payment not found.' });
+        const order = await database.get('SELECT user_id FROM orders WHERE order_id = ?', [payment.order_id]);
+        if (!order || (String(order.user_id) !== String(req.userId) && req.role !== 'admin')) {
+          await database.run('ROLLBACK'); transaction = false;
+          return res.status(403).json({ message: 'You do not own this payment.' });
         }
-
-        if (payment.status !== 'completed' && payment.status !== 'captured') {
-          return res.status(400).json({ message: 'Refunds can only be requested on successful payments.' });
-        }
-
-        const order = await database.get("SELECT * FROM orders WHERE order_id = ?", [payment.order_id]);
-        if (order.user_id !== req.userId && req.role !== 'admin') {
-          return res.status(403).json({ message: 'Forbidden. You do not own this order.' });
-        }
-
-        // Sum existing refunds
-        const refundsSum = await database.get(
-          "SELECT SUM(amount) AS total FROM refunds WHERE payment_id = ? AND status IN ('requested', 'approved', 'processing', 'completed')",
-          [payment_id]
-        );
-        const totalRefunded = refundsSum ? (refundsSum.total || 0) : 0;
-        if (amount + totalRefunded > payment.amount) {
+        const used = await database.get("SELECT COALESCE(SUM(amount), 0) AS total FROM refunds WHERE payment_id = ? AND status IN ('requested','approved','processing','completed')", [payment_id]);
+        if (Math.round((Number(used.total) + amount) * 100) > Math.round(Number(payment.amount) * 100)) {
+          await database.run('ROLLBACK'); transaction = false;
           return res.status(400).json({ message: 'Refund amount exceeds captured payment total.' });
         }
-
-        const result = await database.run(
-          `INSERT INTO refunds (payment_id, amount, reason, status, idempotency_key)
-           VALUES (?, ?, ?, 'requested', ?)`,
-          [payment_id, amount, reason, idempotencyKey || null]
-        );
-        const refund_id = result.lastID;
-
-        await logFinancialEvent('refund', refund_id, 'refund_requested', 'customer', { payment_id, amount });
-        await logTelemetryEvent('refund_requested', req.userId, null, null, { payment_id, amount });
-
-        const newRefund = await database.get("SELECT * FROM refunds WHERE refund_id = ?", [refund_id]);
-        return res.status(201).json(newRefund);
-      } catch (err) {
-        console.error('[Refund request error]:', err.message);
-        return res.status(500).json({ message: 'Database error: ' + err.message });
+        const result = await database.run("INSERT INTO refunds (payment_id, amount, reason, status, idempotency_key) VALUES (?, ?, ?, 'requested', ?)", [payment_id, amount, reason, key || null]);
+        await logFinancialEvent('refund', result.lastID, 'refund_requested', 'customer', { payment_id, amount, user_id: req.userId });
+        const refund = await database.get('SELECT * FROM refunds WHERE refund_id = ?', [result.lastID]);
+        await database.run('COMMIT'); transaction = false;
+        return res.status(201).json(refund);
+      } catch (error) {
+        if (transaction) await database.run('ROLLBACK');
+        return res.status(error.status || 500).json({ message: error.status ? error.message : 'Unable to request refund. Please retry.' });
       }
     },
 
     // ─── Wallet Deposit ───
     walletDeposit: async (req, res) => {
-      const { amount } = req.body;
+      if (req.role !== 'admin') return res.status(403).json({ message: 'Wallet top-ups require verified settlement and are currently unavailable.' });
+      const { amount, user_id, reason } = req.body;
+      if (!Number.isInteger(user_id) || user_id < 1 || typeof reason !== 'string' || reason.trim().length < 10) {
+        return res.status(400).json({ message: 'A customer user_id and a reason of at least 10 characters are required for an audited adjustment.' });
+      }
       const idempotencyKey = req.headers['x-idempotency-key'] || req.body.idempotency_key;
 
-      if (!amount || amount <= 0) {
+      if (!validAmount(amount)) {
         return res.status(400).json({ message: 'Positive amount is required.' });
       }
 
       try {
-        const existing = await checkIdempotency(idempotencyKey, 'wallet');
+        const existing = await checkIdempotency(idempotencyKey, 'wallet', req);
         if (existing) {
           return res.status(200).json(existing);
         }
 
         const result = await database.run(
           `INSERT INTO wallet_transactions (user_id, type, amount, reference_id, idempotency_key)
-           VALUES (?, 'deposit', ?, 'manual_deposit', ?)`,
-          [req.userId, amount, idempotencyKey || null]
+           VALUES (?, 'adjustment_credit', ?, ?, ?)`,
+          [user_id, amount, `admin:${req.userId}:${reason.trim()}`, idempotencyKey || null]
         );
         const txId = result.lastID;
 
-        await logFinancialEvent('wallet_transaction', txId, 'wallet_credited', 'customer', { user_id: req.userId, amount });
+        await logFinancialEvent('wallet_transaction', txId, 'wallet_credited', 'admin', { user_id, amount, actor_user_id: req.userId, reason });
         await logTelemetryEvent('wallet_credit', req.userId, null, null, { amount });
 
         const tx = await database.get("SELECT * FROM wallet_transactions WHERE id = ?", [txId]);
         return res.status(201).json(tx);
       } catch (err) {
         console.error('[Wallet deposit error]:', err.message);
-        return res.status(500).json({ message: 'Database error: ' + err.message });
+        return res.status(err.status || 500).json({ message: err.status ? err.message : 'Unable to complete payment operation.' });
       }
     },
 
@@ -481,7 +485,7 @@ const createPaymentController = (database) => {
         const balance = ledgerSum ? (ledgerSum.balance || 0) : 0;
         return res.status(200).json({ balance });
       } catch (err) {
-        return res.status(500).json({ message: 'Database error: ' + err.message });
+        return res.status(err.status || 500).json({ message: err.status ? err.message : 'Unable to complete payment operation.' });
       }
     },
 
@@ -494,7 +498,7 @@ const createPaymentController = (database) => {
         );
         return res.status(200).json(list);
       } catch (err) {
-        return res.status(500).json({ message: 'Database error: ' + err.message });
+        return res.status(err.status || 500).json({ message: err.status ? err.message : 'Unable to complete payment operation.' });
       }
     },
 
@@ -522,7 +526,7 @@ const createPaymentController = (database) => {
 
         return res.status(200).json({ payments: paymentsList, refunds: refundsList });
       } catch (err) {
-        return res.status(500).json({ message: 'Database error: ' + err.message });
+        return res.status(err.status || 500).json({ message: err.status ? err.message : 'Unable to complete payment operation.' });
       }
     },
 
@@ -550,7 +554,7 @@ const createPaymentController = (database) => {
           return res.status(400).json({ message: 'Order is not a COD order.' });
         }
 
-        if (order.payment_status === 'paid') {
+        if (['cancelled', 'returned'].includes(order.status) || ['paid', 'refunded', 'partially_refunded'].includes(order.payment_status)) {
           return res.status(400).json({ message: 'COD cash has already been marked as collected for this order.' });
         }
 
@@ -583,7 +587,7 @@ const createPaymentController = (database) => {
           await database.run(
             `INSERT INTO order_events (order_id, status, message)
              VALUES (?, ?, ?)`,
-            [order_id, order.status, `COD cash collected by admin (ref: ${ref}). ${notes ? 'Notes: ' + notes : ''}`]
+            [order_id, order.status === 'pending' ? 'placed' : order.status, `COD cash collected by admin (ref: ${ref}). ${notes ? 'Notes: ' + notes : ''}`]
           );
 
           await logFinancialEvent('payment', payment_id, 'cod_cash_collected', 'admin', {
@@ -599,15 +603,17 @@ const createPaymentController = (database) => {
           const supplierGroups = {};
           orderItems.forEach(item => {
             if (!supplierGroups[item.supplier_id]) supplierGroups[item.supplier_id] = 0;
-            supplierGroups[item.supplier_id] += item.line_total;
+            supplierGroups[item.supplier_id] += Number(item.line_total);
           });
 
           const comms = await getCommissionSettings();
           for (const [supplierId, itemTotal] of Object.entries(supplierGroups)) {
-            let commission = (itemTotal * comms.pct / 100) + comms.flat;
+            let commission = (itemTotal * comms.pct / 100);
             if (commission < comms.min) commission = comms.min;
             if (commission > comms.max) commission = comms.max;
-            const netPayout = itemTotal - commission;
+            commission = Math.round(Math.min(Number(itemTotal), Math.max(0, commission)) * 100) / 100;
+              const flatFee = Math.round(Math.min(Math.max(0, Number(comms.flat)), Number(itemTotal) - commission) * 100) / 100;
+              const netPayout = Math.round((Number(itemTotal) - commission - flatFee) * 100) / 100;
 
             const payoutIdempotency = `payout-${order_id}-${supplierId}-cod`;
             // Only create if payout doesn't already exist
@@ -618,8 +624,8 @@ const createPaymentController = (database) => {
             if (!existingPayout) {
               await database.run(
                 `INSERT INTO supplier_payouts (supplier_id, order_id, amount, commission_deducted, platform_fee_deducted, status, timeline, idempotency_key)
-                 VALUES (?, ?, ?, ?, ?, 'pending', ?, ?)`,
-                [supplierId, order_id, netPayout, commission, comms.flat, JSON.stringify({ created_at: new Date() }), payoutIdempotency]
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+                [supplierId, order_id, netPayout, commission, flatFee, order.status === 'delivered' ? 'scheduled' : 'pending', JSON.stringify({ created_at: new Date() }), payoutIdempotency]
               );
             }
           }
@@ -638,10 +644,10 @@ const createPaymentController = (database) => {
         }
       } catch (err) {
         console.error('[COD collect error]:', err.message);
-        return res.status(500).json({ message: 'Database error: ' + err.message });
+        return res.status(err.status || 500).json({ message: err.status ? err.message : 'Unable to complete payment operation.' });
       }
     }
   };
 };
 
-module.exports = { createPaymentController };
+module.exports = { createPaymentController: require('../services/controllerScope').scopeController(createPaymentController) };

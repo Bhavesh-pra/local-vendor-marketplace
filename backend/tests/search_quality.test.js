@@ -7,7 +7,7 @@ const { createProductController } = require('../controllers/productController');
 async function runTests() {
   console.log('Starting Phase 4E Search Quality Tests in Isolation...');
 
-  const mainDbPath = path.join(__dirname, '../ecommerce.sqlite');
+  const mainDbPath = process.env.TEST_DATABASE_PATH || path.join(__dirname, '../ecommerce.sqlite');
   const testDbPath = path.join(__dirname, 'test_search_quality.sqlite');
 
   // Copy database file

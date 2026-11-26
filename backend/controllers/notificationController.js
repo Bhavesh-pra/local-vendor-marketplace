@@ -61,7 +61,7 @@ const createNotificationController = (database) => ({
         has_next
       });
     } catch (err) {
-      res.status(500).json({ message: 'Database error: ' + err.message });
+      res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
 
@@ -95,7 +95,7 @@ const createNotificationController = (database) => ({
 
       res.json({ message: 'Notification marked as read' });
     } catch (err) {
-      res.status(500).json({ message: 'Database error: ' + err.message });
+      res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
 
@@ -110,9 +110,9 @@ const createNotificationController = (database) => ({
 
       res.json({ message: 'All notifications marked as read' });
     } catch (err) {
-      res.status(500).json({ message: 'Database error: ' + err.message });
+      res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   }
 });
 
-module.exports = { createNotificationController };
+module.exports = { createNotificationController: require('../services/controllerScope').scopeController(createNotificationController) };

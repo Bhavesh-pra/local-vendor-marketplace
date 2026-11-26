@@ -9,6 +9,8 @@ for (const key of requiredEnv) {
   }
 }
 
+require('./securityConfig').validateJwtSecret(process.env.JWT_SECRET);
+
 const express = require('express');
 const path = require('path');
 const fs = require('fs');
@@ -139,6 +141,7 @@ let server;
 const initializeDbAndServer = async () => {
   try {
     const database = await initDb();
+    app.locals.database = database;
 
     const authController    = createAuthController(database);
     const productController = createProductController(database);

@@ -394,7 +394,7 @@ const createProductController = (database) => ({
     } catch (err) {
       await database.run('ROLLBACK');
       console.error('[productController] addProduct error:', err.message);
-      response.status(500).json({ message: 'Database error: ' + err.message });
+      response.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
 
@@ -493,7 +493,6 @@ const createProductController = (database) => ({
           p.slug,
           p.description,
           p.sku,
-          p.cost_price,
           p.selling_price,
           p.mrp,
           p.badge,
@@ -931,7 +930,7 @@ const createProductController = (database) => ({
       });
     } catch (err) {
       console.error('[productController] getProducts error:', err.message);
-      res.status(500).json({ message: 'Database error: ' + err.message });
+      res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
 
@@ -1033,7 +1032,7 @@ const createProductController = (database) => ({
       res.json(suggestions);
     } catch (err) {
       console.error('[productController] getProductSuggestions error:', err.message);
-      res.status(500).json({ message: 'Database error: ' + err.message });
+      res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
 
@@ -1076,19 +1075,8 @@ const createProductController = (database) => ({
         [product_id, product_id]
       );
       if (product) {
-        // Authenticated check to conditionally expose cost price values
-        const authHeader = req.headers['authorization'];
-        let role = null;
-        if (authHeader) {
-          try {
-            const jwtToken = authHeader.split(' ')[1];
-            const payload = require('jsonwebtoken').verify(jwtToken, process.env.JWT_SECRET || 'HELLO_WORLD');
-            role = payload?.role;
-          } catch (e) {
-            // Ignore verification error for public route
-          }
-        }
-        const isPrivileged = (role === 'admin' || role === 'supplier');
+        const isPrivileged = req.role === 'admin' || (req.role === 'supplier' && await require('../services/productAccess').canManageProduct(database, req, product.product_id));
+        if (product.product_status !== 'active' && !isPrivileged) return res.status(404).json({ message: 'Product not found' });
 
         const baseProduct = {
           ...product,
@@ -1261,7 +1249,7 @@ const createProductController = (database) => ({
       }
     } catch (err) {
       console.error('[productController] getProduct error:', err.message);
-      res.status(500).json({ message: 'Database error: ' + err.message });
+      res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
 
@@ -1498,9 +1486,9 @@ const createProductController = (database) => ({
       });
     } catch (err) {
       console.error('[productController] getRecommendations error:', err.message);
-      res.status(500).json({ message: 'Database error: ' + err.message });
+      res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
 });
 
-module.exports = { createProductController };
+module.exports = { createProductController: require('../services/controllerScope').scopeController(createProductController) };

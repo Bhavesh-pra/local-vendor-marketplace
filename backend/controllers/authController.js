@@ -66,7 +66,7 @@ const createAuthController = (database) => {
         }
 
         const dbUser = await database.get(
-          `SELECT user_id, username, email, password_hash, role, status
+          `SELECT user_id, username, email, password_hash, role, status, session_version
            FROM users
            WHERE lower(email) = ?`,
           [normalizedEmail],
@@ -74,7 +74,7 @@ const createAuthController = (database) => {
 
         if (dbUser === undefined) {
           logger.logAuthFailure(normalizedEmail, 'Account not found', { ipAddress });
-          return response.status(400).json({ error: 'No account found with this email' });
+          return response.status(400).json({ error: 'Invalid email or password' });
         }
 
         if (dbUser.status !== 'active') {
@@ -84,14 +84,15 @@ const createAuthController = (database) => {
 
         const passwordIsMatched = await bcrypt.compare(password, dbUser.password_hash);
         if (!passwordIsMatched) {
-          logger.logAuthFailure(normalizedEmail, 'Incorrect password', { ipAddress });
-          return response.status(400).json({ error: 'Incorrect password' });
+          logger.logAuthFailure(normalizedEmail, 'Invalid email or password', { ipAddress });
+          return response.status(400).json({ error: 'Invalid email or password' });
         }
 
         const payload = {
           userId: dbUser.user_id,
           username: dbUser.username,
           role: dbUser.role,
+          sessionVersion: dbUser.session_version || 0,
         };
 
         const jwtToken = sessionService.generateAccessToken(payload);
@@ -161,4 +162,4 @@ const createAuthController = (database) => {
   };
 };
 
-module.exports = { createAuthController };
+module.exports = { createAuthController: require('../services/controllerScope').scopeController(createAuthController) };

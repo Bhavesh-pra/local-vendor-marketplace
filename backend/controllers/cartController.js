@@ -15,7 +15,7 @@ const createCartController = (database) => ({
       );
       res.status(201).json({ cart_id: result.lastID, user_id: req.userId });
     } catch (err) {
-      res.status(500).json({ message: 'Database error: ' + err.message });
+      res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
 
@@ -27,7 +27,7 @@ const createCartController = (database) => ({
       );
       res.json(carts);
     } catch (err) {
-      res.status(500).json({ message: 'Database error: ' + err.message });
+      res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
 
@@ -73,7 +73,7 @@ const createCartController = (database) => ({
         `SELECT pv.product_id, COALESCE(pv.price_override, p.selling_price) AS unit_price 
          FROM product_variants pv 
          JOIN products p ON pv.product_id = p.product_id 
-         WHERE pv.variant_id = ? AND pv.status = 'active'`,
+         WHERE pv.variant_id = ? AND pv.status = 'active' AND p.product_status = 'active'`,
         [variant_id]
       );
       if (!variant) {
@@ -101,7 +101,7 @@ const createCartController = (database) => ({
         res.json({ cart_item_id: result.lastID, cart_id, product_id: variant.product_id, variant_id, quantity: parsedQty });
       }
     } catch (err) {
-      res.status(500).json({ message: 'Database error: ' + err.message });
+      res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
 
@@ -128,7 +128,7 @@ const createCartController = (database) => ({
           return res.status(403).json({ message: 'Unauthorized access to cart' });
         }
       } catch (err) {
-        return res.status(500).json({ message: 'Database error: ' + err.message });
+        return res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
       }
     }
 
@@ -163,7 +163,7 @@ const createCartController = (database) => ({
       `, [targetCartId]);
       res.json(items);
     } catch (err) {
-      res.status(500).json({ message: 'Database error: ' + err.message });
+      res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
 
@@ -207,7 +207,7 @@ const createCartController = (database) => ({
       `, [cart_id]);
       res.json(items);
     } catch (err) {
-      res.status(500).json({ message: 'Database error: ' + err.message });
+      res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
 
@@ -242,7 +242,7 @@ const createCartController = (database) => ({
       );
       res.json({ cart_item_id, quantity: parsedQty });
     } catch (err) {
-      res.status(500).json({ message: 'Database error: ' + err.message });
+      res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
 
@@ -266,7 +266,7 @@ const createCartController = (database) => ({
       await database.run('DELETE FROM cart_items WHERE cart_item_id = ?', [cart_item_id]);
       res.json({ message: 'Cart item removed successfully', cart_item_id });
     } catch (err) {
-      res.status(500).json({ message: 'Database error: ' + err.message });
+      res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
 
@@ -302,7 +302,7 @@ const createCartController = (database) => ({
       `, [req.userId]);
       res.json(items);
     } catch (err) {
-      res.status(500).json({ message: 'Database error: ' + err.message });
+      res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
 
@@ -355,7 +355,7 @@ const createCartController = (database) => ({
       try {
         await database.run('ROLLBACK');
       } catch (e) {}
-      res.status(500).json({ message: 'Database error: ' + err.message });
+      res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
 
@@ -372,7 +372,7 @@ const createCartController = (database) => ({
       await database.run('DELETE FROM saved_items WHERE id = ?', [id]);
       res.json({ message: 'Saved item removed successfully', id });
     } catch (err) {
-      res.status(500).json({ message: 'Database error: ' + err.message });
+      res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
 
@@ -449,7 +449,7 @@ const createCartController = (database) => ({
       try {
         await database.run('ROLLBACK');
       } catch (e) {}
-      res.status(500).json({ message: 'Database error: ' + err.message });
+      res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
   getCartSummary: async (req, res) => {
@@ -458,9 +458,9 @@ const createCartController = (database) => ({
       const summary = await calculateOrderSummary(database, req.userId, req.query.coupon_code);
       res.json(summary);
     } catch (err) {
-      res.status(500).json({ message: 'Database error: ' + err.message });
+      res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
 });
 
-module.exports = { createCartController };
+module.exports = { createCartController: require('../services/controllerScope').scopeController(createCartController) };

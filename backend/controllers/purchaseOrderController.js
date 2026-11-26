@@ -379,4 +379,4 @@ const createPurchaseOrderController = (database) => {
   };
 };
 
-module.exports = { createPurchaseOrderController };
+module.exports = { createPurchaseOrderController: require('../services/controllerScope').scopeController(createPurchaseOrderController) };

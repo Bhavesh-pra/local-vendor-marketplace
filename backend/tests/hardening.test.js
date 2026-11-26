@@ -36,7 +36,7 @@ async function runTests() {
         email TEXT NOT NULL,
         password_hash TEXT NOT NULL,
         role TEXT NOT NULL,
-        status TEXT NOT NULL
+        status TEXT NOT NULL, session_version INTEGER NOT NULL DEFAULT 0
       )
     `);
 

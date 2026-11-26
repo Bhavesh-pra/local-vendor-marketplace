@@ -77,6 +77,7 @@ export default function Login() {
         username: data.username,
         role: data.role,
         token: data.jwtToken,
+        refreshToken: data.refreshToken,
       });
 
       showToast('success', `Welcome back, ${data.username}!`);

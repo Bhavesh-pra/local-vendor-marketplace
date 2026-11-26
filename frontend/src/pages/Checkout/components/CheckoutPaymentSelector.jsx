@@ -18,30 +18,30 @@ export function CheckoutPaymentSelector({ selectedMethod, onChange }) {
     {
       id: 'COD',
       label: 'Cash on Delivery (COD)',
-      description: 'Pay with cash or UPI upon delivery',
+      description: 'Pay with cash upon delivery',
       icon: Landmark,
       enabled: true
     },
     {
       id: 'UPI',
       label: 'UPI / Net Banking',
-      description: 'Pay instantly using any UPI app',
+      description: 'Online payments are currently unavailable',
       icon: Smartphone,
-      enabled: true
+      enabled: false
     },
     {
       id: 'CARD',
       label: 'Debit / Credit Card',
-      description: 'Visa, Mastercard, RuPay & Maestro',
+      description: 'Card payments are currently unavailable',
       icon: CreditCard,
-      enabled: true
+      enabled: false
     },
     {
       id: 'WALLET',
       label: 'Internal Wallet',
-      description: walletBalance !== null ? `Balance: ₹${walletBalance.toFixed(2)}` : 'Pay instantly from your wallet balance',
+      description: walletBalance !== null ? `Balance: ₹${Number(walletBalance).toFixed(2)}` : 'Pay instantly from your wallet balance',
       icon: Wallet,
-      enabled: true
+      enabled: false
     }
   ];
 

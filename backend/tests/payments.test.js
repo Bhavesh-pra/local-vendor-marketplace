@@ -19,9 +19,11 @@ const mockResponse = () => {
 };
 
 async function runTests() {
+  process.env.NODE_ENV = 'test';
+  process.env.ENABLE_PAYMENT_SIMULATOR = 'true';
   console.log('Starting Phase 8 Mock Payment Ecosystem Tests...');
 
-  const mainDbPath = path.join(__dirname, '../ecommerce.sqlite');
+  const mainDbPath = process.env.TEST_DATABASE_PATH || path.join(__dirname, '../ecommerce.sqlite');
   const testDbPath = path.join(__dirname, 'test_payments.sqlite');
 
   // Copy database file to avoid cluttering main db
@@ -240,7 +242,7 @@ async function runTests() {
       body: { order_id: 801, payment_method: 'CARD', idempotency_key: 'idem-pay-801' },
       headers: { 'x-idempotency-key': 'idem-pay-801' },
       userId: 999,
-      role: 'customer'
+      role: 'admin'
     };
     const res1 = mockResponse();
     await paymentCtrl.initiatePayment(req1, res1);
@@ -280,7 +282,7 @@ async function runTests() {
       body: { order_id: 802, payment_method: 'WALLET', idempotency_key: 'idem-pay-802' },
       headers: {},
       userId: 999,
-      role: 'customer'
+      role: 'admin'
     };
     const resPayW = mockResponse();
     await paymentCtrl.initiatePayment(reqPayW, resPayW);
@@ -290,10 +292,10 @@ async function runTests() {
 
     // Deposit wallet funds
     const reqDep = {
-      body: { amount: 2000, idempotency_key: 'idem-dep-1' },
+      body: { amount: 2000, user_id: 999, reason: 'Isolated test cash adjustment', idempotency_key: 'idem-dep-1' },
       headers: {},
       userId: 999,
-      role: 'customer'
+      role: 'admin'
     };
     const resDep = mockResponse();
     await paymentCtrl.walletDeposit(reqDep, resDep);
@@ -311,6 +313,7 @@ async function runTests() {
 
     // ─── Test 3: Simulate Success, sync states, create payouts ───
     const reqSim = {
+      role: 'admin',
       body: { payment_id: payment.payment_id, outcome: 'success' }
     };
     const resSim = mockResponse();
@@ -334,7 +337,7 @@ async function runTests() {
       throw new Error(`Expected initial payout status to be pending, got: ${payout.status}`);
     }
     // commission: 10% of 1000 = 100, + 15 fee = 115. Payout net: 1000 - 115 = 885.
-    if (payout.amount !== 885 || payout.commission_deducted !== 115) {
+    if (payout.amount !== 885 || payout.commission_deducted !== 100 || payout.platform_fee_deducted !== 15) {
       throw new Error(`Expected payout net ₹885, got ₹${payout.amount}. Commission got ₹${payout.commission_deducted}`);
     }
 
@@ -385,7 +388,7 @@ async function runTests() {
       body: { payment_id: payment.payment_id, amount: 400, reason: 'damaged item', idempotency_key: 'idem-ref-400' },
       headers: {},
       userId: 999,
-      role: 'customer'
+      role: 'admin'
     };
     const resRef = mockResponse();
     await paymentCtrl.requestRefund(reqRef, resRef);
@@ -396,7 +399,7 @@ async function runTests() {
 
     // Approve the refund
     const reqAppr = {
-      body: { refund_id: refund.refund_id, outcome: 'approved' },
+      body: { refund_id: refund.refund_id, outcome: 'approved', settlement_reference: 'test-transfer-001' },
       role: 'admin'
     };
     const resAppr = mockResponse();

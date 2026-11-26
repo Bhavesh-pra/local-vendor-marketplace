@@ -15,7 +15,7 @@ async function assert(condition, message) {
 async function runTests() {
   console.log('Starting Phase 5D coupon verification tests...');
 
-  const mainDbPath = path.join(__dirname, '../ecommerce.sqlite');
+  const mainDbPath = process.env.TEST_DATABASE_PATH || path.join(__dirname, '../ecommerce.sqlite');
   const testDbPath = path.join(__dirname, 'test_coupons.sqlite');
 
   if (fs.existsSync(testDbPath)) {

@@ -7,7 +7,7 @@ const { createAdminController } = require('../controllers/adminController');
 async function runTests() {
   console.log('Starting Phase 6A Dashboard Stats Tests...');
 
-  const mainDbPath = path.join(__dirname, '../ecommerce.sqlite');
+  const mainDbPath = process.env.TEST_DATABASE_PATH || path.join(__dirname, '../ecommerce.sqlite');
   const testDbPath = path.join(__dirname, 'test_dashboard.sqlite');
 
   // Copy database file to avoid cluttering main db

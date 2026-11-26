@@ -45,19 +45,45 @@ axiosInstance.interceptors.request.use(
   (error) => Promise.reject(error)
 );
 
-/** Response interceptor — handle 401 globally */
+let refreshPromise = null;
+export function saveRefreshToken(value) {
+  try { if (value) sessionStorage.setItem('refreshToken', value); else sessionStorage.removeItem('refreshToken'); } catch { /* Storage may be disabled. */ }
+}
+function readRefreshToken() {
+  try { return sessionStorage.getItem('refreshToken'); } catch { return null; }
+}
+export async function logoutSession(token) {
+  const refreshToken = readRefreshToken();
+  saveRefreshToken(null);
+  await axios.post(`${import.meta.env.VITE_API_BASE_URL || ''}/logout/`, { refreshToken }, { headers: { Authorization: `Bearer ${token}` } });
+}
 axiosInstance.interceptors.response.use(
-  (response) => response,
-  (error) => {
-    if (error.response?.status === 401) {
-      // Clear persisted token on authentication failure.
-      // AuthContext state reset is the page/component's responsibility.
-      setAuthToken(null);
-      removeItem('token');
-      removeItem('user');
+  response => response,
+  async error => {
+    const config = error.config;
+    if (error.response?.status !== 401) return Promise.reject(error);
+    const refreshToken = readRefreshToken();
+    if (refreshToken && config && !config._retried) {
+      config._retried = true;
+      try {
+        if (!refreshPromise) {
+          refreshPromise = axios.post(`${import.meta.env.VITE_API_BASE_URL || ''}/refresh/`, { refreshToken })
+            .then(({ data }) => {
+              setAuthToken(data.jwtToken);
+              saveRefreshToken(data.refreshToken);
+              window.dispatchEvent(new CustomEvent('auth-refreshed', { detail: data }));
+              return data.jwtToken;
+            }).finally(() => { refreshPromise = null; });
+        }
+        config.headers.Authorization = `Bearer ${await refreshPromise}`;
+        return axiosInstance(config);
+      } catch { /* Clear expired session below. */ }
     }
+    setAuthToken(null);
+    saveRefreshToken(null);
+    removeItem('token'); removeItem('user');
+    window.dispatchEvent(new Event('auth-expired'));
     return Promise.reject(error);
   }
 );
-
 export default axiosInstance;

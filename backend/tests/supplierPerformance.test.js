@@ -20,7 +20,7 @@ const mockResponse = () => {
 async function runTests() {
   console.log('Starting Phase 6D Supplier Performance Tests...');
 
-  const mainDbPath = path.join(__dirname, '../ecommerce.sqlite');
+  const mainDbPath = process.env.TEST_DATABASE_PATH || path.join(__dirname, '../ecommerce.sqlite');
   const testDbPath = path.join(__dirname, 'test_supplier_performance.sqlite');
 
   // Copy database file to avoid cluttering main db

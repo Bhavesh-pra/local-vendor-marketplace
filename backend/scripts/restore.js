@@ -4,7 +4,9 @@ const { open } = require('sqlite');
 const sqlite3 = require('sqlite3');
 
 async function restore(backupFileName) {
-  const dbPath = path.join(__dirname, '../ecommerce.sqlite');
+  if (process.env.USE_POSTGRES === 'true') throw new Error('SQLite restore cannot restore PostgreSQL. Use the managed PostgreSQL restore workflow.');
+  const dbPath = process.env.DATABASE_PATH === ':memory:' ? null : (process.env.DATABASE_PATH ? path.resolve(__dirname, process.env.DATABASE_PATH) : path.join(__dirname, '../ecommerce.sqlite'));
+  if (!dbPath) throw new Error('Cannot restore to an in-memory database.');
   const backupDir = path.join(__dirname, '../backups');
   
   if (!backupFileName) {

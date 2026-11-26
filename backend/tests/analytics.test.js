@@ -20,7 +20,7 @@ const mockResponse = () => {
 async function runTests() {
   console.log('Starting Phase 7 Analytics Tests...');
 
-  const mainDbPath = path.join(__dirname, '../ecommerce.sqlite');
+  const mainDbPath = process.env.TEST_DATABASE_PATH || path.join(__dirname, '../ecommerce.sqlite');
   const testDbPath = path.join(__dirname, 'test_analytics.sqlite');
 
   // Copy database file to avoid schema bootstrap

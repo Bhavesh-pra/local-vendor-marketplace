@@ -36,24 +36,9 @@ export function WalletDashboard() {
 
   const handleDepositSubmit = async (e) => {
     if (e) e.preventDefault();
-    const parsedAmount = parseFloat(depositAmount);
-    if (isNaN(parsedAmount) || parsedAmount <= 0) {
-      showToast('error', 'Please enter a valid deposit amount.');
-      return;
-    }
+    showToast('info', 'Wallet top-ups are currently unavailable.');
+    return;
 
-    setDepositing(true);
-    const key = `deposit-${Date.now()}`;
-    try {
-      await walletDeposit(parsedAmount, key);
-      showToast('success', `Successfully deposited ${formatCurrency(parsedAmount)} to your wallet!`);
-      setDepositAmount('');
-      await fetchWalletDetails();
-    } catch (err) {
-      showToast('error', 'Deposit failed: ' + (err.response?.data?.message || err.message));
-    } finally {
-      setDepositing(false);
-    }
   };
 
   const applyPreset = (amount) => {
@@ -94,6 +79,7 @@ export function WalletDashboard() {
           {/* Deposit panel */}
           <div className="wallet-card glassmorphism deposit-card">
             <h3 className="card-title">Add Funds</h3>
+            <p>Wallet top-ups are unavailable until verified payment processing is enabled. Your balance and transaction history remain available.</p>
             <form onSubmit={handleDepositSubmit} className="deposit-form">
               <div className="form-group">
                 <label className="form-label" htmlFor="deposit-amount-input">Amount (INR):</label>
@@ -108,7 +94,7 @@ export function WalletDashboard() {
                     placeholder="Enter amount to add"
                     value={depositAmount}
                     onChange={(e) => setDepositAmount(e.target.value)}
-                    disabled={depositing}
+                    disabled={true}
                   />
                 </div>
               </div>
@@ -120,7 +106,7 @@ export function WalletDashboard() {
                     type="button"
                     className="preset-btn"
                     onClick={() => applyPreset(amt)}
-                    disabled={depositing}
+                    disabled={true}
                   >
                     +₹{amt}
                   </button>
@@ -130,7 +116,7 @@ export function WalletDashboard() {
               <button
                 type="submit"
                 className="deposit-submit-btn"
-                disabled={depositing}
+                disabled={true}
               >
                 {depositing ? (
                   <>

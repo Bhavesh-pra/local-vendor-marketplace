@@ -36,7 +36,9 @@ const corsOptions = {
     
     // In development mode, allow localhost/127.0.0.1
     if (process.env.NODE_ENV !== 'production') {
-      if (origin.startsWith('http://localhost') || origin.startsWith('http://127.0.0.1')) {
+      let parsed;
+      try { parsed = new URL(origin); } catch { return callback(new Error('Not allowed by CORS')); }
+      if (parsed.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(parsed.hostname)) {
         return callback(null, true);
       }
     }
@@ -154,11 +156,11 @@ const validateUploadedFile = (fileName, fileData, allowedTypes = ['image', 'vide
   }
   // WebP: RIFF ... WEBP (starts with 52 49 46 46 "RIFF")
   else if (ext === '.webp') {
-    verified = hex.startsWith('52494646');
+    verified = buffer.length >= 12 && buffer.toString('ascii', 0, 4) === 'RIFF' && buffer.toString('ascii', 8, 12) === 'WEBP';
   }
   // MP4: 00 00 00 (starts with ftype box, e.g., 00 00 00 18 66 74 79 70 or similar)
   else if (ext === '.mp4') {
-    verified = hex.substring(8, 16) === '66747970' || hex.startsWith('000000');
+    verified = buffer.length >= 12 && buffer.toString('ascii', 4, 8) === 'ftyp' && buffer.readUInt32BE(0) >= 12 && buffer.readUInt32BE(0) <= buffer.length;
   }
 
   if (!verified) {

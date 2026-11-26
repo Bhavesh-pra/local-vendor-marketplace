@@ -77,7 +77,7 @@ const createReviewController = (database) => ({
         has_next
       });
     } catch (err) {
-      res.status(500).json({ message: 'Database error: ' + err.message });
+      res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
 
@@ -88,7 +88,7 @@ const createReviewController = (database) => ({
       const result = await checkReviewEligibility(database, userId, product_id);
       res.json(result);
     } catch (err) {
-      res.status(500).json({ message: 'Database error: ' + err.message });
+      res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
 
@@ -147,7 +147,7 @@ const createReviewController = (database) => ({
         throw err;
       }
     } catch (err) {
-      res.status(500).json({ message: 'Database error: ' + err.message });
+      res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
 
@@ -213,7 +213,7 @@ const createReviewController = (database) => ({
         throw err;
       }
     } catch (err) {
-      res.status(500).json({ message: 'Database error: ' + err.message });
+      res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
 
@@ -236,7 +236,7 @@ const createReviewController = (database) => ({
       await database.run('DELETE FROM reviews WHERE review_id = ?', [review_id]);
       res.json({ message: 'Review deleted successfully' });
     } catch (err) {
-      res.status(500).json({ message: 'Database error: ' + err.message });
+      res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
 
@@ -287,7 +287,7 @@ const createReviewController = (database) => ({
         throw err;
       }
     } catch (err) {
-      res.status(500).json({ message: 'Database error: ' + err.message });
+      res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
 
@@ -318,9 +318,9 @@ const createReviewController = (database) => ({
       res.json({ fileUrl: relativePath });
     } catch (err) {
       console.error('[review] uploadReviewMedia:', err.message);
-      res.status(500).json({ message: 'Upload error: ' + err.message });
+      res.status(500).json({ message: 'Unable to upload this file.' });
     }
   }
 });
 
-module.exports = { createReviewController };
+module.exports = { createReviewController: require('../services/controllerScope').scopeController(createReviewController) };

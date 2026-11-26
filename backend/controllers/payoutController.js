@@ -29,7 +29,8 @@ const createPayoutController = (database) => {
   return {
     // ─── Supplier Payout Dashboard Summaries ───
     getSupplierPayouts: async (req, res) => {
-      let supplierId = req.userId;
+      const supplier = await database.get('SELECT supplier_id FROM suppliers WHERE user_id = ?', [req.userId]);
+      let supplierId = supplier?.supplier_id ?? -1;
       if (req.role === 'admin' && req.query.supplier_id) {
         supplierId = parseInt(req.query.supplier_id, 10);
       }
@@ -56,11 +57,9 @@ const createPayoutController = (database) => {
 
         // Refund impact (sum of completed refunds related to this supplier's products)
         const refundImpact = await database.get(
-          `SELECT SUM(r.amount) AS total
-           FROM refunds r
-           JOIN payments p ON r.payment_id = p.payment_id
-           JOIN order_items oi ON p.order_id = oi.order_id
-           WHERE oi.supplier_id = ? AND r.status = 'completed'`,
+          `SELECT SUM(r.amount * COALESCE((SELECT SUM(oi.line_total) FROM order_items oi WHERE oi.order_id = p.order_id AND oi.supplier_id = ?), 0) /
+            NULLIF((SELECT SUM(oi.line_total) FROM order_items oi WHERE oi.order_id = p.order_id), 0)) AS total
+           FROM refunds r JOIN payments p ON r.payment_id = p.payment_id WHERE r.status = 'completed'`,
           [supplierId]
         );
 
@@ -97,7 +96,7 @@ const createPayoutController = (database) => {
         });
       } catch (err) {
         console.error('[Supplier payouts error]:', err.message);
-        return res.status(500).json({ message: 'Database error: ' + err.message });
+        return res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
       }
     },
 
@@ -159,7 +158,8 @@ const createPayoutController = (database) => {
           `SELECT sp.*, o.order_number, u.username AS supplier_name
            FROM supplier_payouts sp
            JOIN orders o ON sp.order_id = o.order_id
-           JOIN users u ON sp.supplier_id = u.user_id
+           JOIN suppliers s ON sp.supplier_id = s.supplier_id
+           JOIN users u ON s.user_id = u.user_id
            ORDER BY sp.created_at DESC`
         );
 
@@ -183,7 +183,7 @@ const createPayoutController = (database) => {
         });
       } catch (err) {
         console.error('[Admin finance metrics error]:', err.message);
-        return res.status(500).json({ message: 'Database error: ' + err.message });
+        return res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
       }
     },
 
@@ -195,6 +195,10 @@ const createPayoutController = (database) => {
 
       const { commission_percentage, fixed_transaction_fee, minimum_commission, maximum_commission } = req.body;
 
+      const values = [commission_percentage, fixed_transaction_fee, minimum_commission, maximum_commission];
+      if (values.some(value => value !== undefined && (typeof value !== 'number' || !Number.isFinite(value) || value < 0)) || commission_percentage > 100 || (minimum_commission !== undefined && maximum_commission !== undefined && minimum_commission > maximum_commission)) {
+        return res.status(400).json({ message: 'Commission values must be finite and nonnegative, percentage at most 100, and minimum no greater than maximum.' });
+      }
       try {
         await database.run('BEGIN TRANSACTION');
         try {
@@ -217,7 +221,7 @@ const createPayoutController = (database) => {
           throw trxErr;
         }
       } catch (err) {
-        return res.status(500).json({ message: 'Database error: ' + err.message });
+        return res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
       }
     },
 
@@ -272,7 +276,7 @@ const createPayoutController = (database) => {
         }
       } catch (err) {
         console.error('[Trigger payout error]:', err.message);
-        return res.status(500).json({ message: 'Database error: ' + err.message });
+        return res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
       }
     },
 
@@ -282,8 +286,8 @@ const createPayoutController = (database) => {
         return res.status(403).json({ message: 'Forbidden. Admin access required.' });
       }
 
-      const { refund_id, outcome, rejection_reason, admin_notes } = req.body;
-      if (!refund_id || !outcome) {
+      const { refund_id, outcome, rejection_reason, admin_notes, settlement_reference } = req.body;
+      if (!refund_id || !['approved', 'rejected'].includes(outcome)) {
         return res.status(400).json({ message: 'Refund ID and outcome (approved/rejected) are required.' });
       }
 
@@ -293,12 +297,29 @@ const createPayoutController = (database) => {
           return res.status(404).json({ message: 'Refund record not found.' });
         }
 
-        if (refund.status !== 'requested') {
+        if (refund.status !== 'requested' && !(refund.status === 'approved' && outcome === 'approved')) {
           return res.status(400).json({ message: `Refund is already processed with status: ${refund.status}` });
         }
 
         const payment = await database.get('SELECT * FROM payments WHERE payment_id = ?', [refund.payment_id]);
         const order = await database.get('SELECT * FROM orders WHERE order_id = ?', [payment.order_id]);
+
+        if (outcome === 'approved' && payment.payment_method !== 'WALLET' && !settlement_reference) {
+          if (refund.status === 'approved') return res.status(400).json({ message: 'Enter the actual transfer or cash receipt reference to confirm settlement.' });
+          await database.run('BEGIN TRANSACTION');
+          try {
+            const claimed = await database.run("UPDATE refunds SET status = 'approved', updated_at = datetime('now') WHERE refund_id = ? AND status = 'requested'", [refund_id]);
+            if (claimed.changes !== 1) throw new Error('Refund already processed');
+            await database.run(`INSERT INTO refund_disbursements (refund_id, order_id, user_id, payment_method, amount, status, notes, idempotency_key)
+              VALUES (?, ?, ?, ?, ?, 'pending_manual', ?, ?)`, [refund_id, payment.order_id, order.user_id, payment.payment_method, refund.amount, admin_notes || 'Awaiting actual disbursement', `disbursement-refund-${refund_id}`]);
+            await logFinancialEvent('refund', refund_id, 'refund_approved_pending_disbursement', 'admin', { admin_id: req.userId });
+            await database.run('COMMIT');
+            return res.json({ status: 'approved', message: 'Refund approved; disbursement is still required.', refund_destination: { method: payment.payment_method, status: 'pending_manual', requires_manual_action: true } });
+          } catch (error) { await database.run('ROLLBACK'); throw error; }
+        }
+        if (settlement_reference && (typeof settlement_reference !== 'string' || settlement_reference.trim().length < 6 || settlement_reference.length > 200)) {
+          return res.status(400).json({ message: 'A valid settlement reference (6–200 characters) is required.' });
+        }
 
         let newStatus = 'rejected';
         if (outcome === 'approved') {
@@ -310,12 +331,13 @@ const createPayoutController = (database) => {
         await database.run('BEGIN TRANSACTION');
         try {
           // 1. Update refund status
-          await database.run(
+          const transitioned = await database.run(
             `UPDATE refunds 
              SET status = ?, rejection_reason = ?, admin_notes = ?, updated_at = datetime('now')
-             WHERE refund_id = ?`,
-            [newStatus, rejection_reason || null, admin_notes || null, refund_id]
+             WHERE refund_id = ? AND status = ?`,
+            [newStatus, rejection_reason || null, admin_notes || null, refund_id, refund.status]
           );
+          if (transitioned.changes !== 1) throw new Error('Refund already processed');
 
           if (outcome === 'approved') {
             await logFinancialEvent('refund', refund_id, 'refund_completed', 'admin', { payment_id: refund.payment_id, amount: refund.amount });
@@ -349,7 +371,7 @@ const createPayoutController = (database) => {
             await database.run(
               `INSERT INTO order_events (order_id, status, message)
                VALUES (?, ?, ?)`,
-              [payment.order_id, order.status, `Refund executed: ${orderPaymentState}. Amount: ${refund.amount}.`]
+              [payment.order_id, order.status === 'pending' ? 'placed' : order.status, `Refund executed: ${orderPaymentState}. Amount: ${refund.amount}.`]
             );
 
             // 3. Refund money routing — WALLET vs non-WALLET
@@ -357,12 +379,12 @@ const createPayoutController = (database) => {
               // ── WALLET: auto-credit ledger ──
               const walletRef = `refund:${refund_id}`;
               const walletIdempotency = `wallet-credit-refund-${refund_id}`;
-              await database.run(
+              const walletInsert = await database.run(
                 `INSERT INTO wallet_transactions (user_id, type, amount, reference_id, idempotency_key)
                  VALUES (?, 'refund', ?, ?, ?)`,
                 [order.user_id, refund.amount, walletRef, walletIdempotency]
               );
-              const walletTxRow = await database.get('SELECT last_insert_rowid() AS id');
+              const walletTxRow = { id: walletInsert.lastID };
               await logFinancialEvent('wallet_transaction', walletTxRow.id, 'wallet_credited', 'admin', {
                 user_id: order.user_id,
                 amount: refund.amount,
@@ -380,8 +402,8 @@ const createPayoutController = (database) => {
               let disbursementMethod = payment.payment_method;
 
               // For COD the money must be physically returned; for UPI/CARD it is a bank transfer
-              const requiresManualAction = true;
-              const disbursementStatus = 'pending_manual';
+              const requiresManualAction = false;
+              const disbursementStatus = 'completed';
               const disbursementNotes = admin_notes
                 ? `Admin notes: ${admin_notes}`
                 : `Refund of ₹${refund.amount} for order #${order.order_number}. Manual ${disbursementMethod} refund required.`;
@@ -407,13 +429,14 @@ const createPayoutController = (database) => {
                     disbursementIdempotency
                   ]
                 );
-                await logFinancialEvent('refund_disbursement', refund_id, 'manual_refund_pending', 'admin', {
+                await logFinancialEvent('refund_disbursement', refund_id, 'manual_refund_settled', 'admin', {
                   payment_method: disbursementMethod,
                   amount: refund.amount,
                   requires_manual_action: requiresManualAction,
                   notes: disbursementNotes
                 });
               }
+              await database.run("UPDATE refund_disbursements SET status = 'completed', notes = ?, completed_at = datetime('now'), updated_at = datetime('now') WHERE refund_id = ?", [`Settled by admin ${req.userId}; reference: ${settlement_reference}`, refund_id]);
               refundDestination = {
                 method: disbursementMethod,
                 status: disbursementStatus,
@@ -428,8 +451,8 @@ const createPayoutController = (database) => {
             let totalOrderItemsSum = 0;
             orderItems.forEach(item => {
               if (!supplierGroups[item.supplier_id]) supplierGroups[item.supplier_id] = 0;
-              supplierGroups[item.supplier_id] += item.line_total;
-              totalOrderItemsSum += item.line_total;
+              supplierGroups[item.supplier_id] += Number(item.line_total);
+              totalOrderItemsSum += Number(item.line_total);
             });
 
             for (const [supplierId, itemTotal] of Object.entries(supplierGroups)) {
@@ -471,10 +494,10 @@ const createPayoutController = (database) => {
         }
       } catch (err) {
         console.error('[Approve refund error]:', err.message);
-        return res.status(500).json({ message: 'Database error: ' + err.message });
+        return res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
       }
     }
   };
 };
 
-module.exports = { createPayoutController };
+module.exports = { createPayoutController: require('../services/controllerScope').scopeController(createPayoutController) };

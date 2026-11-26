@@ -7,7 +7,7 @@ const { adjustInventory, getInventoryHistory, createInventoryMovement } = requir
 async function runTests() {
   console.log('Starting Phase 6B Inventory Operations Tests...');
 
-  const mainDbPath = path.join(__dirname, '../ecommerce.sqlite');
+  const mainDbPath = process.env.TEST_DATABASE_PATH || path.join(__dirname, '../ecommerce.sqlite');
   const testDbPath = path.join(__dirname, 'test_inventory.sqlite');
 
   // Copy database file to avoid cluttering main db

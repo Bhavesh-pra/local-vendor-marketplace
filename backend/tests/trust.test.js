@@ -12,7 +12,7 @@ const { createCartController } = require('../controllers/cartController');
 async function runTests() {
   console.log('Starting Phase 5F Trust Signals & Conversion Layer Verification Tests...');
 
-  const mainDbPath = path.join(__dirname, '../ecommerce.sqlite');
+  const mainDbPath = process.env.TEST_DATABASE_PATH || path.join(__dirname, '../ecommerce.sqlite');
   const testDbPath = path.join(__dirname, 'test_trust.sqlite');
 
   if (fs.existsSync(testDbPath)) {

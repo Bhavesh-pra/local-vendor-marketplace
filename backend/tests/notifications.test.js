@@ -22,7 +22,7 @@ async function runTests() {
     console.error(`Assertion failed: ${message}`, details ?? '');
   };
 
-  const mainDbPath = path.join(__dirname, '../ecommerce.sqlite');
+  const mainDbPath = process.env.TEST_DATABASE_PATH || path.join(__dirname, '../ecommerce.sqlite');
   const testDbPath = path.join(__dirname, 'test_notifications.sqlite');
 
   if (fs.existsSync(testDbPath)) {

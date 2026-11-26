@@ -7,7 +7,7 @@ const { createAnalyticsController } = require('../controllers/analyticsControlle
 async function runTelemetryTests() {
   console.log('Starting Phase 4C Telemetry Tests in Isolation...');
 
-  const mainDbPath = path.join(__dirname, '../ecommerce.sqlite');
+  const mainDbPath = process.env.TEST_DATABASE_PATH || path.join(__dirname, '../ecommerce.sqlite');
   const testDbPath = path.join(__dirname, 'test_telemetry.sqlite');
 
   // Copy database file

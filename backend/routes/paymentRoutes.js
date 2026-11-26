@@ -27,7 +27,7 @@ const createPaymentRoutes = (database, paymentCtrl, payoutCtrl) => {
   router.post('/cod/collect', ...adminGuard, paymentCtrl.markCodCollected);
 
   // ─── Customer Wallet Ledger ───
-  router.post('/wallet/deposit', ...authGuard, paymentCtrl.walletDeposit);
+  router.post('/wallet/deposit', ...adminGuard, paymentCtrl.walletDeposit);
   router.get('/wallet/balance', ...authGuard, paymentCtrl.getWalletBalance);
   router.get('/wallet/history', ...authGuard, paymentCtrl.getWalletHistory);
 

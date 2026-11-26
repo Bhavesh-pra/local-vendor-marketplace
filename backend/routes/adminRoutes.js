@@ -22,7 +22,7 @@ const createAdminRoutes = (adminController) => {
   const router = express.Router();
 
   // ─── Dashboard ──────────────────────────────────────────────────────────
-  router.get('/admin/dashboard', ...productGuard, adminController.getDashboardStats);
+  router.get('/admin/dashboard', ...adminGuard, adminController.getDashboardStats);
 
   // ─── Analytics ──────────────────────────────────────────────────────────
   router.get('/admin/analytics', ...adminGuard, adminController.getAnalytics);

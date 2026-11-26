@@ -10,7 +10,7 @@ async function runTests() {
   // Set JWT env for testing
   process.env.JWT_SECRET = 'TEST_SECRET';
 
-  const mainDbPath = path.join(__dirname, '../ecommerce.sqlite');
+  const mainDbPath = process.env.TEST_DATABASE_PATH || path.join(__dirname, '../ecommerce.sqlite');
   const testDbPath = path.join(__dirname, '../test_ecommerce.sqlite');
 
   // Copy database file
@@ -105,7 +105,7 @@ async function runTests() {
   if (ftsRow && ftsRow.product_name === 'TEST Iphone 16 Plus Red') {
     console.log('SUCCESS: Insert trigger synchronized FTS5 index correctly.');
   } else {
-    console.error('FAIL: Insert trigger failed. FTS Row:', ftsRow);
+    process.exitCode = 1; console.error('FAIL: Insert trigger failed. FTS Row:', ftsRow);
   }
 
   // 2. Test FTS Update Trigger
@@ -115,7 +115,7 @@ async function runTests() {
   if (ftsRowUpdated && ftsRowUpdated.product_name === 'TEST Iphone 16 Plus Gold') {
     console.log('SUCCESS: Update trigger synchronized FTS5 index correctly.');
   } else {
-    console.error('FAIL: Update trigger failed. FTS Row:', ftsRowUpdated);
+    process.exitCode = 1; console.error('FAIL: Update trigger failed. FTS Row:', ftsRowUpdated);
   }
 
   // 3. Test Search Controller with normalization & ranking
@@ -135,12 +135,12 @@ async function runTests() {
   const controller = createProductController(db);
   await controller.getProducts(mockReq, mockRes);
 
-  if (jsonResponse && jsonResponse.products && jsonResponse.products.length > 0 && jsonResponse.products[0].product_id === 9999) {
+  if (jsonResponse && jsonResponse.items && jsonResponse.items.length > 0 && jsonResponse.items[0].product_id === 9999) {
     console.log('SUCCESS: Search pipeline resolved normalization and retrieved product successfully.');
-    console.log('Matching Search Score:', jsonResponse.products[0].search_score);
+    console.log('Matching Search Score:', jsonResponse.items[0].search_score);
     console.log('Brands Facets Calculated:', jsonResponse.facets.brands);
   } else {
-    console.error('FAIL: Search query did not match expected product. Results:', jsonResponse);
+    process.exitCode = 1; console.error('FAIL: Search query did not match expected product. Results:', jsonResponse);
   }
 
   // 4. Test Suggestions Endpoint
@@ -158,7 +158,7 @@ async function runTests() {
     console.log('SUCCESS: Autocomplete suggestions returned prefix match successfully.');
     console.log('Suggestions:', sugResponse);
   } else {
-    console.error('FAIL: Suggestions failed to match typed prefix. Suggestions:', sugResponse);
+    process.exitCode = 1; console.error('FAIL: Suggestions failed to match typed prefix. Suggestions:', sugResponse);
   }
 
   // Close connection
@@ -170,5 +170,5 @@ async function runTests() {
 }
 
 runTests().catch(err => {
-  console.error('Test Execution Error:', err);
+  console.error('Test Execution Error:', err); process.exitCode = 1;
 });

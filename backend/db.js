@@ -1,6 +1,8 @@
 const path = require('path');
 const {open} = require('sqlite');
 const sqlite3 = require('sqlite3');
+const { Pool } = require('pg');
+const { createPgAdapter } = require('./pgAdapter');
 
 let database = null;
 
@@ -36,12 +38,37 @@ const wrapDbWithTelemetry = (db) => {
 };
 
 const initDb = async () => {
-  const dbPath = process.env.DATABASE_PATH ? path.resolve(__dirname, process.env.DATABASE_PATH) : path.join(__dirname, 'ecommerce.sqlite');
+  if (process.env.USE_POSTGRES === 'true') {
+    if (!database) {
+      console.log('[Database] Connecting to Supabase PostgreSQL database...');
+      const pool = new Pool({
+        connectionString: process.env.DATABASE_URL,
+        ssl: require('./securityConfig').postgresTlsOptions()
+      });
+      // Test connectivity
+      const testClient = await pool.connect();
+      testClient.release();
+      database = createPgAdapter(pool);
+      wrapDbWithTelemetry(database);
+      console.log('[Database] Connected to Supabase PostgreSQL successfully.');
+    }
+    return database;
+  }
+
+  const dbPath = process.env.DATABASE_PATH === ':memory:' ? ':memory:' : (process.env.DATABASE_PATH ? path.resolve(__dirname, process.env.DATABASE_PATH) : path.join(__dirname, 'ecommerce.sqlite'));
+  if (dbPath !== ':memory:') require('fs').mkdirSync(path.dirname(dbPath), { recursive: true });
   database = await open({
     filename: dbPath,
     driver: sqlite3.Database,
   });
   wrapDbWithTelemetry(database);
+  const initialized = await database.get("SELECT name FROM sqlite_master WHERE type='table' AND name='users'");
+  if (!initialized) {
+    await database.exec(require('fs').readFileSync(path.join(__dirname, 'migrations/000_bootstrap.sql'), 'utf8'));
+  }
+
+  // Fresh bootstrap already contains the current orders schema; avoid legacy rename migration.
+  if (!initialized) await database.run("INSERT OR REPLACE INTO platform_settings (key, value) VALUES ('schema_version', '8')");
 
   // Clean up any duplicate active carts (keep only the latest one per user)
   await database.run(`
@@ -1091,7 +1118,7 @@ const initDb = async () => {
     await database.run(`
       CREATE TABLE IF NOT EXISTS supplier_payouts (
         payout_id INTEGER PRIMARY KEY AUTOINCREMENT,
-        supplier_id INTEGER NOT NULL REFERENCES users(user_id),
+        supplier_id INTEGER NOT NULL REFERENCES suppliers(supplier_id),
         order_id INTEGER NOT NULL REFERENCES orders(order_id),
         amount REAL NOT NULL,
         commission_deducted REAL NOT NULL,
@@ -1180,6 +1207,12 @@ const initDb = async () => {
     console.error("Error setting up Phase 8 and 9 tables:", err.message);
   }
 
+  const orderColumns = await database.all('PRAGMA table_info(orders)');
+  if (!orderColumns.some(column => column.name === 'notes')) await database.run('ALTER TABLE orders ADD COLUMN notes TEXT');
+
+  const userColumns = await database.all('PRAGMA table_info(users)');
+  if (!userColumns.some(column => column.name === 'session_version')) await database.run('ALTER TABLE users ADD COLUMN session_version INTEGER NOT NULL DEFAULT 0');
+  require('./services/sqliteScope').attachSqliteScope(database);
   return database;
 };
 

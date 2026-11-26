@@ -17,7 +17,7 @@ const createCouponController = (database) => ({
       const result = await validateCouponAndCalculateDiscount(database, req.userId, cart_id, coupon_code);
       res.json(result);
     } catch (err) {
-      res.status(500).json({ valid: false, message: 'Database error: ' + err.message });
+      res.status(500).json({ valid: false, message: 'Unable to complete this operation. Please try again.' });
     }
   },
 
@@ -52,7 +52,7 @@ const createCouponController = (database) => ({
 
       res.json(coupons);
     } catch (err) {
-      res.status(500).json({ message: 'Database error: ' + err.message });
+      res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
 
@@ -119,7 +119,7 @@ const createCouponController = (database) => ({
       if (err.message && err.message.includes('UNIQUE constraint')) {
         return res.status(409).json({ message: 'A coupon with this code already exists.' });
       }
-      res.status(500).json({ message: 'Database error: ' + err.message });
+      res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
 
@@ -185,9 +185,9 @@ const createCouponController = (database) => ({
 
       res.json({ message: 'Coupon updated successfully.' });
     } catch (err) {
-      res.status(500).json({ message: 'Database error: ' + err.message });
+      res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   }
 });
 
-module.exports = { createCouponController };
+module.exports = { createCouponController: require('../services/controllerScope').scopeController(createCouponController) };

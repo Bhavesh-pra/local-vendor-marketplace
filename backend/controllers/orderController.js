@@ -39,7 +39,7 @@ const createOrderController = (database, sendOrderEmail) => ({
       );
       res.json(ordersList);
     } catch (err) {
-      res.status(500).json({ message: 'Database error: ' + err.message });
+      res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
 
@@ -77,7 +77,7 @@ const createOrderController = (database, sendOrderEmail) => ({
 
       res.json({ ...order, items: enrichedItems });
     } catch (err) {
-      res.status(500).json({ message: 'Database error: ' + err.message });
+      res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
 
@@ -156,12 +156,12 @@ const createOrderController = (database, sendOrderEmail) => ({
         throw txErr;
       }
     } catch (err) {
-      res.status(500).json({ message: 'Database error: ' + err.message });
+      res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
 
   placeOrder: async (request, response) => {
-    const { name, email, address, phone, paymentMethod, cart_id, coupon_code } = request.body;
+    const { name, email, address, phone, paymentMethod, cart_id, coupon_code, notes } = request.body;
 
     if (!cart_id) {
       return response.status(400).json({ message: 'cart_id is required.' });
@@ -171,9 +171,9 @@ const createOrderController = (database, sendOrderEmail) => ({
       return response.status(400).json({ message: 'Missing required fields: name, email, address, paymentMethod' });
     }
 
-    const validMethods = ['Cash', 'COD', 'UPI'];
+    const validMethods = ['Cash', 'COD'];
     if (!validMethods.includes(paymentMethod)) {
-      return response.status(400).json({ message: 'Invalid payment method. Accepted: Cash, COD, UPI' });
+      return response.status(400).json({ message: 'Invalid payment method. Accepted: Cash, COD' });
     }
 
     try {
@@ -189,7 +189,8 @@ const createOrderController = (database, sendOrderEmail) => ({
       const cartItems = await database.all(`
         SELECT ci.variant_id, ci.quantity, ci.unit_price,
                p.product_name, p.product_id, p.supplier_id,
-               i.available_stock, pv.sku,
+               i.available_stock, pv.sku, p.product_status, pv.status AS variant_status,
+               COALESCE(pv.price_override, p.selling_price) AS current_price,
                IFNULL(ps.free_shipping, 0) AS free_shipping
         FROM cart_items ci
         JOIN product_variants pv ON ci.variant_id = pv.variant_id
@@ -204,6 +205,8 @@ const createOrderController = (database, sendOrderEmail) => ({
       }
 
       for (const item of cartItems) {
+        if (item.product_status !== 'active' || item.variant_status !== 'active') return response.status(409).json({ message: 'A product in your cart is no longer available.' });
+        if (Number(item.unit_price) !== Number(item.current_price)) return response.status(409).json({ message: 'A product price changed. Remove and re-add it to confirm the new price.' });
         if (!Number.isInteger(item.quantity) || item.quantity < 1) {
           return response.status(400).json({ message: `Invalid quantity for product ${item.product_name}` });
         }
@@ -241,13 +244,15 @@ const createOrderController = (database, sendOrderEmail) => ({
 
       await database.run('BEGIN TRANSACTION');
       try {
+        const consumed = await database.run("UPDATE cart SET status = 'converted' WHERE cart_id = ? AND user_id = ? AND status = 'active'", [activeCart.cart_id, request.userId]);
+        if (consumed.changes !== 1) throw new Error('This cart has already been ordered.');
         const createOrderQuery = `
           INSERT INTO orders
             (user_id, order_number, status, payment_method, payment_status,
              subtotal_amount, shipping_amount, tax_amount, total_amount,
              customer_name, customer_email, address_line_1, customer_phone,
-             coupon_id, discount_amount, coupon_code_snapshot)
-          VALUES (?, ?, 'pending', ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             coupon_id, discount_amount, coupon_code_snapshot, notes)
+          VALUES (?, ?, 'pending', ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `;
         const result = await database.run(createOrderQuery, [
           request.userId,
@@ -263,7 +268,8 @@ const createOrderController = (database, sendOrderEmail) => ({
           phone || '',
           appliedCouponId,
           discountAmount,
-          couponCodeSnapshot
+          couponCodeSnapshot,
+          typeof notes === 'string' ? notes.trim().slice(0, 2000) : null
         ]);
         const order_id = result.lastID;
 
@@ -306,9 +312,9 @@ const createOrderController = (database, sendOrderEmail) => ({
 
           const invResult = await database.run(
             `UPDATE inventory
-             SET available_stock = ?, updated_at = datetime('now')
-             WHERE variant_id = ?`,
-            [new_quantity, item.variant_id]
+             SET available_stock = available_stock - ?, updated_at = datetime('now')
+             WHERE variant_id = ? AND available_stock >= ?`,
+            [item.quantity, item.variant_id, item.quantity]
           );
           if (invResult.changes === 0) {
             throw new Error(`Inventory update failed for ${item.product_name} — possible stock discrepancy`);
@@ -398,7 +404,7 @@ const createOrderController = (database, sendOrderEmail) => ({
         throw txErr;
       }
     } catch (err) {
-      response.status(500).json({ message: 'Database error: ' + err.message });
+      response.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
 
@@ -443,7 +449,7 @@ const createOrderController = (database, sendOrderEmail) => ({
       
       res.status(201).json({ message: 'Request submitted successfully' });
     } catch (err) {
-      res.status(500).json({ message: 'Database error: ' + err.message });
+      res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
 
@@ -464,7 +470,7 @@ const createOrderController = (database, sendOrderEmail) => ({
       );
       res.json(events);
     } catch (err) {
-      res.status(500).json({ message: 'Database error: ' + err.message });
+      res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
 
@@ -482,9 +488,9 @@ const createOrderController = (database, sendOrderEmail) => ({
       const eligibility = await returnEligibilityService.getReturnEligibility(database, id, variant_id);
       res.json(eligibility);
     } catch (err) {
-      res.status(500).json({ message: 'Database error: ' + err.message });
+      res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
 });
 
-module.exports = { createOrderController };
+module.exports = { createOrderController: require('../services/controllerScope').scopeController(createOrderController) };

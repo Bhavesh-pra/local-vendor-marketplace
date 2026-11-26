@@ -18,7 +18,7 @@ async function runTests() {
     console.error(`FAIL: ${message}`, details ?? '');
   };
 
-  const mainDbPath = path.join(__dirname, '../ecommerce.sqlite');
+  const mainDbPath = process.env.TEST_DATABASE_PATH || path.join(__dirname, '../ecommerce.sqlite');
   const testDbPath = path.join(__dirname, 'test_review_trust.sqlite');
 
   if (fs.existsSync(testDbPath)) {

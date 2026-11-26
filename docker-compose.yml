@@ -10,11 +10,12 @@ services:
     environment:
       - NODE_ENV=production
       - PORT=3000
-      - JWT_SECRET=HELLO_WORLD_SECRET_DOCKER_KEY
-      - DATABASE_PATH=ecommerce.sqlite
-      - FRONTEND_URL=http://localhost:5173
+      - JWT_SECRET=${JWT_SECRET:?Set a unique random JWT_SECRET of at least 32 characters}
+      - DATABASE_PATH=/app/data/ecommerce.sqlite
+      - FRONTEND_URL=http://localhost:8080
     volumes:
-      - backend_data:/app/backups
+      - backend_data:/app/data
+      - backend_backups:/app/backups
       - backend_uploads:/app/uploads
     restart: always
 
@@ -31,3 +32,4 @@ services:
 volumes:
   backend_data:
   backend_uploads:
+  backend_backups:

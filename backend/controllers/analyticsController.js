@@ -77,4 +77,4 @@ const createAnalyticsController = (database) => {
   };
 };
 
-module.exports = { createAnalyticsController };
+module.exports = { createAnalyticsController: require('../services/controllerScope').scopeController(createAnalyticsController) };

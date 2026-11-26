@@ -23,6 +23,7 @@ export function FinanceDashboard() {
   // Rejection state
   const [rejectingId, setRejectingId] = useState(null);
   const [rejectionReason, setRejectionReason] = useState('');
+  const [settlementReferences, setSettlementReferences] = useState({});
 
   const fetchFinanceData = useCallback(async () => {
     try {
@@ -70,7 +71,7 @@ export function FinanceDashboard() {
 
   const handleApproveRefund = async (refundId) => {
     try {
-      const result = await approveRefund(refundId, 'approved');
+      const result = await approveRefund(refundId, 'approved', undefined, undefined, settlementReferences[refundId]);
       const dest = result.refund_destination;
       if (dest?.requires_manual_action) {
         showToast('info', `Refund approved. ⚠️ Manual ${dest.method} refund required — create disbursement record.`);
@@ -261,12 +262,12 @@ export function FinanceDashboard() {
           <div className="finance-card glassmorphism">
             <h3 className="card-title">Refund Verification Queue</h3>
             <div className="refund-queue-list">
-              {refundRequests.filter(r => r.status === 'requested').length === 0 ? (
+              {refundRequests.filter(r => ['requested', 'approved'].includes(r.status)).length === 0 ? (
                 <div className="empty-queue">
                   <p>All refund requests verified. No pending reviews.</p>
                 </div>
               ) : (
-                refundRequests.filter(r => r.status === 'requested').map(r => (
+                refundRequests.filter(r => ['requested', 'approved'].includes(r.status)).map(r => (
                   <div key={r.refund_id} className="queue-item">
                     <div className="queue-info">
                       <p className="queue-user">Customer: <strong>{r.customer_name}</strong></p>
@@ -275,6 +276,7 @@ export function FinanceDashboard() {
                       <p className="queue-amount">Settlement Amount: <span className="highlight-amt">{formatCurrency(r.amount)}</span></p>
                     </div>
 
+                    {r.status === 'approved' && <label>Actual transfer / cash receipt reference<input value={settlementReferences[r.refund_id] || ''} onChange={e => setSettlementReferences(previous => ({ ...previous, [r.refund_id]: e.target.value }))} /></label>}
                     {rejectingId === r.refund_id ? (
                       <form onSubmit={handleRejectRefundSubmit} className="rejection-form">
                         <input
@@ -292,13 +294,15 @@ export function FinanceDashboard() {
                     ) : (
                       <div className="queue-actions">
                         <button
+                          disabled={r.status === 'approved' && !(settlementReferences[r.refund_id]?.trim().length >= 6)}
                           onClick={() => handleApproveRefund(r.refund_id)}
                           className="queue-btn approve-btn"
                           type="button"
                         >
-                          <Check size={14} /> Approve
+                          <Check size={14} /> {r.status === 'approved' ? 'Confirm settled' : 'Approve'}
                         </button>
                         <button
+                          disabled={r.status !== 'requested'}
                           onClick={() => setRejectingId(r.refund_id)}
                           className="queue-btn reject-btn"
                           type="button"

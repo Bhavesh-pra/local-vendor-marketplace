@@ -14,7 +14,7 @@ const errorHandler = (err, req, res, next) => {
   const responseBody = {
     success: false,
     code: err.code || 'INTERNAL_SERVER_ERROR',
-    message: err.message || 'An unexpected error occurred.',
+    message: statusCode >= 500 ? 'An unexpected error occurred.' : (err.message || 'Request failed.'),
     request_id: reqId
   };
 

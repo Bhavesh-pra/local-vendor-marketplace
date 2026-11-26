@@ -59,15 +59,15 @@ const createSessionService = (database) => {
       }
 
       // Revoke the old token (rotation)
-      await database.run(`
-        UPDATE refresh_tokens
-        SET revoked_at = datetime('now')
-        WHERE id = ?
+      const claimed = await database.run(`
+        UPDATE refresh_tokens SET revoked_at = datetime('now')
+        WHERE id = ? AND revoked_at IS NULL
       `, [session.id]);
+      if (claimed.changes !== 1) throw new Error('Refresh token already used');
 
       // Fetch user details for the new access token
       const user = await database.get(`
-        SELECT user_id, username, role, status FROM users WHERE user_id = ?
+        SELECT user_id, username, role, status, session_version FROM users WHERE user_id = ?
       `, [session.user_id]);
 
       if (!user || user.status !== 'active') {
@@ -75,7 +75,7 @@ const createSessionService = (database) => {
       }
 
       // Create new access token and refresh token
-      const newPayload = { userId: user.user_id, username: user.username, role: user.role };
+      const newPayload = { userId: user.user_id, username: user.username, role: user.role, sessionVersion: user.session_version || 0 };
       const newAccessToken = jwt.sign(newPayload, process.env.JWT_SECRET, { expiresIn: ACCESS_TOKEN_EXPIRY });
 
       const newRawRefreshToken = crypto.randomBytes(40).toString('hex');
@@ -108,6 +108,7 @@ const createSessionService = (database) => {
     },
 
     revokeAllUserSessions: async (userId) => {
+      await database.run('UPDATE users SET session_version = session_version + 1 WHERE user_id = ?', [userId]);
       await database.run(`
         UPDATE refresh_tokens
         SET revoked_at = datetime('now')

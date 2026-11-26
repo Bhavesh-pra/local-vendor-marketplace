@@ -4,7 +4,9 @@ const { open } = require('sqlite');
 const sqlite3 = require('sqlite3');
 
 async function backup() {
-  const dbPath = path.join(__dirname, '../ecommerce.sqlite');
+  if (process.env.USE_POSTGRES === 'true') throw new Error('SQLite backup cannot back up PostgreSQL. Use the managed PostgreSQL backup workflow.');
+  const dbPath = process.env.DATABASE_PATH === ':memory:' ? null : (process.env.DATABASE_PATH ? path.resolve(__dirname, process.env.DATABASE_PATH) : path.join(__dirname, '../ecommerce.sqlite'));
+  if (!dbPath) throw new Error('Cannot back up an in-memory database.');
   const backupDir = path.join(__dirname, '../backups');
   if (!fs.existsSync(backupDir)) {
     fs.mkdirSync(backupDir, { recursive: true });
@@ -23,10 +25,7 @@ async function backup() {
     console.log(`Backup created successfully at: ${backupPath}`);
     return backupPath;
   } catch (err) {
-    console.error('Vacuum into backup failed, falling back to file copy:', err.message);
-    fs.copyFileSync(dbPath, backupPath);
-    console.log(`Backup copy created at: ${backupPath}`);
-    return backupPath;
+    throw new Error(`Consistent SQLite backup failed; unsafe live file copy was not attempted: ${err.message}`);
   }
 }
 

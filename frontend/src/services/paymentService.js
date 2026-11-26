@@ -85,9 +85,10 @@ export async function requestRefund(paymentId, amount, reason, idempotencyKey) {
 /**
  * Admin approves or rejects refund
  */
-export async function approveRefund(refundId, outcome, rejectionReason, adminNotes) {
+export async function approveRefund(refundId, outcome, rejectionReason, adminNotes, settlementReference) {
   const response = await axiosInstance.post('/api/payments/refund/approve', {
     refund_id: refundId,
+    settlement_reference: settlementReference,
     outcome,
     rejection_reason: rejectionReason || null,
     admin_notes: adminNotes || null,

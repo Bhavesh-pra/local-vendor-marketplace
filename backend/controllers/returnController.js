@@ -79,7 +79,7 @@ const createReturnController = (database) => ({
       if (err.message && err.message.includes('UNIQUE constraint failed')) {
         return res.status(409).json({ message: 'An active return request already exists for this item' });
       }
-      res.status(500).json({ message: 'Database error: ' + err.message });
+      res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
 
@@ -96,7 +96,7 @@ const createReturnController = (database) => ({
       );
       res.json(rows);
     } catch (err) {
-      res.status(500).json({ message: 'Database error: ' + err.message });
+      res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
 
@@ -136,7 +136,7 @@ const createReturnController = (database) => ({
         allowed_actions: getAllowedActions(ret.status, ret.request_type)
       });
     } catch (err) {
-      res.status(500).json({ message: 'Database error: ' + err.message });
+      res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
 
@@ -159,7 +159,7 @@ const createReturnController = (database) => ({
 
       res.json(mapped);
     } catch (err) {
-      res.status(500).json({ message: 'Database error: ' + err.message });
+      res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
 
@@ -266,9 +266,9 @@ const createReturnController = (database) => ({
         throw err;
       }
     } catch (err) {
-      res.status(500).json({ message: 'Database error: ' + err.message });
+      res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   }
 });
 
-module.exports = { createReturnController };
+module.exports = { createReturnController: require('../services/controllerScope').scopeController(createReturnController) };
