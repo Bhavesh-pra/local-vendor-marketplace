@@ -36,6 +36,11 @@ async function runTests() {
     driver: sqlite3.Database,
   });
 
+  const orderColumns = await db.all('PRAGMA table_info(orders)');
+  if (!orderColumns.some((column) => column.name === 'notes')) {
+    await db.run('ALTER TABLE orders ADD COLUMN notes TEXT');
+  }
+
   // Ensure notifications table and indexes are set up in test db
   await db.run(`
     CREATE TABLE IF NOT EXISTS notifications (

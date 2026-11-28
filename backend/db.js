@@ -50,6 +50,16 @@ const initDb = async () => {
       testClient.release();
       database = createPgAdapter(pool);
       wrapDbWithTelemetry(database);
+      await database.run('ALTER TABLE payments ADD COLUMN IF NOT EXISTS provider TEXT');
+      await database.run('ALTER TABLE payments ADD COLUMN IF NOT EXISTS provider_order_id TEXT');
+      await database.run('ALTER TABLE payments ADD COLUMN IF NOT EXISTS provider_payment_id TEXT');
+      await database.run('CREATE UNIQUE INDEX IF NOT EXISTS idx_payments_provider_order_id ON payments(provider_order_id) WHERE provider_order_id IS NOT NULL');
+      await database.run('CREATE UNIQUE INDEX IF NOT EXISTS idx_payments_provider_payment_id ON payments(provider_payment_id) WHERE provider_payment_id IS NOT NULL');
+      await database.run(`CREATE TABLE IF NOT EXISTS razorpay_webhook_events (
+        event_id TEXT PRIMARY KEY,
+        event_type TEXT NOT NULL,
+        processed_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+      )`);
       console.log('[Database] Connected to Supabase PostgreSQL successfully.');
     }
     return database;
@@ -1048,6 +1058,21 @@ const initDb = async () => {
         updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
       )
     `);
+
+    const paymentColumns = await database.all('PRAGMA table_info(payments)');
+    const existingPaymentColumns = new Set(paymentColumns.map((column) => column.name));
+    for (const columnName of ['provider', 'provider_order_id', 'provider_payment_id']) {
+      if (!existingPaymentColumns.has(columnName)) {
+        await database.run(`ALTER TABLE payments ADD COLUMN ${columnName} TEXT`);
+      }
+    }
+    await database.run('CREATE UNIQUE INDEX IF NOT EXISTS idx_payments_provider_order_id ON payments(provider_order_id) WHERE provider_order_id IS NOT NULL');
+    await database.run('CREATE UNIQUE INDEX IF NOT EXISTS idx_payments_provider_payment_id ON payments(provider_payment_id) WHERE provider_payment_id IS NOT NULL');
+    await database.run(`CREATE TABLE IF NOT EXISTS razorpay_webhook_events (
+      event_id TEXT PRIMARY KEY,
+      event_type TEXT NOT NULL,
+      processed_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    )`);
 
     // 3. Create Payment Events (Timeline logs)
     await database.run(`

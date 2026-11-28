@@ -16,8 +16,12 @@ const authGuard = [authenticateHeader];
 const createPaymentRoutes = (database, paymentCtrl, payoutCtrl) => {
   const router = express.Router();
 
+  router.get('/config', paymentCtrl.getRazorpayConfig);
+  router.post('/webhook/razorpay', paymentCtrl.handleRazorpayWebhook);
+
   // ─── Customer Payments ───
   router.post('/initiate', ...authGuard, paymentCtrl.initiatePayment);
+  router.post('/verify/razorpay', ...authGuard, paymentCtrl.verifyRazorpayPayment);
   // SECURITY: simulate is admin-only — customers must not be able to force payment outcomes
   router.post('/simulate', ...adminGuard, paymentCtrl.simulatePayment);
   router.post('/retry', ...authGuard, paymentCtrl.retryPayment);

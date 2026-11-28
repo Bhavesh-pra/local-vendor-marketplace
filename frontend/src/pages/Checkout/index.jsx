@@ -15,7 +15,6 @@ import { useDocumentTitle } from '../../hooks/useDocumentTitle.js';
 import { getCarts, getCartItemsById, getCartSummary } from '../../services/cartService.js';
 import { getProducts } from '../../services/productService.js';
 import { placeOrder } from '../../services/orderService.js';
-import { initiatePayment } from '../../services/paymentService.js';
 import { formatCurrency } from '../../utils/formatters.js';
 import { extractErrorMessage } from '../../utils/extractErrorMessage.js';
 import { useTelemetry } from '../../hooks/useTelemetry.js';
@@ -227,8 +226,10 @@ export default function Checkout() {
         return null;
       case 'email':
         if (!value || !value.trim()) return 'Email Address is required.';
-        const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-        if (!emailRegex.test(value.trim())) return 'Please enter a valid email address.';
+        {
+          const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+          if (!emailRegex.test(value.trim())) return 'Please enter a valid email address.';
+        }
         return null;
       case 'addressLine1':
         if (!value || !value.trim()) return 'Address Line 1 is required.';
@@ -334,7 +335,7 @@ export default function Checkout() {
       resetCart();
       clearCheckoutDraft();
       const orderId = response.order_id;
-      trackEvent('purchase_complete', {
+      trackEvent(formData.paymentMethod === 'COD' ? 'purchase_complete' : 'checkout_order_created', {
         metadata: {
           order_id: orderId,
           total_amount: summary.final_total
@@ -346,11 +347,6 @@ export default function Checkout() {
         navigate(`/order-success/${orderId}`, { replace: true });
       } else {
         showToast('info', 'Redirecting to payment gateway...');
-        try {
-          await initiatePayment(orderId, formData.paymentMethod, `initiate-${orderId}`);
-        } catch (initErr) {
-          console.warn('Failed to initiate payment on first attempt, will try again on payment page:', initErr.message);
-        }
         navigate(`/payment/${orderId}`, { replace: true });
       }
     } catch (err) {

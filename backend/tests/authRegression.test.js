@@ -1,7 +1,11 @@
 const http = require('http');
 const jwt = require('jsonwebtoken');
+const fs = require('fs');
+const path = require('path');
+const { open } = require('sqlite');
+const sqlite3 = require('sqlite3');
 
-const TEST_SECRET = 'REGRESSION_TEST_SECRET_KEY';
+const TEST_SECRET = 'auth-regression-test-secret-with-at-least-32-characters';
 
 async function runTests() {
   console.log('Starting Authorization Regression & Isolation Tests...');
@@ -10,7 +14,19 @@ async function runTests() {
   process.env.PORT = '3998';
   process.env.NODE_ENV = 'production';
   process.env.JWT_SECRET = TEST_SECRET;
-  process.env.DATABASE_PATH = 'ecommerce.sqlite';
+  process.env.USE_POSTGRES = 'false';
+  const testDatabasePath = path.join(__dirname, 'auth_regression_test.sqlite');
+  if (fs.existsSync(testDatabasePath)) fs.unlinkSync(testDatabasePath);
+  fs.copyFileSync(path.join(__dirname, '../ecommerce.sqlite'), testDatabasePath);
+  const testDb = await open({ filename: testDatabasePath, driver: sqlite3.Database });
+  await testDb.run("UPDATE users SET role = 'customer', status = 'active' WHERE user_id = 9");
+  await testDb.run("UPDATE users SET role = 'supplier', status = 'active' WHERE user_id = 10");
+  await testDb.run("INSERT OR IGNORE INTO users (user_id, username, email, password_hash, role, status) VALUES (101, 'AuthRegressionCustomerB', 'auth-regression-customer-b@example.test', 'test-hash', 'customer', 'active')");
+  await testDb.run("INSERT OR IGNORE INTO users (user_id, username, email, password_hash, role, status) VALUES (999, 'AuthRegressionAdmin', 'auth-regression-admin@example.test', 'test-hash', 'admin', 'active')");
+  await testDb.run("UPDATE users SET role = 'customer', status = 'active' WHERE user_id = 101");
+  await testDb.run("UPDATE users SET role = 'admin', status = 'active' WHERE user_id = 999");
+  await testDb.close();
+  process.env.DATABASE_PATH = testDatabasePath;
   process.env.FRONTEND_URL = 'http://localhost:5173';
 
   // Start the server
@@ -70,7 +86,7 @@ async function runTests() {
     });
   };
 
-  const customerAToken = generateToken(100, 'CustomerA', 'customer');
+  const customerAToken = generateToken(9, 'CustomerA', 'customer');
   const supplierAToken = generateToken(10, 'SupplierA', 'supplier');
   const adminToken = generateToken(999, 'AdminUser', 'admin');
 
@@ -101,7 +117,7 @@ async function runTests() {
 
     // 3. IDOR: Customer A accessing Customer B's order
     const resCustomerBOrder1 = await makeRequest('GET', '/orders/1', customerAToken);
-    // If order 1 exists, customer A (user 100) owns it (placed_at and user_id=100 in database setup), so it should succeed.
+    // The copied fixture assigns order 1 to customer A (user 9).
     // If customer B (user 101) accesses order 1, they should get 403 Forbidden.
     const customerBToken = generateToken(101, 'CustomerB', 'customer');
     const resCustomerBOrder1Forbidden = await makeRequest('GET', '/orders/1', customerBToken);

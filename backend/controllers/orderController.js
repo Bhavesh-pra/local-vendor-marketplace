@@ -171,9 +171,9 @@ const createOrderController = (database, sendOrderEmail) => ({
       return response.status(400).json({ message: 'Missing required fields: name, email, address, paymentMethod' });
     }
 
-    const validMethods = ['Cash', 'COD'];
+    const validMethods = ['Cash', 'COD', 'UPI', 'CARD'];
     if (!validMethods.includes(paymentMethod)) {
-      return response.status(400).json({ message: 'Invalid payment method. Accepted: Cash, COD' });
+      return response.status(400).json({ message: 'Invalid payment method. Accepted: COD, UPI, CARD' });
     }
 
     try {
@@ -240,7 +240,7 @@ const createOrderController = (database, sendOrderEmail) => ({
         String(now.getDate()).padStart(2, '0');
       const seq = String(Math.floor(Math.random() * 1000000)).padStart(6, '0');
       const orderNumber = `ORD-${dateStr}-${seq}`;
-      const dbMethod = paymentMethod === 'UPI' ? 'UPI' : 'COD';
+      const dbMethod = ['UPI', 'CARD'].includes(paymentMethod) ? paymentMethod : 'COD';
 
       await database.run('BEGIN TRANSACTION');
       try {

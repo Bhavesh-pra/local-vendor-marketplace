@@ -13,6 +13,10 @@ services:
       - JWT_SECRET=${JWT_SECRET:?Set a unique random JWT_SECRET of at least 32 characters}
       - DATABASE_PATH=/app/data/ecommerce.sqlite
       - FRONTEND_URL=http://localhost:8080
+      - RAZORPAY_ENABLED=${RAZORPAY_ENABLED:-false}
+      - RAZORPAY_KEY_ID=${RAZORPAY_KEY_ID:-}
+      - RAZORPAY_KEY_SECRET=${RAZORPAY_KEY_SECRET:-}
+      - RAZORPAY_WEBHOOK_SECRET=${RAZORPAY_WEBHOOK_SECRET:-}
     volumes:
       - backend_data:/app/data
       - backend_backups:/app/backups

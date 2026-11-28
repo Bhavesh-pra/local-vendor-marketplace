@@ -8,9 +8,10 @@ async function runTests() {
   // Set test environment variables
   process.env.PORT = '3999';
   process.env.NODE_ENV = 'production';
-  process.env.JWT_SECRET = 'TEST_SECRET_KEY';
+  process.env.JWT_SECRET = 'security-headers-test-secret-with-at-least-32-characters';
   process.env.FRONTEND_URL = 'http://allowed-frontend.com';
-  process.env.DATABASE_PATH = 'ecommerce.sqlite';
+  process.env.USE_POSTGRES = 'false';
+  process.env.DATABASE_PATH = ':memory:';
   
   // Start server
   require('../index');

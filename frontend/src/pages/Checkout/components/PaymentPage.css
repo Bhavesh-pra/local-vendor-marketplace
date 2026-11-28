@@ -20,6 +20,40 @@
   gap: var(--spacing-lg);
 }
 
+.payment-message {
+  border: 1px solid rgba(59, 130, 246, 0.28);
+  border-radius: var(--border-radius-md);
+  padding: var(--spacing-sm) var(--spacing-md);
+  color: var(--color-text-primary);
+  background: rgba(59, 130, 246, 0.08);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.payment-message--error {
+  border-color: rgba(239, 68, 68, 0.35);
+  background: rgba(239, 68, 68, 0.08);
+  color: #fecaca;
+}
+
+.payment-action {
+  width: 100%;
+  min-height: 48px;
+  border: 0;
+  border-radius: var(--border-radius-md);
+  background: #0f766e;
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.payment-action:hover:not(:disabled) { background: #115e59; }
+.payment-action:disabled { cursor: not-allowed; opacity: 0.55; }
+
+.payment-links { display: flex; justify-content: center; }
+.payment-links a { color: #5eead4; }
+
 .payment-card__header {
   text-align: center;
   display: flex;

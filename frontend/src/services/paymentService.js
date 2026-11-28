@@ -1,5 +1,15 @@
 import axiosInstance from '../lib/axios.js';
 
+export async function getPaymentConfig() {
+  const response = await axiosInstance.get('/api/payments/config');
+  return response.data;
+}
+
+export async function verifyRazorpayPayment(details) {
+  const response = await axiosInstance.post('/api/payments/verify/razorpay', details);
+  return response.data;
+}
+
 /**
  * Initiate payment for an order
  */

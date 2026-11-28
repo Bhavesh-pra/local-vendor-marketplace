@@ -17,6 +17,9 @@ test('fresh database, concurrent checkout, notes, COD settlement and current acc
   process.env.JWT_SECRET='integration-only-secret-'.repeat(4);
   const db=await initDb();t.after(()=>db.close());
   assert.ok((await db.all('PRAGMA table_info(orders)')).some(x=>x.name==='notes'));
+  const paymentColumns = new Set((await db.all('PRAGMA table_info(payments)')).map((column) => column.name));
+  assert.ok(['provider', 'provider_order_id', 'provider_payment_id'].every((column) => paymentColumns.has(column)));
+  assert.ok(await db.get("SELECT name FROM sqlite_master WHERE type='table' AND name='razorpay_webhook_events'"));
   await db.exec(`
     INSERT INTO users(user_id,username,email,password_hash,role) VALUES
     (1,'Admin','admin@test.invalid','unused','admin'),(2,'Supplier','supplier@test.invalid','unused','supplier'),
@@ -70,4 +73,20 @@ test('fresh database, concurrent checkout, notes, COD settlement and current acc
   assert.equal((await request(app).get('/orders/my-orders').set('Authorization',token(3,'customer'))).status,401);
   await db.run('UPDATE users SET session_version=1 WHERE user_id=4');
   assert.equal((await request(app).get('/orders/my-orders').set('Authorization',token(4,'customer'))).status,401);
+
+  await db.run("UPDATE users SET status='active' WHERE user_id=3");
+  await db.run('UPDATE users SET session_version=0 WHERE user_id=4');
+  await db.run("UPDATE cart SET status='abandoned' WHERE status='active'");
+  await db.run('UPDATE inventory SET available_stock=2 WHERE variant_id=1');
+  await db.exec(`
+    INSERT INTO cart(cart_id,user_id,status) VALUES (3,3,'active'),(4,4,'active');
+    INSERT INTO cart_items(cart_id,variant_id,quantity,unit_price) VALUES (3,1,1,100),(4,1,1,100);
+  `);
+  for (const [cartId, userId, paymentMethod] of [[3,3,'UPI'],[4,4,'CARD']]) {
+    const onlineOrder = await request(app).post('/orders').set('Authorization',token(userId,'customer'))
+      .send({ ...orderBody(cartId), paymentMethod }).expect(201);
+    const stored = await db.get('SELECT payment_method, payment_status FROM orders WHERE order_id = ?', [onlineOrder.body.order_id]);
+    assert.equal(stored.payment_method, paymentMethod);
+    assert.equal(stored.payment_status, 'pending');
+  }
 });

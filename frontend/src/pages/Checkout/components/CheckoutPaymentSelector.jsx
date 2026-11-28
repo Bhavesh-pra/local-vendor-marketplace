@@ -3,15 +3,19 @@ import { Landmark, Smartphone, CreditCard } from 'lucide-react';
 import './CheckoutPaymentSelector.css';
 
 import { Wallet } from 'lucide-react';
-import { getWalletBalance } from '../../../services/paymentService.js';
+import { getPaymentConfig, getWalletBalance } from '../../../services/paymentService.js';
 
 export function CheckoutPaymentSelector({ selectedMethod, onChange }) {
   const [walletBalance, setWalletBalance] = React.useState(null);
+  const [onlineEnabled, setOnlineEnabled] = React.useState(false);
 
   React.useEffect(() => {
     getWalletBalance()
       .then((res) => setWalletBalance(res.balance))
       .catch(() => setWalletBalance(0));
+    getPaymentConfig()
+      .then((config) => setOnlineEnabled(Boolean(config.enabled && config.key_id)))
+      .catch(() => setOnlineEnabled(false));
   }, []);
 
   const options = [
@@ -25,16 +29,16 @@ export function CheckoutPaymentSelector({ selectedMethod, onChange }) {
     {
       id: 'UPI',
       label: 'UPI / Net Banking',
-      description: 'Online payments are currently unavailable',
+      description: onlineEnabled ? 'Pay online securely via Razorpay' : 'Online payments are not configured yet',
       icon: Smartphone,
-      enabled: false
+      enabled: onlineEnabled
     },
     {
       id: 'CARD',
       label: 'Debit / Credit Card',
-      description: 'Card payments are currently unavailable',
+      description: onlineEnabled ? 'Pay by card securely via Razorpay' : 'Online payments are not configured yet',
       icon: CreditCard,
-      enabled: false
+      enabled: onlineEnabled
     },
     {
       id: 'WALLET',
