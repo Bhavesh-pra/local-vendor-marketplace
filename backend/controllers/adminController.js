@@ -158,13 +158,13 @@ const createAdminController = (database) => ({
             p.product_id AS id, 
             p.product_name AS name, 
             COUNT(ret.return_id) AS return_count,
-            IFNULL(ROUND(CAST(COUNT(ret.return_id) AS REAL) / (
+            IFNULL(ROUND(CAST(COUNT(ret.return_id) AS NUMERIC) / CAST((
               SELECT IFNULL(SUM(oi2.quantity), 1)
               FROM order_items oi2
               JOIN orders o2 ON oi2.order_id = o2.order_id
               JOIN product_variants pv2 ON oi2.variant_id = pv2.variant_id
               WHERE pv2.product_id = p.product_id AND o2.status = 'delivered'
-            ), 4), 0) AS return_rate
+            ) AS NUMERIC), 4), 0) AS return_rate
           FROM returns ret
           JOIN product_variants pv ON ret.variant_id = pv.variant_id
           JOIN products p ON pv.product_id = p.product_id
@@ -367,7 +367,7 @@ const createAdminController = (database) => ({
         LEFT JOIN inventory  i  ON pv.variant_id   = i.variant_id
         LEFT JOIN reviews    r  ON p.product_id   = r.product_id
         WHERE p.product_status <> 'archived' AND (CAST(? AS INTEGER) IS NULL OR p.supplier_id = ?)
-        GROUP BY p.product_id
+        GROUP BY p.product_id, c.category_name, c.category_id
         ORDER BY p.created_at DESC
       `, [supplierId, supplierId]);
       
@@ -1791,6 +1791,12 @@ const createAdminController = (database) => ({
 
   getSupplierPerformance: async (req, res) => {
     try {
+      const averageAckHours = database.isPostgres
+        ? 'EXTRACT(EPOCH FROM (acknowledged_at::timestamptz - sent_at::timestamptz)) / 3600.0'
+        : '(julianday(acknowledged_at) - julianday(sent_at)) * 24';
+      const averageDeliveryDays = database.isPostgres
+        ? 'EXTRACT(EPOCH FROM (received_at::timestamptz - sent_at::timestamptz)) / 86400.0'
+        : 'julianday(received_at) - julianday(sent_at)';
       const performance = await database.all(`
         SELECT 
           u.user_id AS supplier_id,
@@ -1814,11 +1820,11 @@ const createAdminController = (database) => ({
            WHERE po.supplier_id = u.user_id) AS quantity_received,
            
           -- Averages
-          (SELECT AVG((julianday(acknowledged_at) - julianday(sent_at)) * 24) 
+          (SELECT AVG(${averageAckHours})
            FROM purchase_orders 
            WHERE supplier_id = u.user_id AND sent_at IS NOT NULL AND acknowledged_at IS NOT NULL) AS average_ack_hours,
            
-          (SELECT AVG(julianday(received_at) - julianday(sent_at)) 
+          (SELECT AVG(${averageDeliveryDays})
            FROM purchase_orders 
            WHERE supplier_id = u.user_id AND sent_at IS NOT NULL AND received_at IS NOT NULL) AS average_delivery_days
 
@@ -2048,6 +2054,12 @@ const createAdminController = (database) => ({
 
   getSalesAnalytics: async (req, res) => {
     try {
+      const monthStart = database.isPostgres
+        ? "date_trunc('month', CURRENT_TIMESTAMP)"
+        : "datetime('now', 'start of month')";
+      const previousMonthStart = database.isPostgres
+        ? "date_trunc('month', CURRENT_TIMESTAMP) - INTERVAL '1 month'"
+        : "datetime('now', 'start of month', '-1 month')";
       const salesQuery = `
         SELECT DATE(placed_at) AS date,
                ROUND(SUM(total_amount), 2) AS revenue,
@@ -2102,7 +2114,7 @@ const createAdminController = (database) => ({
         JOIN users u ON p.supplier_id = u.user_id
         JOIN orders o ON oi.order_id = o.order_id
         WHERE o.status != 'cancelled'
-        GROUP BY p.supplier_id
+        GROUP BY p.supplier_id, u.username
         ORDER BY revenue DESC
       `;
       const suppliers = await database.all(supplierQuery);
@@ -2783,7 +2795,7 @@ const createAdminController = (database) => ({
         JOIN users u ON p.supplier_id = u.user_id
         JOIN orders o ON oi.order_id = o.order_id
         WHERE o.status != 'cancelled'
-        GROUP BY p.supplier_id
+        GROUP BY p.supplier_id, u.username
         ORDER BY revenue DESC
         LIMIT 5
       `);

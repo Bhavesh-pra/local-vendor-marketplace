@@ -54,6 +54,8 @@ async function runTests() {
     }
   }
   await addColumn('products', 'return_policy_id', 'INTEGER REFERENCES return_policies(policy_id)');
+  await addColumn('products', 'pack_size', 'TEXT');
+  await addColumn('products', 'pack_unit', 'TEXT');
   await addColumn('orders', 'delivered_at', 'DATETIME NULL');
 
   // Seed test return policies

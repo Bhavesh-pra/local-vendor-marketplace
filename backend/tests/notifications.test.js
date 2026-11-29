@@ -10,6 +10,7 @@ const { createOrderController } = require('../controllers/orderController');
 const { createAdminController } = require('../controllers/adminController');
 const { createReturnController } = require('../controllers/returnController');
 const { createNotificationController } = require('../controllers/notificationController');
+const { ensureSprint2Schema } = require('../services/sprint2Schema');
 
 async function runTests() {
   console.log('Starting Phase 5E Notification Engine Verification Tests...');
@@ -35,6 +36,7 @@ async function runTests() {
     filename: testDbPath,
     driver: sqlite3.Database,
   });
+  await ensureSprint2Schema(db);
 
   const orderColumns = await db.all('PRAGMA table_info(orders)');
   if (!orderColumns.some((column) => column.name === 'notes')) {
@@ -115,6 +117,7 @@ async function runTests() {
     userId: TEST_USER_ID,
     body: {
       cart_id: CART_ID,
+      fulfillment_method: 'pickup',
       paymentMethod: 'COD',
       name: 'Test Customer',
       email: 'test@user.com',

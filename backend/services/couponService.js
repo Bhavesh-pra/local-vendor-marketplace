@@ -23,7 +23,7 @@ const calculateShippingFee = (subtotal, cartItems) => {
   return 80;
 };
 
-const validateCouponAndCalculateDiscount = async (database, userId, cartId, couponCode) => {
+const validateCouponAndCalculateDiscount = async (database, userId, cartId, couponCode, shippingFeeOverride = null) => {
   const normalizedCode = couponCode?.trim();
   if (!normalizedCode) {
     return { valid: false, message: 'Coupon code is required.' };
@@ -139,7 +139,9 @@ const validateCouponAndCalculateDiscount = async (database, userId, cartId, coup
     }
   }
 
-  const shipping = calculateShippingFee(subtotal, cartItems);
+  const shipping = shippingFeeOverride !== null && shippingFeeOverride !== undefined && Number.isFinite(Number(shippingFeeOverride))
+    ? Math.max(0, Number(shippingFeeOverride))
+    : calculateShippingFee(subtotal, cartItems);
 
   let discount = 0;
   if (coupon.coupon_type === 'fixed') {

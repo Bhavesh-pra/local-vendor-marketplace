@@ -8,6 +8,7 @@ const sqlite3 = require('sqlite3');
 const { calculateOrderSummary } = require('../services/pricingService');
 const { createProductController } = require('../controllers/productController');
 const { createCartController } = require('../controllers/cartController');
+const { ensureSprint2Schema } = require('../services/sprint2Schema');
 
 async function runTests() {
   console.log('Starting Phase 5F Trust Signals & Conversion Layer Verification Tests...');
@@ -25,6 +26,7 @@ async function runTests() {
     filename: testDbPath,
     driver: sqlite3.Database,
   });
+  await ensureSprint2Schema(db);
 
   // Cleanup potential table constraints and insert clean mock records
   await db.run('DELETE FROM reviews');
@@ -222,25 +224,24 @@ async function runTests() {
   );
 
   // Call calculateOrderSummary
-  let summary = await calculateOrderSummary(db, USER_ID);
+  let summary = await calculateOrderSummary(db, USER_ID, null, { fulfillment_method: 'pickup' });
   assert(summary.original_price === 1200, `Expected MRP subtotal 1200, got ${summary.original_price}`);
   assert(summary.subtotal === 1000, `Expected subtotal 1000, got ${summary.subtotal}`);
   assert(summary.discount_amount === 200, `Expected discount 200, got ${summary.discount_amount}`);
-  // Subtotal is 1000, which satisfies free shipping threshold (>= 1000)
-  assert(summary.shipping_fee === 0, `Expected free shipping for subtotal 1000, got ${summary.shipping_fee}`);
+  // Store pickup has no delivery charge.
+  assert(summary.shipping_fee === 0, `Expected free pickup, got ${summary.shipping_fee}`);
   assert(summary.final_total === 1000, `Expected final total 1000, got ${summary.final_total}`);
 
   // Decrease quantity to 1 of 600 selling price, 800 MRP, 500 cost_price
   await db.run('UPDATE cart_items SET quantity = 1, unit_price = 600 WHERE cart_id = ?', [CART_ID]);
   await db.run('UPDATE products SET mrp = 800, selling_price = 600, cost_price = 500 WHERE product_id = ?', [PRODUCT_ID]);
 
-  summary = await calculateOrderSummary(db, USER_ID);
+  summary = await calculateOrderSummary(db, USER_ID, null, { fulfillment_method: 'pickup' });
   assert(summary.original_price === 800, `Expected MRP subtotal 800, got ${summary.original_price}`);
   assert(summary.subtotal === 600, `Expected subtotal 600, got ${summary.subtotal}`);
   assert(summary.discount_amount === 200, `Expected discount 200, got ${summary.discount_amount}`);
-  // Subtotal 600: shipping fee should be 50 (tier: >= 500 & < 800)
-  assert(summary.shipping_fee === 50, `Expected shipping fee 50, got ${summary.shipping_fee}`);
-  assert(summary.final_total === 650, `Expected final total 650, got ${summary.final_total}`);
+  assert(summary.shipping_fee === 0, `Expected free pickup, got ${summary.shipping_fee}`);
+  assert(summary.final_total === 600, `Expected final total 600, got ${summary.final_total}`);
 
   // ────────────────────────────────────────────────────────────────────────
   // Test 5: Coupon validation inside pricingService
@@ -254,10 +255,10 @@ async function runTests() {
     [COUPON_ID]
   );
 
-  summary = await calculateOrderSummary(db, USER_ID, 'SAVE10');
+  summary = await calculateOrderSummary(db, USER_ID, 'SAVE10', { fulfillment_method: 'pickup' });
   assert(summary.coupon_valid === true, 'Coupon SAVE10 is valid');
   assert(summary.coupon_savings === 60, `Expected 10% coupon savings of 600 subtotal (= 60), got ${summary.coupon_savings}`);
-  assert(summary.final_total === 590, `Expected final total (600 subtotal + 50 shipping - 60 coupon discount = 590), got ${summary.final_total}`);
+  assert(summary.final_total === 540, `Expected final total (600 subtotal - 60 coupon discount = 540), got ${summary.final_total}`);
 
   // Verify redemption count in coupon_redemptions table is NOT mutated (i.e. remains empty)
   const redemptionsCount = await db.get('SELECT COUNT(*) AS count FROM coupon_redemptions WHERE coupon_id = ?', [COUPON_ID]);
@@ -284,7 +285,7 @@ async function runTests() {
     mockCartRes
   );
 
-  assert(summaryResponse.final_total === 590, `Expected resolved cart summary total 590, got ${summaryResponse.final_total}`);
+  assert(summaryResponse.final_total === 540, `Expected merchandise total 600 less 60 coupon savings before fulfillment selection (540), got ${summaryResponse.final_total}`);
   assert(summaryResponse.coupon_savings === 60, `Expected resolved coupon savings 60, got ${summaryResponse.coupon_savings}`);
 
   console.log('\n🎉 ALL PHASE 5F TRUST SIGNALS & PRICING TESTS PASSED SUCCESSFULLY!');

@@ -3,6 +3,7 @@ const {open} = require('sqlite');
 const sqlite3 = require('sqlite3');
 const { Pool } = require('pg');
 const { createPgAdapter } = require('./pgAdapter');
+const { ensureSprint3Schema } = require('./services/sprint3Schema');
 
 let database = null;
 
@@ -50,6 +51,9 @@ const initDb = async () => {
       testClient.release();
       database = createPgAdapter(pool);
       wrapDbWithTelemetry(database);
+      // Login and request authentication both read this session invalidation counter.
+      // Older Supabase schemas predate the column, so migrate them before serving requests.
+      await database.run('ALTER TABLE users ADD COLUMN IF NOT EXISTS session_version INTEGER NOT NULL DEFAULT 0');
       await database.run('ALTER TABLE payments ADD COLUMN IF NOT EXISTS provider TEXT');
       await database.run('ALTER TABLE payments ADD COLUMN IF NOT EXISTS provider_order_id TEXT');
       await database.run('ALTER TABLE payments ADD COLUMN IF NOT EXISTS provider_payment_id TEXT');
@@ -60,6 +64,7 @@ const initDb = async () => {
         event_type TEXT NOT NULL,
         processed_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
       )`);
+      await ensureSprint3Schema(database);
       console.log('[Database] Connected to Supabase PostgreSQL successfully.');
     }
     return database;
@@ -79,6 +84,7 @@ const initDb = async () => {
 
   // Fresh bootstrap already contains the current orders schema; avoid legacy rename migration.
   if (!initialized) await database.run("INSERT OR REPLACE INTO platform_settings (key, value) VALUES ('schema_version', '8')");
+  await ensureSprint3Schema(database);
 
   // Clean up any duplicate active carts (keep only the latest one per user)
   await database.run(`

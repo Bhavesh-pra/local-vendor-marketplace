@@ -41,6 +41,8 @@ const { createPurchaseOrderRoutes } = require('./routes/purchaseOrderRoutes');
 const { createPaymentController } = require('./controllers/paymentController');
 const { createPayoutController } = require('./controllers/payoutController');
 const { createPaymentRoutes } = require('./routes/paymentRoutes');
+const { createUdhariController } = require('./controllers/udhariController');
+const { createUdhariRoutes } = require('./routes/udhariRoutes');
 
 // Import new middlewares
 const { securityHeaders, corsMiddleware, limiter } = require('./middleware/security');
@@ -197,6 +199,7 @@ const initializeDbAndServer = async () => {
     app.use(createNotificationRoutes(notificationController));
     app.use(createPurchaseOrderRoutes(purchaseOrderController));
     app.use('/api/payments', createPaymentRoutes(database, paymentController, payoutController));
+    app.use(createUdhariRoutes(createUdhariController(database)));
 
     // Fallback error handler
     app.use(errorHandler);
