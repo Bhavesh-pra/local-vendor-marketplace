@@ -8,7 +8,7 @@ const getReturnEligibility = async (database, orderId, variantId) => {
     return { status: 'not_found' };
   }
 
-  if (order.status !== 'delivered') {
+  if (!['completed', 'delivered'].includes(order.status)) {
     return {
       status: 'NOT_DELIVERED',
       message: 'Order not delivered yet'

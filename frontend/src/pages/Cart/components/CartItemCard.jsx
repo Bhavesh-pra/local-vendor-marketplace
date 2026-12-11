@@ -1,16 +1,18 @@
-import React from 'react';
 import { Link } from 'react-router-dom';
-import { Trash2, Heart, Minus, Plus } from 'lucide-react';
+import { Trash2, Minus, Plus } from 'lucide-react';
 import { ImageWithFallback } from '../../../components/ui/ImageWithFallback/index.jsx';
 import { formatCurrency } from '../../../utils/formatters.js';
 import { productPath } from '../../../constants/routes.js';
+import { useLanguage } from '../../../context/useLanguage.js';
 import './CartItemCard.css';
 
-export function CartItemCard({ item, onUpdateQuantity, onRemoveItem, onSaveForLater, isSaving }) {
+export function CartItemCard({ item, onUpdateQuantity, onRemoveItem, pending = false }) {
+  const { t, language } = useLanguage();
   const {
     cart_item_id,
     product_id,
     product_name,
+    product_name_mr,
     image_url,
     quantity,
     unit_price,
@@ -19,9 +21,6 @@ export function CartItemCard({ item, onUpdateQuantity, onRemoveItem, onSaveForLa
     color,
     available_stock,
     brand,
-    average_rating,
-    reviews_count,
-    free_shipping
   } = item;
 
   const handleDecrement = () => {
@@ -37,15 +36,16 @@ export function CartItemCard({ item, onUpdateQuantity, onRemoveItem, onSaveForLa
   };
 
   const hasVariants = size || (color && color !== 'Default' && color !== 'none');
+  const displayName = language === 'mr' && product_name_mr ? product_name_mr : product_name;
 
   return (
-    <div className={`cart-item-card ${available_stock === 0 ? 'cart-item-card--oos' : ''}`}>
+    <div className={`cart-item-card ${available_stock === 0 ? 'cart-item-card--oos' : ''}`} aria-busy={pending}>
       {/* Product Image */}
       <div className="cart-item-card__image-container">
         <Link to={productPath(product_id)} tabIndex={-1} aria-hidden="true">
           <ImageWithFallback
             src={image_url}
-            alt={product_name || 'Product'}
+            alt={displayName || 'Product'}
             className="cart-item-card__image"
           />
         </Link>
@@ -60,7 +60,7 @@ export function CartItemCard({ item, onUpdateQuantity, onRemoveItem, onSaveForLa
 
         {/* Product Name */}
         <Link to={productPath(product_id)} className="cart-item-card__name-link">
-          <h3 className="cart-item-card__name">{product_name}</h3>
+          <h3 className="cart-item-card__name">{displayName}</h3>
         </Link>
         
         {/* Variants: Color • Size */}
@@ -68,7 +68,7 @@ export function CartItemCard({ item, onUpdateQuantity, onRemoveItem, onSaveForLa
           <div className="cart-item-card__variants">
             {color && color !== 'Default' && color !== 'none' && (
               <span className="cart-item-card__variant-item">
-                <span className="cart-item-card__variant-label">Color</span> {color}
+                <span className="cart-item-card__variant-label">{t('color')}</span> {color}
               </span>
             )}
             {color && color !== 'Default' && color !== 'none' && size && (
@@ -76,60 +76,28 @@ export function CartItemCard({ item, onUpdateQuantity, onRemoveItem, onSaveForLa
             )}
             {size && (
               <span className="cart-item-card__variant-item">
-                <span className="cart-item-card__variant-label">Size</span> {size}
+                <span className="cart-item-card__variant-label">{t('size')}</span> {size}
               </span>
             )}
           </div>
         )}
-
-        {/* Stars Rating Row */}
-        <div className="cart-item-card__rating-row">
-          {average_rating > 0 ? (
-            <>
-              <div className="cart-item-card__stars" aria-label={`Rating: ${average_rating} out of 5 stars`}>
-                {Array.from({ length: 5 }).map((_, i) => (
-                  <span
-                    key={i}
-                    className={`cart-item-card__star ${i < Math.round(average_rating) ? 'cart-item-card__star--filled' : ''}`}
-                  >
-                    ★
-                  </span>
-                ))}
-              </div>
-              {reviews_count > 0 && (
-                <span className="cart-item-card__reviews-count">({reviews_count})</span>
-              )}
-            </>
-          ) : (
-            <div className="cart-item-card__stars-placeholder"></div>
-          )}
-        </div>
-
-        {/* Delivery Estimate */}
-        <div className="cart-item-card__delivery-est">
-          {free_shipping === 1 ? (
-            <span className="cart-item-card__free-shipping">Free Delivery</span>
-          ) : (
-            <span>Est. delivery: 2–4 days</span>
-          )}
-        </div>
 
         {/* Stock Status Badge */}
         <div className="cart-item-card__stock-status">
           {available_stock === 0 ? (
             <span className="cart-item-card__stock cart-item-card__stock--oos">
               <span className="cart-item-card__stock-dot cart-item-card__stock-dot--oos"></span>
-              Out of stock
+              {t('outOfStock')}
             </span>
           ) : available_stock <= 5 ? (
             <span className="cart-item-card__stock cart-item-card__stock--low">
               <span className="cart-item-card__stock-dot cart-item-card__stock-dot--low"></span>
-              Only {available_stock} left
+              {t('onlyLeft').replace('{count}', String(available_stock))}
             </span>
           ) : (
             <span className="cart-item-card__stock cart-item-card__stock--in">
               <span className="cart-item-card__stock-dot cart-item-card__stock-dot--in"></span>
-              In stock
+              {t('inStock')}
             </span>
           )}
         </div>
@@ -141,8 +109,8 @@ export function CartItemCard({ item, onUpdateQuantity, onRemoveItem, onSaveForLa
               type="button"
               className="cart-item-card__stepper-btn"
               onClick={handleDecrement}
-              disabled={quantity <= 1 || available_stock === 0}
-              aria-label="Decrease quantity"
+              disabled={pending || quantity <= 1 || available_stock === 0}
+              aria-label={t('decreaseQuantity')}
             >
               <Minus size={14} />
             </button>
@@ -151,8 +119,8 @@ export function CartItemCard({ item, onUpdateQuantity, onRemoveItem, onSaveForLa
               type="button"
               className="cart-item-card__stepper-btn"
               onClick={handleIncrement}
-              disabled={quantity >= available_stock || available_stock === 0}
-              aria-label="Increase quantity"
+              disabled={pending || quantity >= available_stock || available_stock === 0}
+              aria-label={t('increaseQuantity')}
             >
               <Plus size={14} />
             </button>
@@ -172,22 +140,15 @@ export function CartItemCard({ item, onUpdateQuantity, onRemoveItem, onSaveForLa
         <div className="cart-item-card__actions">
           <button
             type="button"
-            className="cart-item-card__action-btn cart-item-card__action-btn--wishlist"
-            onClick={() => onSaveForLater(item)}
-            disabled={isSaving}
-            aria-label="Add to wishlist"
-          >
-            <Heart size={18} />
-          </button>
-          <button
-            type="button"
             className="cart-item-card__action-btn cart-item-card__action-btn--remove"
             onClick={() => onRemoveItem(cart_item_id)}
-            aria-label="Remove item"
+            aria-label={t('removeCartItem')}
+            disabled={pending}
           >
             <Trash2 size={18} />
           </button>
         </div>
+        {pending && <span className="cart-item-card__updating" role="status">Updating…</span>}
       </div>
     </div>
   );

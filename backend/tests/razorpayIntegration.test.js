@@ -31,11 +31,22 @@ async function fixture(t) {
     CREATE TABLE financial_events(event_id INTEGER PRIMARY KEY AUTOINCREMENT, entity_type TEXT, entity_id INTEGER, action TEXT, actor TEXT, metadata TEXT);
     CREATE TABLE analytics_events(id INTEGER PRIMARY KEY AUTOINCREMENT, event_name TEXT, user_id INTEGER, session_id TEXT, product_id INTEGER, category_id INTEGER, metadata TEXT);
     CREATE TABLE platform_settings(key TEXT PRIMARY KEY, value TEXT);
+    INSERT INTO platform_settings VALUES ('checkout_settings', '{"codEnabled":true,"onlinePaymentsEnabled":true}');
     CREATE TABLE order_items(order_item_id INTEGER PRIMARY KEY, order_id INTEGER, supplier_id INTEGER, line_total REAL);
     CREATE TABLE supplier_payouts(payout_id INTEGER PRIMARY KEY AUTOINCREMENT, supplier_id INTEGER, order_id INTEGER, amount REAL, commission_deducted REAL, platform_fee_deducted REAL, status TEXT, timeline TEXT, idempotency_key TEXT UNIQUE);
     CREATE TABLE refunds(refund_id INTEGER PRIMARY KEY, payment_id INTEGER, idempotency_key TEXT, amount REAL, reason TEXT);
     CREATE TABLE wallet_transactions(id INTEGER PRIMARY KEY, user_id INTEGER, type TEXT, amount REAL, idempotency_key TEXT);
     CREATE TABLE razorpay_webhook_events(event_id TEXT PRIMARY KEY, event_type TEXT, processed_at TEXT DEFAULT CURRENT_TIMESTAMP);
+    CREATE TABLE store_customers(store_customer_id INTEGER PRIMARY KEY, user_id INTEGER UNIQUE, udhari_enabled INTEGER NOT NULL DEFAULT 0, customer_name TEXT, phone TEXT);
+    INSERT INTO store_customers VALUES (71, 12, 1, 'Buyer', '9876543210');
+    CREATE TABLE udhari_entries(entry_id INTEGER PRIMARY KEY AUTOINCREMENT, store_customer_id INTEGER, entry_type TEXT, amount REAL, entry_date TEXT, due_date TEXT, note TEXT, reference TEXT, created_by INTEGER);
+    INSERT INTO udhari_entries(store_customer_id,entry_type,amount,entry_date,note,created_by) VALUES (71,'debit',80,'2026-12-03','Shop credit',12);
+    CREATE TABLE udhari_payment_intents(
+      intent_id INTEGER PRIMARY KEY AUTOINCREMENT, store_customer_id INTEGER, user_id INTEGER, amount REAL,
+      status TEXT NOT NULL DEFAULT 'created', idempotency_key TEXT NOT NULL UNIQUE,
+      provider_order_id TEXT UNIQUE, provider_payment_id TEXT UNIQUE,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP, updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+    );
   `);
   const providerPayments = new Map();
   let orderSequence = 0;
@@ -112,7 +123,9 @@ test('Razorpay creates orders using server totals and confirms captured signatur
     razorpay_signature: checkoutSignature('order_test_1', 'pay_test_1')
   }).expect(403);
 
-  assert.equal((await db.get('SELECT payment_status FROM orders WHERE order_id = 41')).payment_status, 'paid');
+  const paidOrder = await db.get('SELECT payment_status, status FROM orders WHERE order_id = 41');
+  assert.equal(paidOrder.payment_status, 'paid');
+  assert.equal(paidOrder.status, 'confirmed');
   assert.equal((await db.get('SELECT status, provider_payment_id FROM payments WHERE order_id = 41')).status, 'completed');
   assert.equal((await db.get("SELECT COUNT(*) AS count FROM analytics_events WHERE event_name = 'purchase_complete' AND user_id = 12")).count, 1);
 
@@ -154,4 +167,44 @@ test('Razorpay webhook verifies raw body and deduplicates captured events', asyn
   await request(app).post('/api/payments/webhook/razorpay').set('x-razorpay-signature', '0'.repeat(64))
     .set('x-razorpay-event-id', 'evt_invalid').set('Content-Type', 'application/json').send(invalid).expect(401);
   assert.equal(providerPayments.size, 0);
+});
+
+test('Udhari repayment enforces outstanding balance and settles idempotently', async (t) => {
+  const { app, db, providerPayments, auth, outsiderAuth } = await fixture(t);
+  const initiated = await request(app).post('/api/payments/udhari/initiate').set('Authorization', auth)
+    .set('x-idempotency-key', 'udhari-repay-71').send({ amount: 60 }).expect(201);
+  assert.equal(initiated.body.amount_paise, 6000);
+  assert.equal(initiated.body.provider_order_id, 'order_test_1');
+  const retry = await request(app).post('/api/payments/udhari/initiate').set('Authorization', auth)
+    .set('x-idempotency-key', 'udhari-repay-71').send({ amount: 60 }).expect(200);
+  assert.equal(retry.body.provider_order_id, initiated.body.provider_order_id);
+
+  await request(app).post('/api/payments/udhari/initiate').set('Authorization', auth)
+    .set('x-idempotency-key', 'udhari-over-balance').send({ amount: 81 }).expect(409);
+
+  const proof = {
+    razorpay_order_id: initiated.body.provider_order_id,
+    razorpay_payment_id: 'pay_udhari_1',
+    razorpay_signature: checkoutSignature(initiated.body.provider_order_id, 'pay_udhari_1')
+  };
+  await request(app).post('/api/payments/udhari/verify/razorpay').set('Authorization', outsiderAuth).send(proof).expect(403);
+  await request(app).post('/api/payments/udhari/verify/razorpay').set('Authorization', auth)
+    .send({ ...proof, razorpay_signature: '0'.repeat(64) }).expect(400);
+
+  providerPayments.set('pay_udhari_1', {
+    id: 'pay_udhari_1', order_id: initiated.body.provider_order_id, amount: 6000, currency: 'INR', status: 'captured'
+  });
+  await request(app).post('/api/payments/udhari/verify/razorpay').set('Authorization', auth).send(proof)
+    .expect(200, { success: true, status: 'paid', duplicate: false });
+  await request(app).post('/api/payments/udhari/verify/razorpay').set('Authorization', auth).send(proof)
+    .expect(200, { success: true, status: 'paid', duplicate: true });
+
+  const ledger = await db.get(`SELECT SUM(CASE WHEN entry_type IN ('debit','adjustment_debit') THEN amount ELSE -amount END) AS balance,
+    SUM(CASE WHEN entry_type='credit' AND reference='pay_udhari_1' THEN 1 ELSE 0 END) AS repayment_count
+    FROM udhari_entries WHERE store_customer_id=71`);
+  assert.equal(Number(ledger.balance), 20);
+  assert.equal(Number(ledger.repayment_count), 1);
+  const intent = await db.get('SELECT status,provider_payment_id FROM udhari_payment_intents WHERE idempotency_key=?', ['udhari-repay-71']);
+  assert.equal(intent.status, 'completed');
+  assert.equal(intent.provider_payment_id, 'pay_udhari_1');
 });

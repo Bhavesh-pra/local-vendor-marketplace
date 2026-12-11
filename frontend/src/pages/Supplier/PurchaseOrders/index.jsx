@@ -1,12 +1,9 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { 
   FileText, 
   Check, 
-  Eye, 
   Calendar,
-  Layers,
   User,
-  AlertCircle
 } from 'lucide-react';
 import { adminService } from '../../../services/adminService.js';
 import { useToast } from '../../../hooks/useToast.js';
@@ -14,14 +11,15 @@ import { useDocumentTitle } from '../../../hooks/useDocumentTitle.js';
 import { Spinner } from '../../../components/ui/Spinner/index.jsx';
 import { extractErrorMessage } from '../../../utils/extractErrorMessage.js';
 import '../../Admin/PurchaseOrders/index.css'; // Share CSS styles
+import './index.css';
 
 export default function SupplierPurchaseOrders() {
-  useDocumentTitle('Supplier Registry — ShopCart Console');
+  useDocumentTitle('Supplier Registry');
   const { showToast } = useToast();
 
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(null);
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState(null);
 
   // Data lists
   const [purchaseOrders, setPurchaseOrders] = useState([]);
@@ -29,44 +27,60 @@ export default function SupplierPurchaseOrders() {
   // Selected state
   const [selectedPoId, setSelectedPoId] = useState(null);
   const [selectedPo, setSelectedPo] = useState(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState(null);
+  const [detailRetry, setDetailRetry] = useState(0);
 
   // Fetch POs
-  const fetchSupplierPos = async () => {
+  const fetchSupplierPos = useCallback(async () => {
     try {
       setLoading(true);
-      setError(null);
+      setLoadError(null);
       
       const data = await adminService.getSupplierPurchaseOrders();
+      if (!Array.isArray(data?.purchaseOrders)) throw new Error('Purchase order data is unavailable. Please try again.');
       setPurchaseOrders(data.purchaseOrders);
 
-      if (data.purchaseOrders.length > 0 && !selectedPoId) {
-        setSelectedPoId(data.purchaseOrders[0].po_id);
-      }
+      setSelectedPoId(currentId => data.purchaseOrders.some(po => po.po_id === currentId)
+        ? currentId
+        : data.purchaseOrders[0]?.po_id || null);
     } catch (err) {
-      setError(extractErrorMessage(err, 'Failed to fetch assigned purchase orders.'));
+      setLoadError(extractErrorMessage(err, 'Failed to fetch assigned purchase orders.'));
+      setPurchaseOrders([]);
+      setSelectedPoId(null);
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     fetchSupplierPos();
-  }, []);
+  }, [fetchSupplierPos]);
 
-  // Fetch details
+  // Fetch details and ignore stale responses when a different PO is selected.
   useEffect(() => {
+    let active = true;
     if (selectedPoId) {
+      setDetailLoading(true);
+      setDetailError(null);
+      setSelectedPo(null);
       adminService.getSupplierPurchaseOrderDetails(selectedPoId)
         .then(data => {
+          if (!active) return;
+          if (!data || !Array.isArray(data.items)) throw new Error('Purchase order details are unavailable. Please retry.');
           setSelectedPo(data);
         })
         .catch(err => {
-          showToast('error', extractErrorMessage(err, 'Failed to load PO details.'));
-        });
+          if (active) setDetailError(extractErrorMessage(err, 'Failed to load PO details.'));
+        })
+        .finally(() => { if (active) setDetailLoading(false); });
     } else {
       setSelectedPo(null);
+      setDetailError(null);
+      setDetailLoading(false);
     }
-  }, [selectedPoId]);
+    return () => { active = false; };
+  }, [selectedPoId, detailRetry, showToast]);
 
   // Acknowledge Purchase Order
   const handleAcknowledgePo = async () => {
@@ -98,7 +112,7 @@ export default function SupplierPurchaseOrders() {
     return <span className={`po-badge ${colorClass}`}>{status}</span>;
   };
 
-  if (loading && purchaseOrders.length === 0) {
+  if (loading && purchaseOrders.length === 0 && !loadError) {
     return (
       <div className="po-loader">
         <Spinner size="lg" />
@@ -124,7 +138,13 @@ export default function SupplierPurchaseOrders() {
             <h2>Assigned Purchase Orders</h2>
           </div>
           
-          {purchaseOrders.length === 0 ? (
+          {loadError ? (
+            <div className="po-empty-state" role="alert">
+              <p>Could not load assigned purchase orders.</p>
+              <p>{loadError}</p>
+              <button type="button" className="po-btn po-btn--primary" onClick={fetchSupplierPos} style={{ minHeight: '44px' }}>Retry</button>
+            </div>
+          ) : purchaseOrders.length === 0 ? (
             <div className="po-empty-state">
               <FileText size={48} className="po-empty-icon" />
               <p>No purchase orders assigned to you.</p>
@@ -132,9 +152,11 @@ export default function SupplierPurchaseOrders() {
           ) : (
             <div className="po-list">
               {purchaseOrders.map(po => (
-                <div 
+                <button
                   key={po.po_id} 
-                  className={`po-list-item ${selectedPoId === po.po_id ? 'po-list-item--active' : ''}`}
+                  type="button"
+                  className={`po-list-item po-list-item-button ${selectedPoId === po.po_id ? 'po-list-item--active' : ''}`}
+                  aria-pressed={selectedPoId === po.po_id}
                   onClick={() => setSelectedPoId(po.po_id)}
                 >
                   <div className="po-list-item-main">
@@ -145,7 +167,7 @@ export default function SupplierPurchaseOrders() {
                     {renderStatusBadge(po.status)}
                     <span className="po-list-item-date">{new Date(po.created_at).toLocaleDateString('en-IN')}</span>
                   </div>
-                </div>
+                </button>
               ))}
             </div>
           )}
@@ -153,7 +175,11 @@ export default function SupplierPurchaseOrders() {
 
         {/* Right Column: PO Detail view */}
         <div className="po-grid-right po-card">
-          {selectedPo ? (
+          {detailLoading ? (
+            <div className="po-detail-placeholder" role="status"><Spinner size="md" /><p>Loading purchase order details…</p></div>
+          ) : detailError ? (
+            <div className="po-detail-placeholder" role="alert"><p>Could not load this purchase order.</p><p>{detailError}</p><button type="button" className="po-btn po-btn--primary" onClick={() => setDetailRetry(value => value + 1)} style={{ minHeight: '44px' }}>Retry</button></div>
+          ) : selectedPo ? (
             <div className="po-detail-view">
               {/* Detail Header */}
               <div className="po-detail-header">

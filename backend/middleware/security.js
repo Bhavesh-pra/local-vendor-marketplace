@@ -5,13 +5,14 @@ const path = require('path');
 
 // 1. Helmet Configuration
 const securityHeaders = helmet({
+  crossOriginResourcePolicy: { policy: 'cross-origin' },
   contentSecurityPolicy: {
     directives: {
       defaultSrc: ["'self'"],
       scriptSrc: ["'self'", "'unsafe-inline'"],
       styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
       fontSrc: ["'self'", "https://fonts.gstatic.com"],
-      imgSrc: ["'self'", "data:", "/uploads"],
+      imgSrc: ["'self'", "data:", "blob:", "http://localhost:3000", "http://127.0.0.1:3000", "/uploads"],
       connectSrc: ["'self'"],
     },
   },
@@ -60,7 +61,12 @@ const corsMiddleware = cors(corsOptions);
 // Rate limiting configuration with documented transition path to Redis for scaling in Phase 13
 const limiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 300, // Admin dashboards make many parallel reads; auth routes stay separately throttled.
+  // Storefront and admin screens fan out into several API reads, and the pilot
+  // serves multiple households that may share one public IP address.
+  max: 1500,
+  // Product photos are static files, not API calls; a catalog scroll should not
+  // consume the shared API quota for every image requested.
+  skip: (req) => req.path.startsWith('/uploads/'),
   standardHeaders: true,
   legacyHeaders: false,
   message: { 
@@ -107,8 +113,16 @@ const refreshLimiter = rateLimit({
   }
 });
 
+const passwordChangeLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { success: false, message: 'Too many password change attempts. Please try again later.' }
+});
+
 // 4. File Upload Validation (Magic Bytes, Size, Extension, Path Traversal)
-const validateUploadedFile = (fileName, fileData, allowedTypes = ['image', 'video']) => {
+const validateUploadedFile = (fileName, fileData, allowedTypes = ['image', 'video'], maxSizeBytes = 10 * 1024 * 1024) => {
   // Prevent Path Traversal
   const baseName = path.basename(fileName);
   if (baseName !== fileName || fileName.includes('..') || fileName.includes('/') || fileName.includes('\\')) {
@@ -132,10 +146,9 @@ const validateUploadedFile = (fileName, fileData, allowedTypes = ['image', 'vide
   const base64Data = fileData.includes(';base64,') ? fileData.split(';base64,')[1] : fileData;
   const buffer = Buffer.from(base64Data, 'base64');
 
-  // Request Size limit verification (Max 10MB)
-  const maxSizeBytes = 10 * 1024 * 1024;
   if (buffer.length > maxSizeBytes) {
-    throw new Error('File exceeds maximum size of 10MB');
+    const maxSizeMB = Math.floor(maxSizeBytes / (1024 * 1024));
+    throw new Error(`File exceeds maximum size of ${maxSizeMB}MB`);
   }
 
   // Validate File Signatures (Magic Bytes)
@@ -178,5 +191,6 @@ module.exports = {
   loginLimiter,
   registerLimiter,
   refreshLimiter,
+  passwordChangeLimiter,
   validateUploadedFile
 };

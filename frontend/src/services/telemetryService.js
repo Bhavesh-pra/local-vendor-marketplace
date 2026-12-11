@@ -20,7 +20,7 @@ export function getSessionId() {
     if (typeof window !== 'undefined' && window.crypto && typeof window.crypto.randomUUID === 'function') {
       try {
         sessionId = window.crypto.randomUUID();
-      } catch (_) {
+      } catch {
         sessionId = generateUUIDFallback();
       }
     } else {
@@ -46,7 +46,9 @@ export function trackTelemetryEvent(eventName, data = {}) {
         const user = JSON.parse(userStr);
         userId = user.user_id || user.id || null;
       }
-    } catch (_) {}
+    } catch {
+      // Telemetry delivery failures must not block the customer action being tracked.
+    }
 
     const payload = {
       event_name: eventName,
@@ -61,7 +63,7 @@ export function trackTelemetryEvent(eventName, data = {}) {
     axiosInstance.post('/analytics/event', payload).catch(() => {
       // Ignore network / endpoint failures silently
     });
-  } catch (_) {
+  } catch {
     // Ignore all telemetry tracking exceptions
   }
 }

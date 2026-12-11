@@ -1,8 +1,7 @@
-import { createContext, useContext, useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import { setAuthToken, saveRefreshToken, logoutSession } from '../lib/axios.js';
 import { getItem, setItem, removeItem } from '../utils/storage.js';
-
-const AuthContext = createContext(null);
+import { AuthContext } from './authContext.js';
 
 export function AuthProvider({ children }) {
   const [user, setUserState] = useState(() => getItem('user'));
@@ -63,11 +62,4 @@ export function AuthProvider({ children }) {
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
-}
-
-/** @returns {ReturnType<typeof useMemo>} */
-export function useAuthContext() {
-  const ctx = useContext(AuthContext);
-  if (!ctx) throw new Error('useAuthContext must be used inside <AuthProvider>');
-  return ctx;
 }

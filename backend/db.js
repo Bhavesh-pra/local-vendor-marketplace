@@ -3,6 +3,10 @@ const {open} = require('sqlite');
 const sqlite3 = require('sqlite3');
 const { Pool } = require('pg');
 const { createPgAdapter } = require('./pgAdapter');
+const { ensureSprint2Schema } = require('./services/sprint2Schema');
+const { ensureSprint3Schema } = require('./services/sprint3Schema');
+const { ensureSprint4Schema } = require('./services/sprint4Schema');
+const { ensureSprint5Schema } = require('./services/sprint5Schema');
 
 let database = null;
 
@@ -50,6 +54,9 @@ const initDb = async () => {
       testClient.release();
       database = createPgAdapter(pool);
       wrapDbWithTelemetry(database);
+      // Login and request authentication both read this session invalidation counter.
+      // Older Supabase schemas predate the column, so migrate them before serving requests.
+      await database.run('ALTER TABLE users ADD COLUMN IF NOT EXISTS session_version INTEGER NOT NULL DEFAULT 0');
       await database.run('ALTER TABLE payments ADD COLUMN IF NOT EXISTS provider TEXT');
       await database.run('ALTER TABLE payments ADD COLUMN IF NOT EXISTS provider_order_id TEXT');
       await database.run('ALTER TABLE payments ADD COLUMN IF NOT EXISTS provider_payment_id TEXT');
@@ -60,6 +67,12 @@ const initDb = async () => {
         event_type TEXT NOT NULL,
         processed_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
       )`);
+      await database.run('ALTER TABLE razorpay_webhook_events ENABLE ROW LEVEL SECURITY');
+      await database.run('REVOKE ALL PRIVILEGES ON TABLE razorpay_webhook_events FROM PUBLIC, anon, authenticated');
+      await ensureSprint2Schema(database);
+      await ensureSprint3Schema(database);
+      await ensureSprint4Schema(database);
+      await ensureSprint5Schema(database);
       console.log('[Database] Connected to Supabase PostgreSQL successfully.');
     }
     return database;
@@ -79,6 +92,10 @@ const initDb = async () => {
 
   // Fresh bootstrap already contains the current orders schema; avoid legacy rename migration.
   if (!initialized) await database.run("INSERT OR REPLACE INTO platform_settings (key, value) VALUES ('schema_version', '8')");
+  await ensureSprint2Schema(database);
+  await ensureSprint3Schema(database);
+  await ensureSprint4Schema(database);
+  await ensureSprint5Schema(database);
 
   // Clean up any duplicate active carts (keep only the latest one per user)
   await database.run(`
@@ -124,7 +141,7 @@ const initDb = async () => {
     CREATE TABLE IF NOT EXISTS order_events (
       id           INTEGER PRIMARY KEY AUTOINCREMENT,
       order_id     INTEGER NOT NULL,
-      status       TEXT NOT NULL CHECK (status IN ('placed','confirmed','processing','shipped','delivered','cancelled','returned')),
+      status       TEXT NOT NULL CHECK (status IN ('placed','pending','confirmed','packed','ready_for_pickup','out_for_delivery','completed','cancelled','returned','processing','shipped','delivered')),
       message      TEXT NOT NULL,
       created_at   TEXT NOT NULL DEFAULT (datetime('now')),
       FOREIGN KEY (order_id) REFERENCES orders(order_id) ON UPDATE CASCADE ON DELETE CASCADE
@@ -432,7 +449,7 @@ const initDb = async () => {
         (SELECT created_at FROM order_events WHERE order_events.order_id = orders.order_id AND status = 'delivered' ORDER BY created_at DESC LIMIT 1),
         updated_at
       )
-      WHERE status = 'delivered' AND delivered_at IS NULL
+      WHERE status IN ('completed', 'delivered') AND delivered_at IS NULL
     `);
     console.log("Self-healed orders delivered_at backfill.");
 
@@ -594,7 +611,7 @@ const initDb = async () => {
             JOIN product_variants pv ON oi.variant_id = pv.variant_id
             WHERE o.user_id = reviews.user_id
               AND pv.product_id = reviews.product_id
-              AND o.status = 'delivered'
+              AND o.status IN ('completed', 'delivered')
               AND datetime(reviews.created_at) >= datetime(o.delivered_at)
             LIMIT 1
           )
@@ -605,7 +622,7 @@ const initDb = async () => {
         JOIN product_variants pv ON oi.variant_id = pv.variant_id
         WHERE o.user_id = reviews.user_id
           AND pv.product_id = reviews.product_id
-          AND o.status = 'delivered'
+          AND o.status IN ('completed', 'delivered')
           AND datetime(reviews.created_at) >= datetime(o.delivered_at)
       )
     `);
@@ -696,16 +713,16 @@ const initDb = async () => {
 
     // 7. Seed initial promo codes
     await database.run(`
-      INSERT OR IGNORE INTO coupons (coupon_code, coupon_type, discount_value, min_order_value, max_discount_amount, per_user_limit, usage_limit)
-      VALUES ('WELCOME10', 'percentage', 10, 500, 200, 1, 1000)
+      INSERT OR IGNORE INTO coupons (coupon_code, coupon_type, discount_value, min_order_value, max_discount_amount, per_user_limit, usage_limit, status)
+      VALUES ('WELCOME10', 'percentage', 10, 500, 200, 1, 1000, 'inactive')
     `);
     await database.run(`
-      INSERT OR IGNORE INTO coupons (coupon_code, coupon_type, discount_value, min_order_value, max_discount_amount, per_user_limit, usage_limit)
-      VALUES ('FLAT150', 'fixed', 150, 1000, NULL, 3, 500)
+      INSERT OR IGNORE INTO coupons (coupon_code, coupon_type, discount_value, min_order_value, max_discount_amount, per_user_limit, usage_limit, status)
+      VALUES ('FLAT150', 'fixed', 150, 1000, NULL, 3, 500, 'inactive')
     `);
     await database.run(`
-      INSERT OR IGNORE INTO coupons (coupon_code, coupon_type, discount_value, min_order_value, max_discount_amount, per_user_limit, usage_limit)
-      VALUES ('FREESHIP', 'free_shipping', 0, 500, NULL, 5, 2000)
+      INSERT OR IGNORE INTO coupons (coupon_code, coupon_type, discount_value, min_order_value, max_discount_amount, per_user_limit, usage_limit, status)
+      VALUES ('FREESHIP', 'free_shipping', 0, 500, NULL, 5, 2000, 'inactive')
     `);
 
     console.log("Phase 5D coupons database structures initialized successfully.");
@@ -959,87 +976,10 @@ const initDb = async () => {
     const schemaVersion = parseInt(versionRow ? versionRow.value : '7', 10);
 
     if (schemaVersion < 8) {
-      console.log("[Phase 8 Migration] Running orders check constraint migration...");
-      
-      // Disable foreign keys temporarily
-      await database.run("PRAGMA foreign_keys = OFF");
-      await database.run("BEGIN TRANSACTION");
-
-      try {
-        // Rename orders to orders_old
-        await database.run("ALTER TABLE orders RENAME TO orders_old");
-
-        // Create new orders table with relaxed CHECK constraints
-        await database.run(`
-          CREATE TABLE orders (
-            order_id            INTEGER PRIMARY KEY AUTOINCREMENT,
-            user_id             INTEGER NOT NULL,
-            order_number        TEXT NOT NULL UNIQUE,
-            status              TEXT NOT NULL DEFAULT 'pending'
-                                CHECK (status IN ('pending','processing','shipped','delivered','cancelled','returned')),
-            payment_method      TEXT NOT NULL
-                                CHECK (payment_method IN ('COD','UPI','CARD','WALLET')),
-            payment_status      TEXT NOT NULL DEFAULT 'pending'
-                                CHECK (payment_status IN ('pending','paid','failed','refunded','partially_refunded')),
-            subtotal_amount     NUMERIC NOT NULL DEFAULT 0 CHECK (subtotal_amount >= 0),
-            shipping_amount     NUMERIC NOT NULL DEFAULT 0 CHECK (shipping_amount >= 0),
-            tax_amount          NUMERIC NOT NULL DEFAULT 0 CHECK (tax_amount >= 0),
-            total_amount        NUMERIC NOT NULL DEFAULT 0 CHECK (total_amount >= 0),
-            customer_name       TEXT NOT NULL,
-            customer_email      TEXT NOT NULL,
-            customer_phone      TEXT,
-            address_line_1      TEXT,
-            address_line_2      TEXT,
-            city                TEXT,
-            state               TEXT,
-            postal_code         TEXT,
-            country_code        TEXT NOT NULL DEFAULT 'IN',
-            placed_at           TEXT NOT NULL DEFAULT (datetime('now')),
-            updated_at          TEXT NOT NULL DEFAULT (datetime('now')),
-            coupon_id           INTEGER DEFAULT NULL,
-            discount_amount     REAL DEFAULT 0,
-            coupon_code_snapshot TEXT DEFAULT NULL,
-            FOREIGN KEY (user_id) REFERENCES users(user_id) ON UPDATE CASCADE ON DELETE RESTRICT
-          )
-        `);
-
-        // Copy data from orders_old to orders
-        await database.run(`
-          INSERT INTO orders (
-            order_id, user_id, order_number, status, payment_method, payment_status,
-            subtotal_amount, shipping_amount, tax_amount, total_amount,
-            customer_name, customer_email, customer_phone, address_line_1, address_line_2,
-            city, state, postal_code, country_code, placed_at, updated_at,
-            coupon_id, discount_amount, coupon_code_snapshot
-          )
-          SELECT 
-            order_id, user_id, order_number, status, payment_method, payment_status,
-            subtotal_amount, shipping_amount, tax_amount, total_amount,
-            customer_name, customer_email, customer_phone, address_line_1, address_line_2,
-            city, state, postal_code, country_code, placed_at, updated_at,
-            coupon_id, discount_amount, coupon_code_snapshot
-          FROM orders_old
-        `);
-
-        // Drop orders_old
-        await database.run("DROP TABLE orders_old");
-
-        // Recreate indexes on orders
-        await database.run("CREATE INDEX IF NOT EXISTS ix_orders_user_date ON orders(user_id, placed_at)");
-        await database.run("CREATE INDEX IF NOT EXISTS ix_orders_status_payment ON orders(status, payment_status)");
-
-        // Update schema version to 8
-        await database.run("UPDATE platform_settings SET value = '8' WHERE key = 'schema_version'");
-
-        await database.run("COMMIT");
-        console.log("[Phase 8 Migration] orders check constraint migration completed successfully.");
-      } catch (migrationErr) {
-        await database.run("ROLLBACK");
-        console.error("[Phase 8 Migration] Migration failed, rolled back:", migrationErr.message);
-        throw migrationErr;
-      } finally {
-        await database.run("PRAGMA foreign_keys = ON");
-      }
+      // Orders are upgraded by ensureSprint4Schema above. Rebuilding the whole
+      // table here used to discard columns added by later schema migrations.
+      await database.run("UPDATE platform_settings SET value = '8' WHERE key = 'schema_version'");
+      console.log("[Phase 8 Migration] Orders schema already upgraded; marked schema version 8.");
     }
 
     // 2. Create Payments Table with Idempotency

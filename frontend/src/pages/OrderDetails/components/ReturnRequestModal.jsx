@@ -1,96 +1,181 @@
-import React, { useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { submitReturnRequest } from '../../../services/orderService.js';
 import { useToast } from '../../../hooks/useToast.js';
+import { useLanguage } from '../../../context/useLanguage.js';
 import { Spinner } from '../../../components/ui/Spinner/index.jsx';
 import './ReturnRequestModal.css';
 
 const REASONS = [
-  { code: 'DAMAGED_ITEM', label: 'Damaged Item' },
-  { code: 'WRONG_ITEM_RECEIVED', label: 'Wrong Item Received' },
-  { code: 'MISSING_PARTS', label: 'Missing Parts' },
-  { code: 'NOT_AS_DESCRIBED', label: 'Not as Described' },
-  { code: 'QUALITY_ISSUE', label: 'Quality Issue' },
-  { code: 'SIZE_ISSUE', label: 'Size/Fit Issue' },
-  { code: 'CHANGED_MIND', label: 'Changed Mind' },
-  { code: 'OTHER', label: 'Other' }
+  { code: 'DAMAGED_ITEM', key: 'returnReasonDamaged' },
+  { code: 'WRONG_ITEM_RECEIVED', key: 'returnReasonWrong' },
+  { code: 'MISSING_PARTS', key: 'returnReasonMissing' },
+  { code: 'NOT_AS_DESCRIBED', key: 'returnReasonNotAsDescribed' },
+  { code: 'QUALITY_ISSUE', key: 'returnReasonQuality' },
+  { code: 'SIZE_ISSUE', key: 'returnReasonSize' },
+  { code: 'CHANGED_MIND', key: 'returnReasonChangedMind' },
+  { code: 'OTHER', key: 'returnReasonOther' },
 ];
 
 export default function ReturnRequestModal({ isOpen, onClose, orderId, variantId, requestType, productName, onSubmitted }) {
   const { showToast } = useToast();
+  const { t } = useLanguage();
+  const titleId = useId();
+  const dialogRef = useRef(null);
+  const closeButtonRef = useRef(null);
+  const onCloseRef = useRef(onClose);
+  const submittingRef = useRef(false);
   const [reasonCode, setReasonCode] = useState('');
   const [description, setDescription] = useState('');
+  const [reasonError, setReasonError] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  useEffect(() => {
+    submittingRef.current = submitting;
+  }, [submitting]);
+
+  useEffect(() => {
+    if (!isOpen) return undefined;
+
+    const previousFocus = document.activeElement;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    closeButtonRef.current?.focus();
+
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape' && !submittingRef.current) {
+        event.preventDefault();
+        onCloseRef.current();
+        return;
+      }
+      if (event.key !== 'Tab') return;
+
+      const controls = [...dialogRef.current.querySelectorAll(
+        'button:not(:disabled), select:not(:disabled), textarea:not(:disabled), input:not(:disabled), a[href]'
+      )].filter((control) => control.getAttribute('aria-hidden') !== 'true');
+      if (controls.length === 0) return;
+      const first = controls[0];
+      const last = controls[controls.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener('keydown', handleKeyDown);
+      if (previousFocus?.isConnected) previousFocus.focus();
+    };
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
+  const handleSubmit = async (event) => {
+    event.preventDefault();
     if (!reasonCode) {
-      showToast('error', 'Please select a reason code');
+      setReasonError(true);
+      dialogRef.current?.querySelector('#return-reason-code')?.focus();
       return;
     }
 
+    setReasonError(false);
     setSubmitting(true);
     try {
       await submitReturnRequest(orderId, variantId, {
         request_type: requestType,
         reason_code: reasonCode,
-        reason_description: description.trim()
+        reason_description: description.trim(),
       });
-      showToast('success', `${requestType === 'return' ? 'Return' : 'Replacement'} request submitted successfully!`);
+      showToast('success', t(requestType === 'return' ? 'returnSubmitted' : 'replacementSubmitted'));
       onSubmitted();
-      onClose();
-    } catch (err) {
-      const msg = err.response?.data?.message || 'Failed to submit request';
-      showToast('error', msg);
+      onCloseRef.current();
+    } catch {
+      showToast('error', t('returnSubmitFailed'));
     } finally {
       setSubmitting(false);
     }
   };
 
-  const titleText = requestType === 'return' ? 'Request Return' : 'Request Replacement';
+  const titleKey = requestType === 'return' ? 'requestReturn' : 'requestReplacement';
 
   return (
-    <div className="return-modal-overlay" role="dialog" aria-modal="true">
-      <div className="return-modal-container">
+    <div
+      className="return-modal-overlay"
+      onClick={(event) => {
+        if (event.target === event.currentTarget && !submitting) onCloseRef.current();
+      }}
+    >
+      <div
+        ref={dialogRef}
+        className="return-modal-container"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+      >
         <header className="return-modal-header">
-          <h3 className="return-modal-title">{titleText}</h3>
-          <button className="return-modal-close-btn" onClick={onClose} aria-label="Close modal">
-            <X size={18} />
+          <h2 id={titleId} className="return-modal-title">{t(titleKey)}</h2>
+          <button
+            ref={closeButtonRef}
+            type="button"
+            className="return-modal-close-btn"
+            onClick={() => onCloseRef.current()}
+            aria-label={t('closeDialog')}
+            disabled={submitting}
+          >
+            <X size={18} aria-hidden="true" />
           </button>
         </header>
 
-        <form onSubmit={handleSubmit} className="return-modal-form">
+        <form onSubmit={handleSubmit} className="return-modal-form" noValidate>
           <p className="return-modal-product-name">
-            Item: <strong>{productName}</strong>
+            {t('itemLabel')}: <strong>{productName}</strong>
           </p>
 
           <div className="return-modal-field">
-            <label htmlFor="reason-code" className="return-modal-label">Reason *</label>
+            <label htmlFor="return-reason-code" className="return-modal-label">
+              {t('returnReasonLabel')} <span aria-hidden="true">*</span>
+            </label>
             <select
-              id="reason-code"
+              id="return-reason-code"
               className="return-modal-select"
               value={reasonCode}
-              onChange={(e) => setReasonCode(e.target.value)}
-              required
+              onChange={(event) => {
+                setReasonCode(event.target.value);
+                setReasonError(false);
+              }}
+              aria-invalid={reasonError}
+              aria-describedby={reasonError ? 'return-reason-error' : undefined}
+              disabled={submitting}
             >
-              <option value="">Select a reason</option>
-              {REASONS.map((r) => (
-                <option key={r.code} value={r.code}>{r.label}</option>
+              <option value="">{t('returnSelectReason')}</option>
+              {REASONS.map((reason) => (
+                <option key={reason.code} value={reason.code}>{t(reason.key)}</option>
               ))}
             </select>
+            {reasonError && <span id="return-reason-error" className="return-modal-error" role="alert">{t('returnReasonRequired')}</span>}
           </div>
 
           <div className="return-modal-field">
-            <label htmlFor="reason-description" className="return-modal-label">Additional Comments (Optional)</label>
+            <label htmlFor="return-reason-description" className="return-modal-label">
+              {t('returnAdditionalComments')}
+            </label>
             <textarea
-              id="reason-description"
+              id="return-reason-description"
               className="return-modal-textarea"
-              placeholder="Provide context or description for this request..."
+              placeholder={t('returnCommentsHint')}
               rows={4}
               value={description}
-              onChange={(e) => setDescription(e.target.value)}
+              onChange={(event) => setDescription(event.target.value)}
+              disabled={submitting}
             />
           </div>
 
@@ -98,17 +183,19 @@ export default function ReturnRequestModal({ isOpen, onClose, orderId, variantId
             <button
               type="button"
               className="return-modal-btn return-modal-btn--secondary"
-              onClick={onClose}
+              onClick={() => onCloseRef.current()}
               disabled={submitting}
             >
-              Cancel
+              {t('cancel')}
             </button>
             <button
               type="submit"
               className="return-modal-btn return-modal-btn--primary"
               disabled={submitting}
+              aria-busy={submitting}
             >
-              {submitting ? <Spinner size="sm" /> : 'Submit Request'}
+              {submitting && <Spinner size="sm" />}
+              <span>{submitting ? t('returnSubmitting') : t('returnSubmit')}</span>
             </button>
           </footer>
         </form>

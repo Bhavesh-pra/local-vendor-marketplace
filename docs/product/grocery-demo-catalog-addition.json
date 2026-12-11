@@ -1,0 +1,22 @@
+{
+  "mode": "demo",
+  "ordering_enabled": false,
+  "notice": "Illustrative prices and stock only. Not available for purchase.",
+  "products": [
+    {"name":"Neem & Tulsi Bath Soap","name_mr":"कडुनिंब आणि तुळस साबण","category":"Bath & Personal Care","packs":["75 g","125 g"],"demo_prices":[28,42],"demo_stock":[30,24],"image":"neem-tulsi-bath-soap.jpg"},
+    {"name":"Glycerin Bath Soap","name_mr":"ग्लिसरीन साबण","category":"Bath & Personal Care","packs":["75 g","125 g"],"demo_prices":[32,48],"demo_stock":[28,22],"image":"glycerin-bath-soap.jpg"},
+    {"name":"Sandal Bath Soap","name_mr":"चंदन साबण","category":"Bath & Personal Care","packs":["75 g","125 g"],"demo_prices":[35,52],"demo_stock":[26,20],"image":"sandal-bath-soap.jpg"},
+    {"name":"Laundry Soap Bar","name_mr":"कपडे धुण्याचा साबण","category":"Home Cleaning","packs":["150 g","250 g"],"demo_prices":[18,30],"demo_stock":[34,26],"image":"laundry-soap-bar.jpg"},
+    {"name":"Liquid Handwash Refill","name_mr":"द्रव हात धुण्याचे साबण","category":"Bath & Personal Care","packs":["200 ml","500 ml"],"demo_prices":[45,95],"demo_stock":[22,16],"image":"liquid-handwash-refill.jpg"},
+    {"name":"Cumin Seeds (Jeera)","name_mr":"जिरे","category":"Spices","packs":["100 g","200 g"],"demo_prices":[38,70],"demo_stock":[24,18],"image":"cumin-seeds.jpg"},
+    {"name":"Coriander Powder","name_mr":"धणे पूड","category":"Spices","packs":["100 g","200 g"],"demo_prices":[28,52],"demo_stock":[26,20],"image":"coriander-powder.jpg"},
+    {"name":"Garam Masala","name_mr":"गरम मसाला","category":"Spices","packs":["50 g","100 g"],"demo_prices":[32,60],"demo_stock":[20,14],"image":"garam-masala.jpg"},
+    {"name":"Mustard Seeds (Rai)","name_mr":"मोहरी","category":"Spices","packs":["100 g","200 g"],"demo_prices":[24,45],"demo_stock":[22,16],"image":"mustard-seeds.jpg"},
+    {"name":"Black Pepper Powder","name_mr":"काळी मिरी पूड","category":"Spices","packs":["50 g","100 g"],"demo_prices":[38,72],"demo_stock":[18,12],"image":"black-pepper-powder.jpg"},
+    {"name":"Classic Potato Chips","name_mr":"बटाटा चिप्स","category":"Snacks","packs":["30 g","90 g"],"demo_prices":[15,40],"demo_stock":[40,28],"image":"classic-potato-chips.jpg"},
+    {"name":"Salted Banana Chips","name_mr":"केळीचे चिप्स","category":"Snacks","packs":["100 g","200 g"],"demo_prices":[35,65],"demo_stock":[24,16],"image":"salted-banana-chips.jpg"},
+    {"name":"Masala Peanuts","name_mr":"मसाला शेंगदाणे","category":"Snacks","packs":["100 g","200 g"],"demo_prices":[30,55],"demo_stock":[26,18],"image":"masala-peanuts.jpg"},
+    {"name":"Aloo Bhujia Sev","name_mr":"आलू भुजिया शेव","category":"Snacks","packs":["100 g","200 g"],"demo_prices":[30,55],"demo_stock":[26,18],"image":"aloo-bhujia-sev.jpg"},
+    {"name":"Poha Chivda","name_mr":"पोहे चिवडा","category":"Snacks","packs":["150 g","300 g"],"demo_prices":[40,75],"demo_stock":[24,16],"image":"poha-chivda.jpg"}
+  ]
+}

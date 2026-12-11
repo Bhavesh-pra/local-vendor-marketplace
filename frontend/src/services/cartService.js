@@ -80,10 +80,14 @@ export async function moveSavedItemToCart(id) {
 }
 
 /** Fetch active cart summary (subtotal, shipping, tax, discount, total) */
-export async function getCartSummary(couponCode = '') {
-  const url = couponCode
-    ? `/cart/summary?coupon_code=${encodeURIComponent(couponCode)}`
-    : '/cart/summary';
-  const response = await axiosInstance.get(url);
+export async function getCartSummary(couponCode = '', delivery = null) {
+  const response = delivery
+    ? await axiosInstance.post('/cart/summary', { ...delivery, coupon_code: couponCode || undefined })
+    : await axiosInstance.get(couponCode ? `/cart/summary?coupon_code=${encodeURIComponent(couponCode)}` : '/cart/summary');
+  return response.data;
+}
+
+export async function getDeliveryOptions() {
+  const response = await axiosInstance.get('/delivery/options');
   return response.data;
 }

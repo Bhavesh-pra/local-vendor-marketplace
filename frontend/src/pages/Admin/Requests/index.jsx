@@ -1,6 +1,6 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { Link } from 'react-router-dom';
-import { Check, X, AlertCircle } from 'lucide-react';
+import { Check, X } from 'lucide-react';
 import { adminService } from '../../../services/adminService.js';
 import { useToast } from '../../../hooks/useToast.js';
 import { useDocumentTitle } from '../../../hooks/useDocumentTitle.js';
@@ -9,7 +9,7 @@ import { extractErrorMessage } from '../../../utils/extractErrorMessage.js';
 import './index.css';
 
 export default function Requests() {
-  useDocumentTitle('Requests — ShopCart Admin');
+  useDocumentTitle('Requests — Admin');
   const { showToast } = useToast();
 
   const [requests, setRequests] = useState([]);
@@ -21,12 +21,50 @@ export default function Requests() {
   // { id, actionType: 'approved' | 'rejected', adminNote: '' }
   const [resolvingRequest, setResolvingRequest] = useState(null);
   const [actionLoading, setActionLoading] = useState(false);
+  const requestNoteRef = useRef(null);
+  const resolutionFocusRef = useRef(null);
+  const actionLoadingRef = useRef(actionLoading);
+  const resolvingRequestId = resolvingRequest?.id;
+  const resolvingActionType = resolvingRequest?.actionType;
 
-  const fetchRequests = async () => {
+  useEffect(() => {
+    actionLoadingRef.current = actionLoading;
+  }, [actionLoading]);
+
+  useEffect(() => {
+    if (!resolvingRequestId) return undefined;
+
+    const focusFrame = window.requestAnimationFrame(() => requestNoteRef.current?.focus());
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape' && !actionLoadingRef.current) {
+        event.preventDefault();
+        setResolvingRequest(null);
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+
+    return () => {
+      window.cancelAnimationFrame(focusFrame);
+      document.removeEventListener('keydown', handleKeyDown);
+      window.requestAnimationFrame(() => {
+        const previous = resolutionFocusRef.current;
+        if (previous?.isConnected) {
+          previous.focus();
+          return;
+        }
+        const row = Array.from(document.querySelectorAll('[data-request-id]'))
+          .find((element) => element.dataset.requestId === String(resolvingRequestId));
+        row?.querySelector(`[data-request-action="${resolvingActionType}"]`)?.focus();
+      });
+    };
+  }, [resolvingRequestId, resolvingActionType]);
+
+  const fetchRequests = useCallback(async () => {
     try {
       setLoading(true);
       const data = await adminService.getAllRequests();
-      setRequests(data);
+      if (!Array.isArray(data)) throw new Error('The requests response was invalid. Refresh and try again.');
+      setRequests(data.filter((request) => request && typeof request === 'object'));
       setError(null);
     } catch (err) {
       const errMsg = extractErrorMessage(err, 'Failed to fetch requests');
@@ -35,15 +73,15 @@ export default function Requests() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [showToast]);
 
   useEffect(() => {
     fetchRequests();
-  }, []);
+  }, [fetchRequests]);
 
   const handleResolveSubmit = async (e, id) => {
     e.preventDefault();
-    if (!resolvingRequest) return;
+    if (!resolvingRequest || actionLoading) return;
     try {
       setActionLoading(true);
       await adminService.handleRequest(
@@ -101,7 +139,7 @@ export default function Requests() {
       ) : !error && (
         <div className="ap-card">
           {/* Navigation Tabs */}
-          <div className="requests-page__tabs" role="tablist">
+          <div className="requests-page__tabs" role="group" aria-label="Filter requests by status">
             {['all', 'pending', 'approved', 'rejected'].map((tab) => {
               const count = tab === 'all'
                 ? requests.length
@@ -110,8 +148,7 @@ export default function Requests() {
               return (
                 <button
                   key={tab}
-                  role="tab"
-                  aria-selected={activeTab === tab}
+                  aria-pressed={activeTab === tab}
                   className={`requests-page__tab ${activeTab === tab ? 'requests-page__tab--active' : ''}`}
                   onClick={() => {
                     setActiveTab(tab);
@@ -156,7 +193,7 @@ export default function Requests() {
                     const isResolvingThis = resolvingRequest && resolvingRequest.id === r.request_id;
 
                     return (
-                      <tr key={r.request_id}>
+                      <tr key={r.request_id} data-request-id={r.request_id}>
                         <td style={{ fontWeight: '600' }}>
                           <Link to={`/admin/orders/${r.order_id}`} className="requests-page__order-link">
                             #{r.order_number}
@@ -195,13 +232,15 @@ export default function Requests() {
                               <>
                                 <button
                                   className="ap-btn ap-btn--success"
-                                  onClick={() =>
+                                  data-request-action="approved"
+                                  onClick={(event) => {
+                                    resolutionFocusRef.current = event.currentTarget;
                                     setResolvingRequest({
                                       id: r.request_id,
                                       actionType: 'approved',
                                       adminNote: '',
-                                    })
-                                  }
+                                    });
+                                  }}
                                   title="Approve Request"
                                 >
                                   <Check size={14} />
@@ -209,13 +248,15 @@ export default function Requests() {
                                 </button>
                                 <button
                                   className="ap-btn ap-btn--danger"
-                                  onClick={() =>
+                                  data-request-action="rejected"
+                                  onClick={(event) => {
+                                    resolutionFocusRef.current = event.currentTarget;
                                     setResolvingRequest({
                                       id: r.request_id,
                                       actionType: 'rejected',
                                       adminNote: '',
-                                    })
-                                  }
+                                    });
+                                  }}
                                   title="Reject Request"
                                 >
                                   <X size={14} />
@@ -231,6 +272,11 @@ export default function Requests() {
                               >
                                 <input
                                   type="text"
+                                  ref={requestNoteRef}
+                                  aria-label={`Admin note for request ${r.request_id}`}
+                                  name="adminNote"
+                                  autoComplete="off"
+                                  maxLength={500}
                                   placeholder="Admin feedback/note (optional)..."
                                   className="ap-input requests-page__note-input"
                                   value={resolvingRequest.adminNote}

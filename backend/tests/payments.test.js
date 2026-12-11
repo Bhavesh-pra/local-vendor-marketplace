@@ -157,7 +157,7 @@ async function runTests() {
         user_id             INTEGER NOT NULL,
         order_number        TEXT NOT NULL UNIQUE,
         status              TEXT NOT NULL DEFAULT 'pending'
-                            CHECK (status IN ('pending','processing','shipped','delivered','cancelled','returned')),
+                            CHECK (status IN ('pending','confirmed','packed','ready_for_pickup','out_for_delivery','completed','cancelled','returned','processing','shipped','delivered')),
         payment_method      TEXT NOT NULL
                             CHECK (payment_method IN ('COD','UPI','CARD','WALLET')),
         payment_status      TEXT NOT NULL DEFAULT 'pending'
@@ -181,6 +181,8 @@ async function runTests() {
         coupon_id           INTEGER DEFAULT NULL,
         discount_amount     REAL DEFAULT 0,
         coupon_code_snapshot TEXT DEFAULT NULL,
+        fulfillment_method TEXT NOT NULL DEFAULT 'delivery',
+        payment_mode TEXT NOT NULL DEFAULT 'card',
         FOREIGN KEY (user_id) REFERENCES users(user_id) ON UPDATE CASCADE ON DELETE RESTRICT
       )
     `);
@@ -322,9 +324,9 @@ async function runTests() {
       throw new Error('Payment simulation success returned non-200.');
     }
 
-    // Verify order synced: paid & processing
+    // Verify order synced: captured & confirmed for shop processing
     const orderObj = await db.get("SELECT * FROM orders WHERE order_id = 801");
-    if (orderObj.payment_status !== 'paid' || orderObj.status !== 'processing') {
+    if (orderObj.payment_status !== 'paid' || orderObj.status !== 'confirmed') {
       throw new Error(`Order state sync failed: payment_status=${orderObj.payment_status}, status=${orderObj.status}`);
     }
 
@@ -355,14 +357,16 @@ async function runTests() {
       throw new Error(`Delivery protection check failed: completed pending payout with code ${resPayout.statusCode}`);
     }
 
-    // Simulate order delivery updates order status -> delivered, payout status -> scheduled
+    // Simulate the current order lifecycle; payout is scheduled only after completion.
     const adminCtrl = require('../controllers/adminController').createAdminController(db);
-    const reqStatus = {
-      params: { id: 801 },
-      body: { status: 'delivered' }
-    };
-    const resStatus = mockResponse();
-    await adminCtrl.updateOrderStatus(reqStatus, resStatus);
+    for (const status of ['packed', 'out_for_delivery', 'completed']) {
+      const reqStatus = { params: { id: 801 }, body: { status } };
+      const resStatus = mockResponse();
+      await adminCtrl.updateOrderStatus(reqStatus, resStatus);
+      if (resStatus.statusCode !== undefined && resStatus.statusCode !== 200) {
+        throw new Error(`Could not progress the order to ${status}: ${resStatus.jsonData?.message}`);
+      }
+    }
 
     const payoutUpdated = await db.get("SELECT * FROM supplier_payouts WHERE payout_id = ?", [payout.payout_id]);
     if (payoutUpdated.status !== 'scheduled') {

@@ -1,9 +1,15 @@
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { PageLayout } from '../../components/layout/PageLayout/index.jsx';
 import { Badge } from '../../components/ui/Badge/index.jsx';
 import { Button } from '../../components/ui/Button/index.jsx';
+import { InputField } from '../../components/ui/InputField/index.jsx';
 import { useAuth } from '../../hooks/useAuth.js';
+import { useToast } from '../../hooks/useToast.js';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle.js';
+import { useLanguage } from '../../context/useLanguage.js';
+import { changePassword } from '../../services/authService.js';
+import { extractErrorMessage } from '../../utils/extractErrorMessage.js';
 import { ROUTES } from '../../constants/routes.js';
 import './index.css';
 
@@ -12,20 +18,67 @@ import './index.css';
  * Shows username, role, userId, and session state.
  */
 export default function Profile() {
-  useDocumentTitle('Profile');
-
+  const { language, t } = useLanguage();
+  useDocumentTitle(t('profile'));
   const navigate = useNavigate();
   const { user, clearUser } = useAuth();
+  const { showToast } = useToast();
+  const [passwords, setPasswords] = useState({ current: '', next: '', confirm: '' });
+  const [passwordError, setPasswordError] = useState('');
+  const [savingPassword, setSavingPassword] = useState(false);
+
+  useEffect(() => {
+    setPasswordError('');
+  }, [language]);
 
   const handleLogout = () => {
     clearUser();
     navigate(ROUTES.HOME, { replace: true });
   };
 
+  const handlePasswordChange = async (event) => {
+    event.preventDefault();
+    setPasswordError('');
+
+    if (!passwords.current) {
+      setPasswordError(t('currentPasswordRequired'));
+      return;
+    }
+    if (passwords.next.length < 12) {
+      setPasswordError(t('passwordLengthHint'));
+      return;
+    }
+    if (!passwords.confirm) {
+      setPasswordError(t('confirmPasswordRequired'));
+      return;
+    }
+    if (passwords.next !== passwords.confirm) {
+      setPasswordError(t('passwordMismatch'));
+      return;
+    }
+
+    setSavingPassword(true);
+    try {
+      await changePassword({ currentPassword: passwords.current, newPassword: passwords.next });
+      showToast('success', t('passwordChanged'));
+      clearUser();
+      navigate(ROUTES.LOGIN, { replace: true });
+    } catch (error) {
+      setPasswordError(extractErrorMessage(error, 'Unable to change password. Please try again.'));
+    } finally {
+      setSavingPassword(false);
+    }
+  };
+
+  const handlePasswordInput = (event) => {
+    const { name, value } = event.target;
+    setPasswords((previous) => ({ ...previous, [name]: value }));
+    setPasswordError('');
+  };
+
   // Safe fallback if user state is not populated
   const username = user?.username || 'User';
   const role = user?.role || 'customer';
-  const userId = user?.userId || 'N/A';
 
   // Determine badge variant by role
   let roleVariant = 'default';
@@ -45,30 +98,79 @@ export default function Profile() {
               {avatarLetter}
             </div>
             <h1 className="profile-page__name">{username}</h1>
-            <Badge variant={roleVariant}>{role}</Badge>
+            <Badge variant={roleVariant}>{t(role === 'admin' ? 'adminRole' : role === 'supplier' ? 'supplierRole' : 'customerRole')}</Badge>
           </header>
 
           <div className="profile-page__details">
-            <h2 className="profile-page__section-title">Account Details</h2>
+            <h2 className="profile-page__section-title">{t('accountDetails')}</h2>
             
             <div className="profile-page__row">
-              <span className="profile-page__label">User ID</span>
-              <span className="profile-page__value">{userId}</span>
+              <span className="profile-page__label">{t('accountName')}</span>
+              <span className="profile-page__value">{username}</span>
             </div>
 
             <div className="profile-page__row">
-              <span className="profile-page__label">Role</span>
-              <span className="profile-page__value text-capitalize">{role}</span>
+              <span className="profile-page__label">{t('accountType')}</span>
+              <span className="profile-page__value">{t(role === 'admin' ? 'adminRole' : role === 'supplier' ? 'supplierRole' : 'customerRole')}</span>
             </div>
 
             <div className="profile-page__row">
-              <span className="profile-page__label">Session Status</span>
+              <span className="profile-page__label">{t('sessionStatus')}</span>
               <span className="profile-page__value profile-page__value--session">
                 <span className="profile-page__session-indicator" />
-                Active Session
+                {t('activeSession')}
               </span>
             </div>
           </div>
+
+          <section className="profile-page__security" aria-labelledby="profile-security-title">
+            <div>
+              <h2 id="profile-security-title" className="profile-page__section-title">{t('passwordSecurity')}</h2>
+              <p className="profile-page__security-copy">{t('passwordChangeNotice')}</p>
+            </div>
+            {passwordError && <p className="profile-page__password-error" role="alert">{passwordError}</p>}
+            <form className="profile-page__password-form" onSubmit={handlePasswordChange} noValidate>
+              <InputField
+                id="current-password"
+                name="current"
+                label={t('currentPassword')}
+                type="password"
+                autoComplete="current-password"
+                required
+                maxLength={128}
+                value={passwords.current}
+                onChange={handlePasswordInput}
+              />
+              <InputField
+                id="new-password"
+                name="next"
+                label={t('newPassword')}
+                type="password"
+                autoComplete="new-password"
+                required
+                minLength={12}
+                maxLength={128}
+                hint={t('passwordLengthHint')}
+                value={passwords.next}
+                onChange={handlePasswordInput}
+              />
+              <InputField
+                id="confirm-password"
+                name="confirm"
+                label={t('confirmNewPassword')}
+                type="password"
+                autoComplete="new-password"
+                required
+                minLength={12}
+                maxLength={128}
+                value={passwords.confirm}
+                onChange={handlePasswordInput}
+              />
+              <Button type="submit" loading={savingPassword} disabled={savingPassword}>
+                {t('changePassword')}
+              </Button>
+            </form>
+          </section>
 
           <footer className="profile-page__footer">
             <Button
@@ -77,7 +179,7 @@ export default function Profile() {
               className="profile-page__logout-btn"
               onClick={handleLogout}
             >
-              Sign Out
+              {t('signOut')}
             </Button>
           </footer>
         </div>

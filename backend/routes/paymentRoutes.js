@@ -22,6 +22,8 @@ const createPaymentRoutes = (database, paymentCtrl, payoutCtrl) => {
   // ─── Customer Payments ───
   router.post('/initiate', ...authGuard, paymentCtrl.initiatePayment);
   router.post('/verify/razorpay', ...authGuard, paymentCtrl.verifyRazorpayPayment);
+  router.post('/udhari/initiate', ...authGuard, paymentCtrl.initiateUdhariPayment);
+  router.post('/udhari/verify/razorpay', ...authGuard, paymentCtrl.verifyUdhariPayment);
   // SECURITY: simulate is admin-only — customers must not be able to force payment outcomes
   router.post('/simulate', ...adminGuard, paymentCtrl.simulatePayment);
   router.post('/retry', ...authGuard, paymentCtrl.retryPayment);

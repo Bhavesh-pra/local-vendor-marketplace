@@ -38,6 +38,7 @@
   gap: 24px;
   align-items: flex-start;
 }
+.customer-detail__retry { min-height: 44px; }
 
 .customer-detail__left-col,
 .customer-detail__right-col {

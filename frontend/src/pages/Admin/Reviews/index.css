@@ -24,7 +24,7 @@
   font-weight: var(--font-weight-medium, 500);
   cursor: pointer;
   padding: var(--space-3) 0;
-  transition: all var(--duration-fast) var(--easing-out);
+  transition: color var(--duration-fast) var(--easing-out), background-color var(--duration-fast) var(--easing-out), border-color var(--duration-fast) var(--easing-out), box-shadow var(--duration-fast) var(--easing-out), transform var(--duration-fast) var(--easing-out), opacity var(--duration-fast) var(--easing-out), filter var(--duration-fast) var(--easing-out);
   white-space: nowrap;
   height: 44px;
 }
@@ -229,7 +229,6 @@
 }
 
 .reviews-moderation-modal__field textarea:focus {
-  outline: none;
   border-color: var(--color-brand-primary, #6366f1);
 }
 

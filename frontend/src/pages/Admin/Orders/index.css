@@ -32,7 +32,7 @@
   font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
-  transition: all 0.15s ease;
+  transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease, opacity 0.15s ease, filter 0.15s ease;
 }
 
 .orders-page__tab:hover {
@@ -203,12 +203,20 @@
   .orders-page__search-wrap {
     max-width: none;
   }
+  .orders-page__tab,
+  .orders-page__toolbar .ap-input,
+  .orders-page__toolbar .ap-select {
+    min-height: 44px;
+  }
   .orders-page__date-filters {
     width: 100%;
     justify-content: space-between;
   }
-  .orders-page__date-input-wrap,
-  .orders-page__date-input-wrap .ap-input {
+  .orders-page__date-input-wrap {
     width: 46%;
+  }
+  .orders-page__date-input-wrap .ap-input {
+    width: 100%;
+    height: 44px;
   }
 }

@@ -1,11 +1,9 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { PageLayout } from '../../components/layout/PageLayout/index.jsx';
-import { Hero } from '../../components/home/Hero/index.jsx';
 import { DiscoveryBar } from '../../components/home/DiscoveryBar/index.jsx';
 import { ProductGrid } from '../../components/home/ProductGrid/index.jsx';
 import { FilterSidebar } from '../../components/home/FilterSidebar/index.jsx';
-import { PromoSection } from '../../components/home/PromoSection/index.jsx';
 import { ActiveChips } from '../../components/home/ActiveChips/index.jsx';
 import { MobileSortSheet } from '../../components/home/MobileSortSheet/index.jsx';
 import { useAuth } from '../../hooks/useAuth.js';
@@ -13,31 +11,49 @@ import { useCart } from '../../hooks/useCart.js';
 import { useToast } from '../../hooks/useToast.js';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle.js';
 import { useTelemetry } from '../../hooks/useTelemetry.js';
-import { getProducts } from '../../services/productService.js';
+import { useLanguage } from '../../context/useLanguage.js';
+import { getProducts, getStoreCategories } from '../../services/productService.js';
 import { getCarts, createCart, addCartItem } from '../../services/cartService.js';
 import { extractErrorMessage } from '../../utils/extractErrorMessage.js';
-import { CATEGORIES, ALL_CATEGORIES } from '../../constants/categories.js';
+import { ALL_CATEGORIES } from '../../constants/categories.js';
 import './index.css';
 
 const ALL_TAB = { ...ALL_CATEGORIES, id: 0 };
-const CATEGORY_TABS = [ALL_TAB, ...CATEGORIES];
 const DEBOUNCE_MS = 300;
 const SIDEBAR_COLLAPSED_STORAGE_KEY = 'sidebarCollapsed';
 
+const readSidebarPreference = () => {
+  try {
+    // The persisted key represents "collapsed"; invert it to get visibility.
+    return window.localStorage.getItem(SIDEBAR_COLLAPSED_STORAGE_KEY) === 'false';
+  } catch {
+    return false;
+  }
+};
+
+const readHomeScrollPosition = () => {
+  try {
+    const value = Number.parseInt(window.sessionStorage.getItem('homeScrollPosition'), 10);
+    return Number.isFinite(value) && value >= 0 ? value : null;
+  } catch {
+    return null;
+  }
+};
+
 const SORT_OPTIONS = [
-  { value: 'relevance',     label: 'Relevance' },
-  { value: 'popularity',    label: 'Popularity' },
-  { value: 'newest',        label: 'Newest' },
-  { value: 'price_asc',     label: 'Price: Low to High' },
-  { value: 'price_desc',    label: 'Price: High to Low' },
-  { value: 'rating_desc',   label: 'Top Rated' },
-  { value: 'discount_desc', label: 'Highest Discount' },
+  { value: 'relevance', labelKey: 'relevance' },
+  { value: 'popularity', labelKey: 'popularity' },
+  { value: 'newest', labelKey: 'newest' },
+  { value: 'price_asc', labelKey: 'priceLowHigh' },
+  { value: 'price_desc', labelKey: 'priceHighLow' },
+  { value: 'rating_desc', labelKey: 'topRated' },
 ];
 
 /**
  * Home page — orchestrates data fetching and state for all home components.
  */
 export default function Home() {
+  const { t } = useLanguage();
   useDocumentTitle('Shop');
 
   const { isAuthenticated } = useAuth();
@@ -47,6 +63,10 @@ export default function Home() {
 
   // Data state
   const [products, setProducts] = useState([]);
+  const [categoryTabs, setCategoryTabs] = useState([ALL_TAB]);
+  const [categoriesLoading, setCategoriesLoading] = useState(true);
+  const [categoriesError, setCategoriesError] = useState(false);
+  const [categoryRetryCount, setCategoryRetryCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
@@ -72,9 +92,42 @@ export default function Home() {
   const [trending, setTrending] = useState([]);
   const [totalCount, setTotalCount] = useState(0);
 
+  useEffect(() => {
+    let isCurrentRequest = true;
+    setCategoriesLoading(true);
+    setCategoriesError(false);
+    getStoreCategories().then((categories) => {
+      if (!isCurrentRequest) return;
+      setCategoryTabs([ALL_TAB, ...categories.map((category) => ({
+        id: category.category_id,
+        name: category.category_name,
+        slug: category.category_slug,
+      }))]);
+    }).catch((err) => {
+      if (!isCurrentRequest) return;
+      console.error('Could not load kirana categories:', err.message);
+      setCategoriesError(true);
+    }).finally(() => {
+      if (isCurrentRequest) setCategoriesLoading(false);
+    });
+    return () => { isCurrentRequest = false; };
+  }, [categoryRetryCount]);
+
   // Mobile drawer states
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [mobileSortOpen, setMobileSortOpen] = useState(false);
+  const openMobileSort = useCallback(() => {
+    setMobileFiltersOpen(false);
+    setMobileSortOpen(true);
+  }, []);
+
+  useEffect(() => {
+    if (!mobileFiltersOpen) return undefined;
+    const focusTimer = window.setTimeout(() => {
+      document.querySelector('.filter-sidebar--open .filter-sidebar__mobile-close')?.focus();
+    }, 50);
+    return () => window.clearTimeout(focusTimer);
+  }, [mobileFiltersOpen]);
 
   // Sync input value with URL param (handles browser back/forward)
   useEffect(() => {
@@ -203,9 +256,7 @@ export default function Home() {
   }, [setSearchParams, trackEvent]);
 
   const [showFiltersSidebar, setShowFiltersSidebar] = useState(() => {
-    if (typeof window === 'undefined') return false;
-    const stored = window.localStorage.getItem(SIDEBAR_COLLAPSED_STORAGE_KEY);
-    return stored === 'false' ? false : stored === 'true' ? true : false;
+    return typeof window === 'undefined' ? false : readSidebarPreference();
   });
 
   // Per-card loading state (keyed by product_id)
@@ -213,7 +264,7 @@ export default function Home() {
 
   // Persist desktop filter sidebar preference.
   useEffect(() => {
-    window.localStorage.setItem(SIDEBAR_COLLAPSED_STORAGE_KEY, String(!showFiltersSidebar));
+    try { window.localStorage.setItem(SIDEBAR_COLLAPSED_STORAGE_KEY, String(!showFiltersSidebar)); } catch { /* Sidebar preference is optional. */ }
   }, [showFiltersSidebar]);
 
   // Ref to cancel in-flight Axios requests
@@ -232,16 +283,36 @@ export default function Home() {
     abortControllerRef.current = controller;
 
     try {
-      const data = await getProducts(paramsObj, { signal: controller.signal });
-      const productList = Array.isArray(data) ? data : (data.items ?? data.products ?? []);
-      setProducts(productList);
-      setTotalCount(data.total_count ?? productList.length);
-      if (data && data.facets) {
-        setFacets(data.facets);
+      // The customer catalog starts at 15 products and is planned for 30–50.
+      // The API defaults to 10, which silently hid five current products.
+      const data = await getProducts({ ...paramsObj, storefront: 'kirana', limit: 50 }, { signal: controller.signal });
+      const productList = Array.isArray(data)
+        ? data
+        : Array.isArray(data?.items)
+          ? data.items
+          : Array.isArray(data?.products)
+            ? data.products
+            : null;
+      if (!productList || productList.some((product) => !product
+        || typeof product !== 'object'
+        || product.product_id == null
+        || !(typeof product.product_name === 'string' || typeof product.product_name_mr === 'string')
+        || !Number.isFinite(Number(product.selling_price)))) {
+        throw new Error('The product catalogue response was invalid.');
       }
-      setActiveIntent(data.intentOverride || null);
-      setDidYouMean(data.didYouMean || null);
-      setTrending(data.trending || []);
+      setProducts(productList);
+      const nextCount = Number(data?.total_count);
+      setTotalCount(Number.isFinite(nextCount) && nextCount >= 0 ? nextCount : productList.length);
+      setFacets({
+        brands: Array.isArray(data?.facets?.brands)
+          ? data.facets.brands.filter((brand) => brand && typeof brand.name === 'string' && Number.isFinite(Number(brand.count)))
+          : [],
+      });
+      setActiveIntent(data?.intentOverride && typeof data.intentOverride === 'object' ? data.intentOverride : null);
+      setDidYouMean(typeof data?.didYouMean === 'string' ? data.didYouMean : null);
+      setTrending(Array.isArray(data?.trending)
+        ? data.trending.filter((product) => product && typeof product === 'object' && product.product_id != null && Number.isFinite(Number(product.selling_price)))
+        : []);
 
       // Telemetry: search_used (when query returns successfully)
       if (paramsObj.q) {
@@ -268,7 +339,7 @@ export default function Home() {
       if (err.name === 'CanceledError' || err.name === 'AbortError' || err.message === 'canceled') {
         return;
       }
-      setError(extractErrorMessage(err, 'Failed to load products.'));
+      setError(t('productsLoadError'));
       setActiveIntent(null);
       setDidYouMean(null);
       setTrending([]);
@@ -278,7 +349,7 @@ export default function Home() {
         setLoading(false);
       }
     }
-  }, [trackEvent]);
+  }, [trackEvent, t]);
 
   // Fetch when parameters change
   useEffect(() => {
@@ -314,12 +385,12 @@ export default function Home() {
       isFirstMount.current = false;
       return;
     }
-    sessionStorage.removeItem('homeScrollPosition');
+    try { sessionStorage.removeItem('homeScrollPosition'); } catch { /* Scroll restoration is optional. */ }
   }, [q, activeCategory, activeBrand, priceRange, minRating, inStock]);
 
   useEffect(() => {
     const handleScroll = () => {
-      sessionStorage.setItem('homeScrollPosition', window.scrollY.toString());
+      try { sessionStorage.setItem('homeScrollPosition', window.scrollY.toString()); } catch { /* Scroll restoration is optional. */ }
     };
     window.addEventListener('scroll', handleScroll, { passive: true });
     return () => window.removeEventListener('scroll', handleScroll);
@@ -327,10 +398,10 @@ export default function Home() {
 
   useEffect(() => {
     if (!loading) {
-      const savedScroll = sessionStorage.getItem('homeScrollPosition');
-      if (savedScroll) {
+      const savedScroll = readHomeScrollPosition();
+      if (savedScroll != null) {
         setTimeout(() => {
-          window.scrollTo({ top: parseInt(savedScroll, 10), behavior: 'auto' });
+          window.scrollTo({ top: savedScroll, behavior: 'auto' });
         }, 50);
       }
     }
@@ -391,31 +462,44 @@ export default function Home() {
     return !!q.trim();
   }, [q]);
 
+  // Facets should describe the current search results, not the whole store.
+  // Keep the selected category visible so shoppers can always clear it.
+  const visibleCategoryTabs = useMemo(() => {
+    if (!hasActiveSearch) return categoryTabs;
+    const matchingNames = new Set(products.map((product) => product.category_name || product.category).filter(Boolean));
+    const selectedCategory = categoryTabs.find((category) => category.slug === activeCategory);
+    if (selectedCategory) matchingNames.add(selectedCategory.name);
+    return categoryTabs.filter((category) => category.slug === 'all' || matchingNames.has(category.name));
+  }, [hasActiveSearch, products, categoryTabs, activeCategory]);
+
   // ── Derived: show Hero only when no active search/filter ─────────────────
-  const showHero = !searchQuery && activeCategory === 'all' && !priceRange && !minRating && !inStock && !activeBrand;
 
   return (
     <PageLayout>
       {/* Hero is full-bleed — hidden when any filter/search is active */}
-      <Hero isVisible={showHero} />
+      <h1 className="sr-only">{t('homeHeadingOne')} {t('homeHeadingTwo')}</h1>
 
       <DiscoveryBar
         searchQuery={searchQuery}
         setSearchQuery={setSearchQuery}
-        categories={CATEGORY_TABS}
+        categories={visibleCategoryTabs}
+        categoriesLoading={categoriesLoading}
+        categoriesError={categoriesError}
+        onRetryCategories={() => setCategoryRetryCount((count) => count + 1)}
         activeCategory={activeCategory}
         setActiveCategory={setActiveCategory}
-        resultCount={loading ? null : filteredProducts.length}
-        isFiltersOpen={showFiltersSidebar}
+        resultCount={loading || totalCount === 0 ? null : totalCount}
+        isFiltersOpen={mobileFiltersOpen || (window.innerWidth > 992 && showFiltersSidebar)}
+        isSortOpen={mobileSortOpen}
         activeFiltersCount={activeFiltersCount}
         onToggleFilters={() => {
           if (window.innerWidth <= 992) {
-            setMobileFiltersOpen(true);
+            setMobileFiltersOpen((open) => !open);
           } else {
             setShowFiltersSidebar((prev) => !prev);
           }
         }}
-        onOpenSort={() => setMobileSortOpen(true)}
+        onOpenSort={openMobileSort}
       />
 
       <div className="container">
@@ -432,14 +516,21 @@ export default function Home() {
             onClearAll={handleClearAll}
             isOpen={mobileFiltersOpen}
             onClose={() => setMobileFiltersOpen(false)}
+            onOpenSort={openMobileSort}
+            onOpenSort={() => {
+              setMobileFiltersOpen(false);
+              setMobileSortOpen(true);
+            }}
             
-            categories={CATEGORY_TABS.filter(c => c.slug !== 'all')}
+            categories={visibleCategoryTabs.filter(c => c.slug !== 'all')}
             activeCategory={activeCategory}
             onCategoryChange={setActiveCategory}
             brands={facets.brands}
             activeBrand={activeBrand}
             onBrandChange={setBrand}
             loadingFacets={loading}
+            searchActive={hasActiveSearch}
+            searchProducts={products}
           />
 
           {/* Main content area */}
@@ -448,13 +539,13 @@ export default function Home() {
             <div className="home-sort-bar">
               {!loading && (
                 <p className="home-sort-bar__count" aria-live="polite">
-                  {totalCount} product{totalCount !== 1 ? 's' : ''}
+                  {t('productCount').replace('{count}', totalCount)}
                 </p>
               )}
               
               {/* Desktop Sort Wrapper */}
               <div className="home-sort-bar__select-wrap">
-                <label htmlFor="home-sort-select" className="home-sort-bar__label">Sort:</label>
+                <label htmlFor="home-sort-select" className="home-sort-bar__label">{t('sort')}</label>
                 <select
                   id="home-sort-select"
                   className="home-sort-bar__select"
@@ -462,7 +553,7 @@ export default function Home() {
                   onChange={(e) => setSortOption(e.target.value)}
                 >
                   {SORT_OPTIONS.map((opt) => (
-                    <option key={opt.value} value={opt.value}>{opt.label}</option>
+                    <option key={opt.value} value={opt.value}>{t(opt.labelKey)}</option>
                   ))}
                 </select>
               </div>
@@ -471,9 +562,12 @@ export default function Home() {
               <button
                 type="button"
                 className="home-sort-bar__mobile-btn"
-                onClick={() => setMobileSortOpen(true)}
+                onClick={() => {
+                  setMobileFiltersOpen(false);
+                  setMobileSortOpen(true);
+                }}
               >
-                Sort By: {SORT_OPTIONS.find(o => o.value === sortOption)?.label || 'Relevance'}
+                {t('sortBy')}: {t(SORT_OPTIONS.find(o => o.value === sortOption)?.labelKey || 'relevance')}
               </button>
             </div>
 
@@ -517,10 +611,11 @@ export default function Home() {
 
       <MobileSortSheet
         isOpen={mobileSortOpen}
+        currentSort={sortOption}
+        onSortChange={setSortOption}
         onClose={() => setMobileSortOpen(false)}
       />
 
-      <PromoSection />
     </PageLayout>
   );
 }

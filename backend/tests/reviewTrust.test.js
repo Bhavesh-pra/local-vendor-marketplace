@@ -115,7 +115,7 @@ async function runTests() {
   const deliveredAt = new Date();
   deliveredAt.setDate(deliveredAt.getDate() - 10);
   await db.run(
-    'INSERT INTO orders (order_id, user_id, order_number, status, total_amount, payment_status, payment_method, customer_name, customer_email, delivered_at) VALUES (9901, 999, "ORD-9901", "delivered", 1000, "paid", "CARD", "Test User", "test@user.com", ?)',
+    'INSERT INTO orders (order_id, user_id, order_number, status, total_amount, payment_status, payment_method, customer_name, customer_email, delivered_at) VALUES (9901, 999, "ORD-9901", "completed", 1000, "paid", "CARD", "Test User", "test@user.com", ?)',
     [deliveredAt.toISOString()]
   );
   await db.run(
@@ -124,7 +124,7 @@ async function runTests() {
 
   // Insert Mock non-delivered order (ineligible buyer)
   await db.run(
-    'INSERT INTO orders (order_id, user_id, order_number, status, total_amount, payment_status, payment_method, customer_name, customer_email) VALUES (9902, 999, "ORD-9902", "shipped", 1000, "paid", "CARD", "Test User", "test@user.com")'
+    'INSERT INTO orders (order_id, user_id, order_number, status, total_amount, payment_status, payment_method, customer_name, customer_email) VALUES (9902, 999, "ORD-9902", "out_for_delivery", 1000, "paid", "CARD", "Test User", "test@user.com")'
   );
   await db.run(
     'INSERT INTO order_items (order_item_id, order_id, variant_id, quantity, unit_price, line_total, supplier_id) VALUES (99021, 9902, 99011, 1, 1000, 1000, 1)'
@@ -265,6 +265,13 @@ async function runTests() {
 
   expect(revVote.helpful_count === 0 && voteCount.count === 0, 'Second vote by same user toggled vote off and decremented count.', { revVote, voteCount });
 
+  await revCtrl.getReviews({
+    params: { product_id: 9901 },
+    query: { page: '-3', limit: '1000000' }
+  }, mockRes);
+  expect(mockRes.data?.page === 1 && mockRes.data?.limit === 50 && Array.isArray(mockRes.data?.reviews),
+    'Review pagination bounds negative pages and excessive page sizes.', mockRes.data);
+
   // ----------------------------------------------------
   // TEST 6: Reversible Admin Moderation
   // ----------------------------------------------------
@@ -320,4 +327,5 @@ async function runTests() {
 
 runTests().catch(err => {
   console.error('Unhandled test run error:', err);
+  process.exitCode = 1;
 });

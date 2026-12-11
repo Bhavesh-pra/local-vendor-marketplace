@@ -1,8 +1,9 @@
-import React from 'react';
 import './TrustBadges.css';
 
 export default function TrustBadges({ product }) {
   if (!product) return null;
+  // Demo catalog items cannot be ordered; avoid showing checkout, return, or delivery promises.
+  if (String(product.sku || '').startsWith('DEMO-GROCERY-')) return null;
 
   const { return_policy, trust_metrics, shipping } = product;
 

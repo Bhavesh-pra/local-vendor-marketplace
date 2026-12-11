@@ -296,7 +296,11 @@
   color: var(--color-text-body);
   background: var(--color-surface-elevated);
   cursor: pointer;
-  transition: all 180ms ease;
+  transition:
+    border-color 180ms ease,
+    background-color 180ms ease,
+    color 180ms ease,
+    transform 180ms ease;
 }
 
 .cart-item-card__action-btn:hover:not(:disabled) {

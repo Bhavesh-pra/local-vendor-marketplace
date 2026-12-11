@@ -71,15 +71,15 @@ async function runTests() {
     const date10d = new Date(now.getTime() - 10 * 24 * 60 * 60 * 1000).toISOString().slice(0, 19).replace('T', ' '); // 10 days ago
 
     // Order for Variant 1 (45 units)
-    await db.run(`INSERT INTO orders (order_id, order_number, user_id, status, total_amount, payment_status, payment_method, customer_name, customer_email, placed_at) VALUES (1, 'ORD-0001', 1, 'delivered', 4500, 'paid', 'CARD', 'Test User', 'test@user.com', '${date10d}')`);
+    await db.run(`INSERT INTO orders (order_id, order_number, user_id, status, total_amount, payment_status, payment_method, customer_name, customer_email, placed_at) VALUES (1, 'ORD-0001', 1, 'completed', 4500, 'paid', 'CARD', 'Test User', 'test@user.com', '${date10d}')`);
     await db.run(`INSERT INTO order_items (order_item_id, order_id, variant_id, quantity, unit_price, line_total, supplier_id) VALUES (1, 1, 1, 45, 100, 4500, 1)`);
 
     // Order for Variant 2 (5 units)
-    await db.run(`INSERT INTO orders (order_id, order_number, user_id, status, total_amount, payment_status, payment_method, customer_name, customer_email, placed_at) VALUES (2, 'ORD-0002', 1, 'delivered', 500, 'paid', 'CARD', 'Test User', 'test@user.com', '${date10d}')`);
+    await db.run(`INSERT INTO orders (order_id, order_number, user_id, status, total_amount, payment_status, payment_method, customer_name, customer_email, placed_at) VALUES (2, 'ORD-0002', 1, 'completed', 500, 'paid', 'CARD', 'Test User', 'test@user.com', '${date10d}')`);
     await db.run(`INSERT INTO order_items (order_item_id, order_id, variant_id, quantity, unit_price, line_total, supplier_id) VALUES (2, 2, 2, 5, 100, 500, 1)`);
 
     // Order for Variant 3 (10 units)
-    await db.run(`INSERT INTO orders (order_id, order_number, user_id, status, total_amount, payment_status, payment_method, customer_name, customer_email, placed_at) VALUES (3, 'ORD-0003', 1, 'delivered', 1000, 'paid', 'CARD', 'Test User', 'test@user.com', '${date10d}')`);
+    await db.run(`INSERT INTO orders (order_id, order_number, user_id, status, total_amount, payment_status, payment_method, customer_name, customer_email, placed_at) VALUES (3, 'ORD-0003', 1, 'completed', 1000, 'paid', 'CARD', 'Test User', 'test@user.com', '${date10d}')`);
 
     // Add returns for Variant 3 (order_item_id = 3, variant_id = 3, quantity = 10, return of 3 units)
     // Note that returned_units is calculated by joining returns and order_items and summing oi.quantity.

@@ -1,6 +1,6 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { ArrowLeft, ShieldAlert, ShieldCheck, Mail, Phone, MapPin, Calendar, ShoppingBag, DollarSign, Percent, User } from 'lucide-react';
+import { ArrowLeft, ShieldAlert, ShieldCheck, Mail, Phone, MapPin, Calendar, ShoppingBag, DollarSign, Percent, User, RefreshCw } from 'lucide-react';
 import { adminService } from '../../../../services/adminService.js';
 import { ROUTES } from '../../../../constants/routes.js';
 import { useToast } from '../../../../hooks/useToast.js';
@@ -11,7 +11,7 @@ import { getCustomerType } from '../../../../utils/customerHelper.js';
 import './index.css';
 
 export default function CustomerDetail() {
-  useDocumentTitle('Customer Profile — ShopCart Admin');
+  useDocumentTitle('Customer Profile — Admin');
   const { id } = useParams();
   const { showToast } = useToast();
 
@@ -19,25 +19,52 @@ export default function CustomerDetail() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [toggling, setToggling] = useState(false);
+  const loadRequestRef = useRef(0);
 
-  const fetchCustomerProfile = async () => {
+  const fetchCustomerProfile = useCallback(async () => {
+    const requestId = ++loadRequestRef.current;
     try {
       setLoading(true);
-      const res = await adminService.getCustomerById(id);
-      setData(res);
       setError(null);
+      const res = await adminService.getCustomerById(id);
+      const validProfile = res && typeof res === 'object' && !Array.isArray(res)
+        && res.customer && typeof res.customer === 'object' && !Array.isArray(res.customer)
+        && res.customer.user_id != null && typeof res.customer.username === 'string' && res.customer.username.trim().length > 0
+        && res.metrics && typeof res.metrics === 'object' && !Array.isArray(res.metrics)
+        && Array.isArray(res.orders);
+      if (!validProfile) throw new Error('Customer details are incomplete. Retry loading this customer.');
+      if (requestId !== loadRequestRef.current) return;
+      const orders = res.orders.filter((order) => order && typeof order === 'object' && !Array.isArray(order))
+        .map((order) => ({
+          ...order,
+          total_amount: Number.isFinite(Number(order.total_amount)) ? Number(order.total_amount) : 0,
+          items: Array.isArray(order.items) ? order.items.filter((item) => item && typeof item === 'object' && !Array.isArray(item)) : [],
+        }));
+      setData({
+        customer: res.customer,
+        metrics: {
+          total_orders: Number(res.metrics.total_orders) || 0,
+          total_spending: Number(res.metrics.total_spending) || 0,
+          average_order_value: Number(res.metrics.average_order_value) || 0,
+          return_count: Number(res.metrics.return_count) || 0,
+        },
+        orders,
+      });
     } catch (err) {
-      const errMsg = extractErrorMessage(err, 'Failed to fetch customer profile');
+      if (requestId !== loadRequestRef.current) return;
+      const errMsg = err?.message === 'Customer details are incomplete. Retry loading this customer.'
+        ? err.message
+        : extractErrorMessage(err, 'Failed to fetch customer profile');
       setError(errMsg);
       showToast('error', errMsg);
     } finally {
-      setLoading(false);
+      if (requestId === loadRequestRef.current) setLoading(false);
     }
-  };
+  }, [id, showToast]);
 
   useEffect(() => {
     fetchCustomerProfile();
-  }, [id]);
+  }, [fetchCustomerProfile]);
 
   const handleToggleBlock = async () => {
     if (!data?.customer) return;
@@ -91,7 +118,11 @@ export default function CustomerDetail() {
           <span>Back to Customers</span>
         </Link>
         <div className="ap-card ap-empty" style={{ borderColor: 'var(--color-danger)', marginTop: '20px' }}>
-          <p style={{ color: 'var(--color-danger)' }}>{error || 'Customer not found'}</p>
+          <p role="alert" style={{ color: 'var(--color-danger)' }}>{error || 'Customer not found'}</p>
+          <button type="button" className="ap-btn ap-btn--ghost customer-detail__retry" onClick={fetchCustomerProfile}>
+            <RefreshCw size={16} aria-hidden="true" />
+            Retry loading customer
+          </button>
         </div>
       </div>
     );
@@ -259,8 +290,10 @@ export default function CustomerDetail() {
                 {orders.map((order) => {
                   let statusClass = 'ap-badge--yellow';
                   if (order.status === 'processing') statusClass = 'ap-badge--blue';
+                  if (order.status === 'confirmed') statusClass = 'ap-badge--blue';
+                  if (order.status === 'packed' || order.status === 'ready_for_pickup' || order.status === 'out_for_delivery') statusClass = 'ap-badge--purple';
                   if (order.status === 'shipped') statusClass = 'ap-badge--purple';
-                  if (order.status === 'delivered') statusClass = 'ap-badge--green';
+                  if (['completed', 'delivered'].includes(order.status)) statusClass = 'ap-badge--green';
                   if (order.status === 'cancelled') statusClass = 'ap-badge--red';
                   if (order.status === 'returned') statusClass = 'ap-badge--orange';
 

@@ -1,0 +1,22 @@
+.po-list-item-button {
+  width: 100%;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  background: transparent;
+  border: 0;
+}
+
+.po-list-item-button:focus-visible {
+  position: relative;
+  z-index: 1;
+  outline: 3px solid var(--color-primary, #2563eb);
+  outline-offset: -3px;
+}
+
+@media (max-width: 640px) {
+  .po-list-item-button {
+    gap: 12px;
+    padding: 14px 12px;
+  }
+}

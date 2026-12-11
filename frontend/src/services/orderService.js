@@ -1,9 +1,21 @@
 import axiosInstance from '../lib/axios.js';
+import { getOnce } from './inFlightGet.js';
+
+/** Reject partial or mismatched payloads before customer pages render an order summary. */
+export function isUsableCustomerOrder(order, requestedOrderId) {
+  if (!order || typeof order !== 'object' || String(order.order_id) !== String(requestedOrderId)) return false;
+  if (!Array.isArray(order.items) || order.items.length === 0) return false;
+  if (!Number.isFinite(Number(order.subtotal_amount)) || Number(order.subtotal_amount) < 0) return false;
+  if (!Number.isFinite(Number(order.total_amount)) || Number(order.total_amount) <= 0) return false;
+  return order.items.every((item) => item && typeof item === 'object'
+    && Number.isInteger(Number(item.quantity)) && Number(item.quantity) > 0
+    && Number.isFinite(Number(item.unit_price)) && Number(item.unit_price) >= 0
+    && (typeof item.product_name === 'string' || typeof item.product_name_mr === 'string'));
+}
 
 /** Fetch all orders for the authenticated user */
 export async function getMyOrders() {
-  const response = await axiosInstance.get('/orders/my-orders');
-  return response.data;
+  return getOnce('orders:mine', () => axiosInstance.get('/orders/my-orders').then((response) => response.data));
 }
 
 /**

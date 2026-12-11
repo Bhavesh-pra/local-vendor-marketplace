@@ -4,14 +4,19 @@
  * Security: Every method here is already behind authenticateHeader + requireAdmin
  * middleware. No admin emails or secrets are exposed in any response body.
  *
- * Order status DB values: pending | confirmed | packed | out_for_delivery | delivered | cancelled
+ * Order status DB values: pending | confirmed | packed | ready_for_pickup | out_for_delivery | completed | cancelled | returned
  * UI labels are applied on the frontend.
  */
 const fs = require('fs');
 const path = require('path');
 const { createNotification } = require('../services/notificationService');
+const { sendExpoPush } = require('../services/expoPushService');
+const { indiaDateOffset } = require('../services/indiaDate');
 const inventoryService = require('../services/inventoryService');
+const { validateCatalogCsv, applyCatalogRows } = require('../services/catalogImportService');
 const { getSupplierScope, canManageProduct } = require('../services/productAccess');
+const { getCheckoutSettings: loadCheckoutSettings, saveCheckoutSettings, isOnlineGatewayConfigured } = require('../services/checkoutSettings');
+const withDbContext = (database, callback) => database.withContext ? database.withContext(callback) : callback();
 
 const getFullUrl = (req, filePath) => {
   if (!filePath) return '';
@@ -23,10 +28,100 @@ const getFullUrl = (req, filePath) => {
 
 const createAdminController = (database) => ({
 
+  // ─── Checkout preferences ───────────────────────────────────────────────
+  getCheckoutSettings: async (_req, res) => {
+    try {
+      const settings = await withDbContext(database, () => loadCheckoutSettings(database));
+      res.json({ ...settings, onlineGatewayConfigured: isOnlineGatewayConfigured() });
+    } catch (err) {
+      console.error('[settings] getCheckoutSettings:', err.message);
+      res.status(500).json({ message: 'Unable to load checkout settings.' });
+    }
+  },
+
+  updateCheckoutSettings: async (req, res) => {
+    try {
+      const settings = await withDbContext(database, () => saveCheckoutSettings(database, req.body));
+      res.json({ ...settings, onlineGatewayConfigured: isOnlineGatewayConfigured() });
+    } catch (err) {
+      if (err.status === 400) return res.status(400).json({ message: err.message });
+      console.error('[settings] updateCheckoutSettings:', err.message);
+      res.status(500).json({ message: 'Unable to save checkout settings.' });
+    }
+  },
+
+  // ─── Store profile (public read, admin write) ────────────────────────────
+  getStoreProfile: async (_req, res) => {
+    try {
+      const row = await database.get("SELECT value FROM platform_settings WHERE key = 'store_profile'");
+      const profile = row ? JSON.parse(row.value) : {};
+      res.json({
+        storeName: profile.storeName || 'HariOm Kirana Store',
+        address: profile.address || 'Kashele, Karjat 410201',
+        phone: profile.phone || '',
+        whatsapp: profile.whatsapp || '',
+        hours: profile.hours || '',
+        instagram: profile.instagram || '',
+        linkedIn: profile.linkedIn || '',
+        deliveryPolicy: profile.deliveryPolicy || '',
+        returnsPolicy: profile.returnsPolicy || '',
+        supportPolicy: profile.supportPolicy || '',
+        directionsUrl: 'https://www.google.com/maps/search/?api=1&query=HariOm+Kirana+Store%2C+Kashele%2C+Karjat+410201',
+      });
+    } catch (err) {
+      console.error('[store] getStoreProfile:', err.message);
+      res.status(500).json({ message: 'Unable to load store details.' });
+    }
+  },
+
+  updateStoreProfile: async (req, res) => {
+    const fields = ['storeName', 'address', 'phone', 'whatsapp', 'hours', 'instagram', 'linkedIn', 'deliveryPolicy', 'returnsPolicy', 'supportPolicy'];
+    const input = req.body || {};
+    const limits = { storeName: 100, address: 200, phone: 24, whatsapp: 20, hours: 120, instagram: 300, linkedIn: 300, deliveryPolicy: 3000, returnsPolicy: 3000, supportPolicy: 3000 };
+    const currentRow = await database.get("SELECT value FROM platform_settings WHERE key = 'store_profile'");
+    let current = {};
+    try { current = currentRow ? JSON.parse(currentRow.value) : {}; } catch { current = {}; }
+    const next = { ...current };
+
+    for (const key of fields) {
+      if (input[key] === undefined) continue;
+      if (typeof input[key] !== 'string' || input[key].trim().length > limits[key]) {
+        return res.status(400).json({ message: `Invalid ${key}.` });
+      }
+      next[key] = input[key].trim();
+    }
+    if (!next.storeName || !next.address) return res.status(400).json({ message: 'Store name and address are required.' });
+    if (next.phone && !/^\+?[0-9\s()-]+$/.test(next.phone)) return res.status(400).json({ message: 'Enter a valid store phone number.' });
+    if (next.whatsapp && !/^\+?[0-9]{8,15}$/.test(next.whatsapp.replace(/\s/g, ''))) return res.status(400).json({ message: 'Enter WhatsApp number with country code.' });
+    for (const key of ['instagram', 'linkedIn']) {
+      if (!next[key]) continue;
+      try {
+        const url = new URL(next[key]);
+        if (!['https:', 'http:'].includes(url.protocol)) throw new Error('protocol');
+      } catch { return res.status(400).json({ message: `Enter a valid ${key} profile URL.` }); }
+    }
+
+    try {
+      await database.run("INSERT OR IGNORE INTO platform_settings (key, value) VALUES ('store_profile', '{}')");
+      await database.run("UPDATE platform_settings SET value = ? WHERE key = 'store_profile'", [JSON.stringify(next)]);
+      res.json({ message: 'Store profile saved.', profile: next });
+    } catch (err) {
+      console.error('[store] updateStoreProfile:', err.message);
+      res.status(500).json({ message: 'Unable to save store details.' });
+    }
+  },
+
   // ─── Dashboard ────────────────────────────────────────────────────────────
 
   getDashboardStats: async (req, res) => {
     try {
+      const todayOrderFilter = database.isPostgres
+        ? "(placed_at AT TIME ZONE 'Asia/Kolkata')::date = timezone('Asia/Kolkata', CURRENT_TIMESTAMP)::date"
+        : "DATE(placed_at) = DATE('now')";
+      const sevenDaysAgo = database.isPostgres ? "CURRENT_TIMESTAMP - INTERVAL '7 days'" : "datetime('now', '-7 days')";
+      const monthRevenueFilter = database.isPostgres
+        ? "placed_at >= (date_trunc('month', timezone('Asia/Kolkata', CURRENT_TIMESTAMP)) AT TIME ZONE 'Asia/Kolkata')"
+        : "strftime('%Y-%m', placed_at) = strftime('%Y-%m', 'now')";
       const [
         revenueToday,
         revenueThisWeek,
@@ -55,26 +150,25 @@ const createAdminController = (database) => ({
         mostReturnedProducts
       ] = await Promise.all([
         // Revenue Today (delivered only)
-        database.get("SELECT IFNULL(SUM(total_amount), 0) AS total FROM orders WHERE status = 'delivered' AND date(placed_at) = date('now')"),
+        database.get(`SELECT IFNULL(SUM(total_amount), 0) AS total FROM orders WHERE status IN ('completed','delivered') AND ${todayOrderFilter}`),
         // Revenue This Week (delivered only)
-        database.get("SELECT IFNULL(SUM(total_amount), 0) AS total FROM orders WHERE status = 'delivered' AND placed_at >= datetime('now', '-7 days')"),
+        database.get(`SELECT IFNULL(SUM(total_amount), 0) AS total FROM orders WHERE status IN ('completed','delivered') AND placed_at >= ${sevenDaysAgo}`),
         // Revenue This Month (delivered only)
-        database.get("SELECT IFNULL(SUM(total_amount), 0) AS total FROM orders WHERE status = 'delivered' AND strftime('%Y-%m', placed_at) = strftime('%Y-%m', 'now')"),
+        database.get(`SELECT IFNULL(SUM(total_amount), 0) AS total FROM orders WHERE status IN ('completed','delivered') AND ${monthRevenueFilter}`),
         // Average Order Value (delivered only)
-        database.get("SELECT IFNULL(AVG(total_amount), 0) AS avg FROM orders WHERE status = 'delivered'"),
+        database.get("SELECT IFNULL(AVG(total_amount), 0) AS avg FROM orders WHERE status IN ('completed','delivered')"),
         // Total Revenue (delivered only)
-        database.get("SELECT IFNULL(SUM(total_amount), 0) AS total FROM orders WHERE status = 'delivered'"),
+        database.get("SELECT IFNULL(SUM(total_amount), 0) AS total FROM orders WHERE status IN ('completed','delivered')"),
 
         // Orders Today
-        database.get("SELECT COUNT(*) AS count FROM orders WHERE date(placed_at) = date('now')"),
+        database.get(`SELECT COUNT(*) AS count FROM orders WHERE ${todayOrderFilter}`),
         // Pending Orders
         database.get("SELECT COUNT(*) AS count FROM orders WHERE status = 'pending'"),
-        // Confirmed Orders (processing)
-        database.get("SELECT COUNT(*) AS count FROM orders WHERE status = 'processing'"),
-        // Shipped Orders
-        database.get("SELECT COUNT(*) AS count FROM orders WHERE status = 'shipped'"),
+        // Confirmed and on-route work
+        database.get("SELECT COUNT(*) AS count FROM orders WHERE status IN ('confirmed', 'processing')"),
+        database.get("SELECT COUNT(*) AS count FROM orders WHERE status IN ('out_for_delivery', 'ready_for_pickup')"),
         // Delivered Orders
-        database.get("SELECT COUNT(*) AS count FROM orders WHERE status = 'delivered'"),
+        database.get("SELECT COUNT(*) AS count FROM orders WHERE status IN ('completed','delivered')"),
         // Cancelled Orders
         database.get("SELECT COUNT(*) AS count FROM orders WHERE status = 'cancelled'"),
 
@@ -123,7 +217,7 @@ const createAdminController = (database) => ({
           JOIN orders o ON oi.order_id = o.order_id
           JOIN product_variants pv ON oi.variant_id = pv.variant_id
           JOIN products p ON pv.product_id = p.product_id
-          WHERE o.status = 'delivered'
+          WHERE o.status IN ('completed','delivered')
           GROUP BY p.product_id, p.product_name
           ORDER BY units_sold DESC, revenue DESC
           LIMIT 5
@@ -131,8 +225,8 @@ const createAdminController = (database) => ({
         // Worst Selling Products (Top 5, including products with 0 sales)
         database.all(`
           SELECT p.product_id AS id, p.product_name AS name,
-                 IFNULL(SUM(CASE WHEN o.status = 'delivered' THEN oi.quantity ELSE 0 END), 0) AS units_sold,
-                 IFNULL(SUM(CASE WHEN o.status = 'delivered' THEN oi.line_total ELSE 0 END), 0) AS revenue
+                 IFNULL(SUM(CASE WHEN o.status IN ('completed','delivered') THEN oi.quantity ELSE 0 END), 0) AS units_sold,
+                 IFNULL(SUM(CASE WHEN o.status IN ('completed','delivered') THEN oi.line_total ELSE 0 END), 0) AS revenue
           FROM products p
           LEFT JOIN product_variants pv ON p.product_id = pv.product_id
           LEFT JOIN order_items oi ON pv.variant_id = oi.variant_id
@@ -158,13 +252,13 @@ const createAdminController = (database) => ({
             p.product_id AS id, 
             p.product_name AS name, 
             COUNT(ret.return_id) AS return_count,
-            IFNULL(ROUND(CAST(COUNT(ret.return_id) AS REAL) / (
+            IFNULL(ROUND(CAST(COUNT(ret.return_id) AS NUMERIC) / CAST((
               SELECT IFNULL(SUM(oi2.quantity), 1)
               FROM order_items oi2
               JOIN orders o2 ON oi2.order_id = o2.order_id
               JOIN product_variants pv2 ON oi2.variant_id = pv2.variant_id
-              WHERE pv2.product_id = p.product_id AND o2.status = 'delivered'
-            ), 4), 0) AS return_rate
+              WHERE pv2.product_id = p.product_id AND o2.status IN ('completed','delivered')
+            ) AS NUMERIC), 4), 0) AS return_rate
           FROM returns ret
           JOIN product_variants pv ON ret.variant_id = pv.variant_id
           JOIN products p ON pv.product_id = p.product_id
@@ -222,6 +316,12 @@ const createAdminController = (database) => ({
 
   getAnalytics: async (req, res) => {
     try {
+      const thirtyDaysAgo = database.isPostgres ? "CURRENT_TIMESTAMP - INTERVAL '30 days'" : "datetime('now', '-30 days')";
+      const twelveMonthsAgo = database.isPostgres ? "CURRENT_TIMESTAMP - INTERVAL '12 months'" : "datetime('now', '-12 months')";
+      const sevenDaysAgo = database.isPostgres ? "CURRENT_TIMESTAMP - INTERVAL '7 days'" : "datetime('now', '-7 days')";
+      const monthBucket = database.isPostgres
+        ? "TO_CHAR(placed_at AT TIME ZONE 'Asia/Kolkata', 'YYYY-MM')"
+        : "strftime('%Y-%m', placed_at)";
       const [
         revenueByDay,
         revenueByMonth,
@@ -241,19 +341,19 @@ const createAdminController = (database) => ({
                  COUNT(*) AS orders
           FROM orders
           WHERE status != 'cancelled'
-            AND placed_at >= datetime('now', '-30 days')
+            AND placed_at >= ${thirtyDaysAgo}
           GROUP BY DATE(placed_at)
           ORDER BY date ASC
         `),
         // Revenue per month — last 12 months
         database.all(`
-          SELECT strftime('%Y-%m', placed_at) AS month,
+          SELECT ${monthBucket} AS month,
                  ROUND(SUM(total_amount), 2) AS revenue,
                  COUNT(*) AS orders
           FROM orders
           WHERE status != 'cancelled'
-            AND placed_at >= datetime('now', '-12 months')
-          GROUP BY strftime('%Y-%m', placed_at)
+            AND placed_at >= ${twelveMonthsAgo}
+          GROUP BY ${monthBucket}
           ORDER BY month ASC
         `),
         // Orders by status
@@ -265,12 +365,12 @@ const createAdminController = (database) => ({
         // New customers this week
         database.get(`
           SELECT COUNT(*) AS count FROM users
-          WHERE role = 'customer' AND created_at >= datetime('now', '-7 days')
+          WHERE role = 'customer' AND created_at >= ${sevenDaysAgo}
         `),
         // New customers this month
         database.get(`
           SELECT COUNT(*) AS count FROM users
-          WHERE role = 'customer' AND created_at >= datetime('now', '-30 days')
+          WHERE role = 'customer' AND created_at >= ${thirtyDaysAgo}
         `),
         // Total customers
         database.get(`SELECT COUNT(*) AS count FROM users WHERE role = 'customer'`),
@@ -344,6 +444,8 @@ const createAdminController = (database) => ({
       const products = await database.all(`
         SELECT p.product_id,
                p.product_name,
+               p.product_name_mr,
+               p.sku,
                p.brand,
                p.short_description,
                p.slug,
@@ -352,22 +454,39 @@ const createAdminController = (database) => ({
                p.image_url,
                p.product_status,
                p.size_or_quantity,
+               p.pack_size,
+               p.pack_unit,
                p.description,
                p.created_at,
                p.updated_at,
                c.category_name,
                c.category_id,
-               COUNT(DISTINCT pv.variant_id) AS variants_count,
-               IFNULL(SUM(i.available_stock), 0) AS stock,
-               IFNULL(ROUND(AVG(r.rating), 1), 0) AS average_rating,
-               COUNT(DISTINCT r.review_id) AS review_count
+               COALESCE(variant_stock.variants_count, 0) AS variants_count,
+               COALESCE(variant_stock.stock, 0) AS stock,
+               COALESCE(variant_stock.reorder_level, 0) AS reorder_level,
+               COALESCE(product_reviews.average_rating, 0) AS average_rating,
+               COALESCE(product_reviews.review_count, 0) AS review_count
         FROM products p
         LEFT JOIN categories c  ON p.category_id  = c.category_id
-        LEFT JOIN product_variants pv ON p.product_id = pv.product_id
-        LEFT JOIN inventory  i  ON pv.variant_id   = i.variant_id
-        LEFT JOIN reviews    r  ON p.product_id   = r.product_id
+        LEFT JOIN (
+          SELECT pv.product_id,
+                 COUNT(DISTINCT pv.variant_id) AS variants_count,
+                 COALESCE(SUM(i.available_stock), 0) AS stock,
+                 COALESCE(SUM(i.reorder_level), 0) AS reorder_level
+          FROM product_variants pv
+          LEFT JOIN inventory i ON pv.variant_id = i.variant_id
+          WHERE pv.status <> 'archived'
+          GROUP BY pv.product_id
+        ) variant_stock ON p.product_id = variant_stock.product_id
+        LEFT JOIN (
+          SELECT product_id,
+                 ROUND(AVG(rating), 1) AS average_rating,
+                 COUNT(review_id) AS review_count
+          FROM reviews
+          WHERE status <> 'hidden'
+          GROUP BY product_id
+        ) product_reviews ON p.product_id = product_reviews.product_id
         WHERE p.product_status <> 'archived' AND (CAST(? AS INTEGER) IS NULL OR p.supplier_id = ?)
-        GROUP BY p.product_id
         ORDER BY p.created_at DESC
       `, [supplierId, supplierId]);
       
@@ -413,6 +532,7 @@ const createAdminController = (database) => ({
     }
     const {
       product_name,
+      product_name_mr,
       brand,
       category_id,
       description,
@@ -424,6 +544,8 @@ const createAdminController = (database) => ({
       badge,
       image_url,
       product_status,
+      pack_size,
+      pack_unit,
       media,
       variants,
       specifications,
@@ -469,6 +591,7 @@ const createAdminController = (database) => ({
       await database.run(`
         UPDATE products SET
           product_name      = COALESCE(?, product_name),
+          product_name_mr  = COALESCE(?, product_name_mr),
           brand             = COALESCE(?, brand),
           category_id       = COALESCE(?, category_id),
           description       = COALESCE(?, description),
@@ -479,6 +602,8 @@ const createAdminController = (database) => ({
           mrp               = COALESCE(?, mrp),
           image_url         = COALESCE(?, image_url),
           size_or_quantity  = COALESCE(?, size_or_quantity),
+          pack_size         = COALESCE(?, pack_size),
+          pack_unit         = COALESCE(?, pack_unit),
           product_status    = COALESCE(?, product_status),
           badge             = COALESCE(?, badge),
           return_policy_id  = COALESCE(?, return_policy_id),
@@ -486,6 +611,7 @@ const createAdminController = (database) => ({
         WHERE product_id = ?
       `, [
         product_name || null,
+        typeof product_name_mr === 'string' ? product_name_mr.trim().slice(0, 120) : null,
         brand || null,
         category_id || null,
         description || null,
@@ -496,6 +622,8 @@ const createAdminController = (database) => ({
         base_mrp,
         primary_image || null,
         sizeSpec,
+        pack_size || null,
+        pack_unit || null,
         product_status || null,
         badge || null,
         return_policy_id !== undefined ? return_policy_id : null,
@@ -826,7 +954,9 @@ const createAdminController = (database) => ({
       const { validateUploadedFile } = require('../middleware/security');
       let validated;
       try {
-        validated = validateUploadedFile(fileName, fileData, ['image', 'video']);
+        // Base64 adds roughly one third to the file size. Keep the decoded
+        // upload below the 10 MB JSON request limit with room for the wrapper.
+        validated = validateUploadedFile(fileName, fileData, ['image', 'video'], 6 * 1024 * 1024);
       } catch (validationErr) {
         return res.status(400).json({ message: validationErr.message });
       }
@@ -1017,6 +1147,15 @@ const createAdminController = (database) => ({
                o.status,
                o.payment_method,
                o.payment_status,
+               o.payment_mode,
+               o.fulfillment_method,
+               o.delivery_village,
+               o.delivery_landmark,
+               o.delivery_pincode,
+               o.delivery_run_date,
+               o.delivery_run_time,
+               o.customer_phone,
+               o.substitution_preference,
                o.placed_at,
                o.updated_at,
                u.user_id,
@@ -1077,23 +1216,70 @@ const createAdminController = (database) => ({
   updateOrderStatus: async (req, res) => {
     const { id } = req.params;
     const { status } = req.body;
-    const validStatuses = ['pending', 'processing', 'shipped', 'delivered', 'cancelled', 'returned'];
+    const validStatuses = ['confirmed', 'packed', 'ready_for_pickup', 'out_for_delivery', 'completed', 'cancelled', 'returned'];
     if (!validStatuses.includes(status)) {
       return res.status(400).json({ message: `Invalid status. Must be one of: ${validStatuses.join(', ')}` });
     }
     try {
+      await withDbContext(database, async () => {
       await database.run('BEGIN TRANSACTION');
       try {
-        const order = await database.get('SELECT user_id, order_number FROM orders WHERE order_id = ?', [id]);
+        const order = await database.get('SELECT user_id, order_number, status, fulfillment_method, payment_mode, total_amount FROM orders WHERE order_id = ?', [id]);
         if (!order) {
           await database.run('ROLLBACK');
           return res.status(404).json({ message: 'Order not found' });
         }
 
-        let query = `UPDATE orders SET status = ?, updated_at = datetime('now')`;
+        const transitions = {
+          placed: ['confirmed', 'cancelled'],
+          pending: ['confirmed', 'cancelled'],
+          confirmed: ['packed', 'cancelled'],
+          packed: [order.fulfillment_method === 'pickup' ? 'ready_for_pickup' : 'out_for_delivery', 'cancelled'],
+          ready_for_pickup: ['completed', 'cancelled'],
+          out_for_delivery: ['completed'],
+          completed: ['returned'],
+        };
+        if (!(transitions[order.status] || []).includes(status)) {
+          await database.run('ROLLBACK');
+          return res.status(409).json({ message: `Cannot move this ${order.fulfillment_method || 'delivery'} order from ${order.status} to ${status}.` });
+        }
+
+        if (status === 'ready_for_pickup' && order.fulfillment_method !== 'pickup') {
+          await database.run('ROLLBACK');
+          return res.status(400).json({ message: 'Only pickup orders can be marked ready for pickup.' });
+        }
+        if (status === 'out_for_delivery' && order.fulfillment_method !== 'delivery') {
+          await database.run('ROLLBACK');
+          return res.status(400).json({ message: 'Only delivery orders can be dispatched.' });
+        }
+
+        if (status === 'cancelled') {
+          const orderItems = await database.all('SELECT variant_id, quantity FROM order_items WHERE order_id = ?', [id]);
+          for (const item of orderItems) {
+            await inventoryService.adjustInventory(database, {
+              variant_id: item.variant_id,
+              actor_user_id: req.userId,
+              movement_type: 'ORDER_CANCELLATION_RESTOCK',
+              quantity: Number(item.quantity),
+              notes: `Order cancelled: ${order.order_number}`,
+              skipTransaction: true,
+            });
+          }
+          if (order.payment_mode === 'udhari') {
+            const customer=await database.get('SELECT store_customer_id FROM store_customers WHERE user_id=?',[order.user_id]);
+            if(customer){
+              const debit=await database.get("SELECT * FROM udhari_entries WHERE store_customer_id=? AND reference=? AND entry_type='debit' ORDER BY entry_id DESC LIMIT 1",[customer.store_customer_id,order.order_number]);
+              const reversed=debit?await database.get('SELECT entry_id FROM udhari_entries WHERE reverses_entry_id=?',[debit.entry_id]):null;
+              if(debit&&!reversed)await database.run(`INSERT INTO udhari_entries (store_customer_id,entry_type,amount,entry_date,due_date,note,reference,reverses_entry_id,created_by)
+                VALUES (?,'credit',?,?,NULL,?,?,?,?)`,[customer.store_customer_id,debit.amount,indiaDateOffset(),`Order cancelled ${order.order_number}`,order.order_number,debit.entry_id,req.userId]);
+            }
+          }
+        }
+
+        let query = `UPDATE orders SET status = ?, updated_at = CURRENT_TIMESTAMP`;
         const params = [status];
-        if (status === 'delivered') {
-          query += `, delivered_at = datetime('now')`;
+        if (status === 'completed') {
+          query += `, delivered_at = CURRENT_TIMESTAMP`;
         }
         query += ` WHERE order_id = ?`;
         params.push(id);
@@ -1108,18 +1294,22 @@ const createAdminController = (database) => ({
         let notifTitle = null;
         let notifMessage = null;
 
-        if (status === 'processing') {
+        if (status === 'confirmed') {
           notifType = 'ORDER_CONFIRMED';
           notifTitle = 'Order Confirmed';
           notifMessage = `Your order ${order.order_number} has been confirmed.`;
-        } else if (status === 'shipped') {
+        } else if (status === 'out_for_delivery') {
           notifType = 'ORDER_SHIPPED';
-          notifTitle = 'Order Shipped';
-          notifMessage = `Your order ${order.order_number} has been shipped.`;
-        } else if (status === 'delivered') {
+          notifTitle = 'Out for delivery';
+          notifMessage = `Your order ${order.order_number} is out for delivery.`;
+        } else if (status === 'ready_for_pickup') {
+          notifType = 'ORDER_SHIPPED';
+          notifTitle = 'Ready for pickup';
+          notifMessage = `Your order ${order.order_number} is ready for pickup at the store.`;
+        } else if (status === 'completed') {
           notifType = 'ORDER_DELIVERED';
-          notifTitle = 'Order Delivered';
-          notifMessage = `Your order ${order.order_number} has been delivered.`;
+          notifTitle = 'Order completed';
+          notifMessage = `Your order ${order.order_number} has been completed.`;
         } else if (status === 'cancelled') {
           notifType = 'ORDER_CANCELLED';
           notifTitle = 'Order Cancelled';
@@ -1137,8 +1327,8 @@ const createAdminController = (database) => ({
           });
         }
 
-        const allowedEventStatuses = ['placed', 'confirmed', 'processing', 'shipped', 'delivered', 'cancelled', 'returned'];
-        const eventStatus = status === 'pending' ? 'placed' : status;
+        const eventStatus = status;
+        const allowedEventStatuses = ['confirmed', 'packed', 'ready_for_pickup', 'out_for_delivery', 'completed', 'cancelled', 'returned'];
         if (allowedEventStatuses.includes(eventStatus)) {
           await database.run(`
             INSERT INTO order_events (order_id, status, message)
@@ -1147,21 +1337,21 @@ const createAdminController = (database) => ({
         }
 
         // Payout state machine synchronization (only if supplier_payouts table exists)
-        const payoutTableExists = await database.get(
-          "SELECT name FROM sqlite_master WHERE type='table' AND name='supplier_payouts'"
-        );
-        if (payoutTableExists) {
-          if (status === 'delivered') {
+        const payoutTableExists = database.isPostgres
+          ? await database.get("SELECT to_regclass('public.supplier_payouts') AS name")
+          : await database.get("SELECT name FROM sqlite_master WHERE type='table' AND name='supplier_payouts'");
+        if (payoutTableExists?.name) {
+          if (status === 'completed') {
             await database.run(
               `UPDATE supplier_payouts 
-               SET status = 'scheduled', updated_at = datetime('now')
+               SET status = 'scheduled', updated_at = CURRENT_TIMESTAMP
                WHERE order_id = ? AND status = 'pending'`,
               [id]
             );
           } else if (status === 'cancelled' || status === 'returned') {
             await database.run(
               `UPDATE supplier_payouts 
-               SET status = 'failed', updated_at = datetime('now')
+               SET status = 'failed', updated_at = CURRENT_TIMESTAMP
                WHERE order_id = ? AND status IN ('pending', 'scheduled', 'processing')`,
               [id]
             );
@@ -1169,11 +1359,13 @@ const createAdminController = (database) => ({
         }
 
         await database.run('COMMIT');
-        res.json({ message: 'Order status updated' });
+        if (notifType) await sendExpoPush(database,order.user_id,{title:notifTitle,body:notifMessage,data:{order_id:Number(id),status,screen:'orders'}});
+        res.json({ message: 'Order status updated', status });
       } catch (txErr) {
         await database.run('ROLLBACK');
         throw txErr;
       }
+      });
     } catch (err) {
       res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
@@ -1226,6 +1418,7 @@ const createAdminController = (database) => ({
         return res.status(400).json({ message: 'Request has already been resolved' });
       }
 
+      await withDbContext(database, async () => {
       await database.run('BEGIN TRANSACTION');
       try {
         await database.run(`
@@ -1238,6 +1431,10 @@ const createAdminController = (database) => ({
           if (request.request_type === 'cancel') {
              await database.run(
                `UPDATE orders SET status = 'cancelled', updated_at = datetime('now') WHERE order_id = ?`,
+               [request.order_id]
+             );
+             await database.run(
+               `INSERT INTO order_events (order_id, status, message) VALUES (?, 'cancelled', 'Cancellation request approved by admin.')`,
                [request.order_id]
              );
 
@@ -1296,6 +1493,10 @@ const createAdminController = (database) => ({
               `UPDATE orders SET status = 'returned', updated_at = datetime('now') WHERE order_id = ?`,
               [request.order_id]
             );
+            await database.run(
+              `INSERT INTO order_events (order_id, status, message) VALUES (?, 'returned', 'Return request approved by admin.')`,
+              [request.order_id]
+            );
 
             // Restock items for returned orders
             const items = await database.all(
@@ -1344,6 +1545,7 @@ const createAdminController = (database) => ({
         await database.run('ROLLBACK');
         throw txErr;
       }
+      });
     } catch (err) {
       console.error('[admin] handleRequest:', err.message);
       res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
@@ -1652,6 +1854,50 @@ const createAdminController = (database) => ({
     }
   },
 
+  previewCatalogImport: async (req, res) => {
+    try {
+      const supplierId = Number(req.body?.supplier_id);
+      const result = await validateCatalogCsv(database, req.body?.csv, supplierId);
+      res.status(result.errors.length ? 422 : 200).json({
+        valid: result.errors.length === 0,
+        errors: result.errors,
+        rows: result.rows.map((row) => ({
+          line: row.line,
+          sku: row.sku,
+          product_name: row.productName,
+          action: row.existing ? 'update' : 'create',
+          errors: row.errors,
+        })),
+      });
+    } catch (err) {
+      res.status(400).json({ message: err.message || 'Unable to read this CSV file.' });
+    }
+  },
+
+  applyCatalogImport: async (req, res) => {
+    const supplierId = Number(req.body?.supplier_id);
+    try {
+      const parsed = await validateCatalogCsv(database, req.body?.csv, supplierId);
+      if (parsed.errors.length) return res.status(422).json({ message: 'Fix the CSV preview errors before applying.', errors: parsed.errors });
+      const applied = await withDbContext(database, async () => {
+        await database.run('BEGIN TRANSACTION');
+        try {
+          const rows = await applyCatalogRows(database, parsed.rows, supplierId, req.userId);
+          await database.run('COMMIT');
+          return rows;
+        } catch (err) {
+          await database.run('ROLLBACK');
+          throw err;
+        }
+      });
+      if (global.clearSearchVocabularyCache) global.clearSearchVocabularyCache();
+      res.json({ message: `Imported ${applied.length} catalog rows.`, applied });
+    } catch (err) {
+      console.error('[admin] applyCatalogImport:', err.message);
+      res.status(500).json({ message: 'Catalog import failed. No rows were applied.' });
+    }
+  },
+
   getInventory: async (req, res) => {
     try {
       const inventoryList = await database.all(`
@@ -1791,6 +2037,12 @@ const createAdminController = (database) => ({
 
   getSupplierPerformance: async (req, res) => {
     try {
+      const averageAckHours = database.isPostgres
+        ? 'EXTRACT(EPOCH FROM (acknowledged_at::timestamptz - sent_at::timestamptz)) / 3600.0'
+        : '(julianday(acknowledged_at) - julianday(sent_at)) * 24';
+      const averageDeliveryDays = database.isPostgres
+        ? 'EXTRACT(EPOCH FROM (received_at::timestamptz - sent_at::timestamptz)) / 86400.0'
+        : 'julianday(received_at) - julianday(sent_at)';
       const performance = await database.all(`
         SELECT 
           u.user_id AS supplier_id,
@@ -1814,11 +2066,11 @@ const createAdminController = (database) => ({
            WHERE po.supplier_id = u.user_id) AS quantity_received,
            
           -- Averages
-          (SELECT AVG((julianday(acknowledged_at) - julianday(sent_at)) * 24) 
+          (SELECT AVG(${averageAckHours})
            FROM purchase_orders 
            WHERE supplier_id = u.user_id AND sent_at IS NOT NULL AND acknowledged_at IS NOT NULL) AS average_ack_hours,
            
-          (SELECT AVG(julianday(received_at) - julianday(sent_at)) 
+          (SELECT AVG(${averageDeliveryDays})
            FROM purchase_orders 
            WHERE supplier_id = u.user_id AND sent_at IS NOT NULL AND received_at IS NOT NULL) AS average_delivery_days
 
@@ -1844,8 +2096,8 @@ const createAdminController = (database) => ({
           quantity_ordered: ordered,
           quantity_received: received,
           fill_rate: ordered > 0 ? Number((received / ordered).toFixed(4)) : 0,
-          average_ack_hours: row.average_ack_hours !== null ? Number(row.average_ack_hours.toFixed(2)) : null,
-          average_delivery_days: row.average_delivery_days !== null ? Number(row.average_delivery_days.toFixed(2)) : null
+          average_ack_hours: row.average_ack_hours !== null ? Number(Number(row.average_ack_hours).toFixed(2)) : null,
+          average_delivery_days: row.average_delivery_days !== null ? Number(Number(row.average_delivery_days).toFixed(2)) : null
         };
       });
 
@@ -1858,6 +2110,9 @@ const createAdminController = (database) => ({
 
   getInventoryForecast: async (req, res) => {
     try {
+      const sevenDaysAgo = database.isPostgres ? "CURRENT_TIMESTAMP - INTERVAL '7 days'" : "datetime('now', '-7 days')";
+      const thirtyDaysAgo = database.isPostgres ? "CURRENT_TIMESTAMP - INTERVAL '30 days'" : "datetime('now', '-30 days')";
+      const ninetyDaysAgo = database.isPostgres ? "CURRENT_TIMESTAMP - INTERVAL '90 days'" : "datetime('now', '-90 days')";
       const forecast = await database.all(`
         SELECT 
           pv.variant_id,
@@ -1872,24 +2127,24 @@ const createAdminController = (database) => ({
            FROM order_items oi
            JOIN orders o ON oi.order_id = o.order_id
            WHERE oi.variant_id = pv.variant_id
-             AND o.status = 'delivered'
-             AND o.placed_at >= datetime('now', '-7 days')) AS sales_last_7_days,
+             AND o.status IN ('completed','delivered')
+             AND o.placed_at >= ${sevenDaysAgo}) AS sales_last_7_days,
              
           -- sales_last_30_days
           (SELECT IFNULL(SUM(oi.quantity), 0)
            FROM order_items oi
            JOIN orders o ON oi.order_id = o.order_id
            WHERE oi.variant_id = pv.variant_id
-             AND o.status = 'delivered'
-             AND o.placed_at >= datetime('now', '-30 days')) AS sales_last_30_days,
+             AND o.status IN ('completed','delivered')
+             AND o.placed_at >= ${thirtyDaysAgo}) AS sales_last_30_days,
              
           -- sales_last_90_days
           (SELECT IFNULL(SUM(oi.quantity), 0)
            FROM order_items oi
            JOIN orders o ON oi.order_id = o.order_id
            WHERE oi.variant_id = pv.variant_id
-             AND o.status = 'delivered'
-             AND o.placed_at >= datetime('now', '-90 days')) AS sales_last_90_days
+             AND o.status IN ('completed','delivered')
+             AND o.placed_at >= ${ninetyDaysAgo}) AS sales_last_90_days
 
         FROM product_variants pv
         JOIN products p ON pv.product_id = p.product_id
@@ -1945,6 +2200,7 @@ const createAdminController = (database) => ({
 
   getOperationsMetrics: async (req, res) => {
     try {
+      const ninetyDaysAgo = database.isPostgres ? "CURRENT_TIMESTAMP - INTERVAL '90 days'" : "datetime('now', '-90 days')";
       const metrics = await database.all(`
         SELECT 
           pv.variant_id,
@@ -1959,14 +2215,14 @@ const createAdminController = (database) => ({
            FROM order_items oi
            JOIN orders o ON oi.order_id = o.order_id
            WHERE oi.variant_id = pv.variant_id
-             AND o.status = 'delivered'
-             AND o.placed_at >= datetime('now', '-90 days')) AS units_sold_90d,
+             AND o.status IN ('completed','delivered')
+             AND o.placed_at >= ${ninetyDaysAgo}) AS units_sold_90d,
              
           -- net_change_90d (sum of quantity_change in inventory_movements in last 90 days)
           (SELECT IFNULL(SUM(im.quantity_change), 0)
            FROM inventory_movements im
            WHERE im.variant_id = pv.variant_id
-             AND im.created_at >= datetime('now', '-90 days')) AS net_change_90d,
+             AND im.created_at >= ${ninetyDaysAgo}) AS net_change_90d,
              
           -- returned_units (all time returned units)
           (SELECT IFNULL(SUM(oi.quantity), 0)
@@ -1979,7 +2235,7 @@ const createAdminController = (database) => ({
            FROM order_items oi
            JOIN orders o ON oi.order_id = o.order_id
            WHERE oi.variant_id = pv.variant_id
-             AND o.status = 'delivered') AS sold_units
+             AND o.status IN ('completed','delivered')) AS sold_units
 
         FROM product_variants pv
         JOIN products p ON pv.product_id = p.product_id
@@ -2048,6 +2304,12 @@ const createAdminController = (database) => ({
 
   getSalesAnalytics: async (req, res) => {
     try {
+      const monthStart = database.isPostgres
+        ? "date_trunc('month', CURRENT_TIMESTAMP)"
+        : "datetime('now', 'start of month')";
+      const previousMonthStart = database.isPostgres
+        ? "date_trunc('month', CURRENT_TIMESTAMP) - INTERVAL '1 month'"
+        : "datetime('now', 'start of month', '-1 month')";
       const salesQuery = `
         SELECT DATE(placed_at) AS date,
                ROUND(SUM(total_amount), 2) AS revenue,
@@ -2102,7 +2364,7 @@ const createAdminController = (database) => ({
         JOIN users u ON p.supplier_id = u.user_id
         JOIN orders o ON oi.order_id = o.order_id
         WHERE o.status != 'cancelled'
-        GROUP BY p.supplier_id
+        GROUP BY p.supplier_id, u.username
         ORDER BY revenue DESC
       `;
       const suppliers = await database.all(supplierQuery);
@@ -2134,13 +2396,13 @@ const createAdminController = (database) => ({
 
       const thisMonth = await database.get(`
         SELECT SUM(total_amount) AS rev FROM orders
-        WHERE status != 'cancelled' AND placed_at >= datetime('now', 'start of month')
+        WHERE status != 'cancelled' AND placed_at >= ${monthStart}
       `);
       const lastMonth = await database.get(`
         SELECT SUM(total_amount) AS rev FROM orders
         WHERE status != 'cancelled'
-          AND placed_at >= datetime('now', 'start of month', '-1 month')
-          AND placed_at < datetime('now', 'start of month')
+          AND placed_at >= ${previousMonthStart}
+          AND placed_at < ${monthStart}
       `);
       const currentMonthRev = thisMonth.rev || 0;
       const lastMonthRev = lastMonth.rev || 0;
@@ -2180,6 +2442,12 @@ const createAdminController = (database) => ({
 
   getOrderAnalytics: async (req, res) => {
     try {
+      const averageProcessingHours = database.isPostgres
+        ? 'EXTRACT(EPOCH FROM (oe2.created_at::timestamptz - oe1.created_at::timestamptz)) / 3600.0'
+        : '(julianday(oe2.created_at) - julianday(oe1.created_at)) * 24';
+      const averageDeliveryDays = database.isPostgres
+        ? 'EXTRACT(EPOCH FROM (delivered_at::timestamptz - placed_at::timestamptz)) / 86400.0'
+        : 'julianday(delivered_at) - julianday(placed_at)';
       const counts = await database.all(`
         SELECT status, COUNT(*) AS count
         FROM orders
@@ -2195,9 +2463,11 @@ const createAdminController = (database) => ({
         returned: 0
       };
       counts.forEach(row => {
-        if (statusCounts[row.status] !== undefined) {
-          statusCounts[row.status] = row.count;
-        }
+        const bucket = row.status === 'completed' ? 'delivered'
+          : row.status === 'out_for_delivery' || row.status === 'ready_for_pickup' ? 'shipped'
+            : row.status === 'confirmed' || row.status === 'packed' ? 'processing'
+              : row.status;
+        if (statusCounts[bucket] !== undefined) statusCounts[bucket] += Number(row.count);
       });
 
       const total = Object.values(statusCounts).reduce((a, b) => a + b, 0);
@@ -2206,22 +2476,22 @@ const createAdminController = (database) => ({
       const refundRate = total > 0 ? (statusCounts.returned / total) * 100 : 0;
 
       const processingTime = await database.get(`
-        SELECT AVG(julianday(oe2.created_at) - julianday(oe1.created_at)) * 24 AS avg_hours
+        SELECT AVG(${averageProcessingHours}) AS avg_hours
         FROM order_events oe1
         JOIN order_events oe2 ON oe1.order_id = oe2.order_id
-        WHERE oe1.status = 'placed' AND oe2.status = 'processing'
+        WHERE oe1.status = 'placed' AND oe2.status IN ('confirmed', 'processing')
       `);
 
       const deliveryTime = await database.get(`
-        SELECT AVG(julianday(delivered_at) - julianday(placed_at)) AS avg_days
+        SELECT AVG(${averageDeliveryDays}) AS avg_days
         FROM orders
-        WHERE status = 'delivered' AND delivered_at IS NOT NULL AND placed_at IS NOT NULL
+        WHERE status IN ('completed','delivered') AND delivered_at IS NOT NULL AND placed_at IS NOT NULL
       `);
 
       const orderTrends = await database.all(`
         SELECT DATE(placed_at) AS date,
                COUNT(*) AS total_orders,
-               SUM(CASE WHEN status = 'delivered' THEN 1 ELSE 0 END) AS completed_orders,
+               SUM(CASE WHEN status IN ('completed','delivered') THEN 1 ELSE 0 END) AS completed_orders,
                SUM(CASE WHEN status = 'cancelled' THEN 1 ELSE 0 END) AS cancelled_orders
         FROM orders
         GROUP BY DATE(placed_at)
@@ -2248,6 +2518,12 @@ const createAdminController = (database) => ({
 
   getCustomerAnalytics: async (req, res) => {
     try {
+      const thirtyDaysAgo = database.isPostgres
+        ? "CURRENT_TIMESTAMP - INTERVAL '30 days'"
+        : "datetime('now', '-30 days')";
+      const orderAgeInDays = database.isPostgres
+        ? 'EXTRACT(EPOCH FROM (s.placed_at::timestamptz - f.first_placed_at::timestamptz)) / 86400.0'
+        : 'julianday(s.placed_at) - julianday(f.first_placed_at)';
       const totalCustomersRes = await database.get(`
         SELECT COUNT(*) AS count FROM users WHERE role = 'customer'
       `);
@@ -2255,7 +2531,7 @@ const createAdminController = (database) => ({
 
       const newCustomersRes = await database.get(`
         SELECT COUNT(*) AS count FROM users
-        WHERE role = 'customer' AND created_at >= datetime('now', '-30 days')
+        WHERE role = 'customer' AND created_at >= ${thirtyDaysAgo}
       `);
       const newCustomers = newCustomersRes.count || 0;
 
@@ -2290,7 +2566,7 @@ const createAdminController = (database) => ({
           COUNT(DISTINCT CASE WHEN diff_days <= 90 THEN user_id END) AS retained_90
         FROM (
           SELECT f.user_id,
-                 MIN(julianday(s.placed_at) - julianday(f.first_placed_at)) AS diff_days
+                 MIN(${orderAgeInDays}) AS diff_days
           FROM first_orders f
           LEFT JOIN subsequent_orders s ON f.user_id = s.user_id
           GROUP BY f.user_id
@@ -2749,9 +3025,12 @@ const createAdminController = (database) => ({
 
   getDashboardSummary: async (req, res) => {
     try {
+      const todayOrderFilter = database.isPostgres
+        ? "(placed_at AT TIME ZONE 'Asia/Kolkata')::date = timezone('Asia/Kolkata', CURRENT_TIMESTAMP)::date"
+        : "DATE(placed_at) = DATE('now')";
       const revenueToday = await database.get(`
         SELECT SUM(total_amount) AS revenue FROM orders
-        WHERE status != 'cancelled' AND DATE(placed_at) = DATE('now')
+        WHERE status != 'cancelled' AND ${todayOrderFilter}
       `);
       const pendingReqs = await database.get(`
         SELECT COUNT(*) AS count FROM order_requests WHERE status = 'pending'
@@ -2783,7 +3062,7 @@ const createAdminController = (database) => ({
         JOIN users u ON p.supplier_id = u.user_id
         JOIN orders o ON oi.order_id = o.order_id
         WHERE o.status != 'cancelled'
-        GROUP BY p.supplier_id
+        GROUP BY p.supplier_id, u.username
         ORDER BY revenue DESC
         LIMIT 5
       `);

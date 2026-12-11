@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { Search, Plus, Edit2, EyeOff, Eye, ClipboardList, Archive, Package, Copy } from 'lucide-react';
 import { adminService } from '../../../../services/adminService.js';
@@ -10,7 +10,7 @@ import { extractErrorMessage } from '../../../../utils/extractErrorMessage.js';
 import './index.css';
 
 export default function ProductList() {
-  useDocumentTitle('Products — ShopCart Admin');
+  useDocumentTitle('Products — Admin');
   const { showToast } = useToast();
 
   const [products, setProducts] = useState([]);
@@ -18,9 +18,10 @@ export default function ProductList() {
   const [error, setError] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [categoryFilter, setCategoryFilter] = useState('all');
   const [activeMenuId, setActiveMenuId] = useState(null);
 
-  const fetchProducts = async () => {
+  const fetchProducts = useCallback(async () => {
     try {
       setLoading(true);
       const data = await adminService.getAllProducts();
@@ -33,11 +34,11 @@ export default function ProductList() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [showToast]);
 
   useEffect(() => {
     fetchProducts();
-  }, []);
+  }, [fetchProducts]);
 
   // Dropdown closing logic
   useEffect(() => {
@@ -90,7 +91,7 @@ export default function ProductList() {
 
   const handleDuplicateProduct = async (id) => {
     try {
-      const res = await adminService.duplicateProduct(id);
+      await adminService.duplicateProduct(id);
       showToast('success', 'Product duplicated successfully as Draft!');
       fetchProducts();
     } catch (err) {
@@ -101,13 +102,23 @@ export default function ProductList() {
 
   const filteredProducts = products.filter(p => {
     if (p.product_status === 'archived') return false;
-    const matchesSearch = p.product_name.toLowerCase().includes(searchQuery.toLowerCase());
+    const search = searchQuery.trim().toLocaleLowerCase();
+    const matchesSearch = !search || [p.product_name,p.product_name_mr,p.brand,p.sku]
+      .some(value => String(value || '').toLocaleLowerCase().includes(search));
     const matchesStatus =
       statusFilter === 'all' ||
       (statusFilter === 'active' && p.product_status === 'active') ||
-      (statusFilter === 'inactive' && p.product_status === 'inactive');
-    return matchesSearch && matchesStatus;
+      (statusFilter === 'inactive' && p.product_status === 'inactive') ||
+      (statusFilter === 'draft' && p.product_status === 'draft');
+    const matchesCategory = categoryFilter === 'all' || String(p.category_id) === categoryFilter;
+    return matchesSearch && matchesStatus && matchesCategory;
   });
+  const categories = [...new Map(products.filter(p => p.category_id && p.category_name)
+    .map(p => [String(p.category_id), { id:String(p.category_id), name:p.category_name }])).values()]
+    .sort((a,b) => a.name.localeCompare(b.name));
+  const lowStockCount = products.filter(p => Number(p.stock)>0 && Number(p.reorder_level)>0 && Number(p.stock)<=Number(p.reorder_level)).length;
+  const outOfStockCount = products.filter(p => Number(p.stock)<=0).length;
+  const activeCount = products.filter(p => p.product_status==='active').length;
 
   return (
     <div className="product-list">
@@ -121,6 +132,12 @@ export default function ProductList() {
           <span>Add Product</span>
         </Link>
       </header>
+
+      <div className="product-list__summary" aria-label="Catalog summary" aria-busy={loading}>
+        <article className="ap-card product-list__metric"><span>Active products</span><strong>{loading ? '—' : activeCount}</strong></article>
+        <article className="ap-card product-list__metric"><span>Low stock</span><strong className={lowStockCount ? 'is-warning' : ''}>{loading ? '—' : lowStockCount}</strong></article>
+        <article className="ap-card product-list__metric"><span>Out of stock</span><strong className={outOfStockCount ? 'is-error' : ''}>{loading ? '—' : outOfStockCount}</strong></article>
+      </div>
 
       {error && (
         <div className="ap-card ap-empty" style={{ borderColor: 'var(--color-danger)' }}>
@@ -142,7 +159,8 @@ export default function ProductList() {
               <Search className="product-list__search-icon" size={18} />
               <input
                 type="text"
-                placeholder="Search products..."
+                placeholder="Search products…"
+                aria-label="Search products by name"
                 className="ap-input"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
@@ -152,13 +170,19 @@ export default function ProductList() {
               <select
                 className="ap-select"
                 value={statusFilter}
+                aria-label="Filter products by status"
                 onChange={(e) => setStatusFilter(e.target.value)}
               >
                 <option value="all">All Statuses</option>
                 <option value="active">Active</option>
                 <option value="inactive">Inactive</option>
+                <option value="draft">Draft</option>
               </select>
-              <span className="product-list__count">
+              <select className="ap-select" value={categoryFilter} onChange={e=>setCategoryFilter(e.target.value)} aria-label="Filter by category">
+                <option value="all">All categories</option>
+                {categories.map(category=><option key={category.id} value={category.id}>{category.name}</option>)}
+              </select>
+              <span className="product-list__count" aria-live="polite" aria-atomic="true">
                 Showing {filteredProducts.length} of {products.length} products
               </span>
             </div>
@@ -182,6 +206,7 @@ export default function ProductList() {
                     <th>Product</th>
                     <th>Category</th>
                     <th style={{ textAlign: 'center' }}>Variants</th>
+                    <th>Price</th>
                     <th style={{ textAlign: 'center' }}>Total Stock</th>
                     <th>Status</th>
                     <th style={{ textAlign: 'right' }}>Actions</th>
@@ -189,8 +214,9 @@ export default function ProductList() {
                 </thead>
                 <tbody>
                   {filteredProducts.map((p) => {
-                    const isOut = p.stock === 0;
-                    const isLowStock = p.stock < 10;
+                    const stock = Number(p.stock || 0);
+                    const isOut = stock <= 0;
+                    const isLowStock = !isOut && Number(p.reorder_level || 0) > 0 && stock <= Number(p.reorder_level);
                     return (
                       <tr key={p.product_id}>
                         <td>
@@ -199,15 +225,21 @@ export default function ProductList() {
                               src={p.image_url || '/placeholder-product.svg'}
                               alt={p.product_name}
                               className="product-list__thumb"
+                              width="60"
+                              height="60"
+                              loading="lazy"
+                              decoding="async"
                               onError={(e) => {
                                 e.target.src = '/placeholder-product.svg';
                               }}
                             />
                             <div>
                               <div className="product-list__name">{p.product_name}</div>
+                              {p.product_name_mr && <div className="product-list__name-mr" lang="mr" dir="auto">{p.product_name_mr}</div>}
                               {p.size_or_quantity && (
                                 <span className="product-list__meta">{p.size_or_quantity}</span>
                               )}
+                              {p.sku && <span className="product-list__sku">SKU {p.sku}</span>}
                             </div>
                           </div>
                         </td>
@@ -215,10 +247,11 @@ export default function ProductList() {
                         <td style={{ textAlign: 'center', fontWeight: '600' }}>
                           {p.variants_count || 1} variant(s)
                         </td>
+                        <td className="product-list__price">{new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',maximumFractionDigits:2}).format(Number(p.selling_price)||0)}<small>per pack</small></td>
                         <td>
                           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px' }}>
-                            <span style={{ fontWeight: '700', fontSize: '14px', color: 'var(--color-text)' }}>
-                              {p.stock} units
+                            <span style={{ fontWeight: '700', fontSize: '14px', color: 'var(--color-text-heading)' }}>
+                              {stock} packs
                             </span>
                             {isOut ? (
                               <span className="ap-badge ap-badge--red" style={{ fontSize: '10px', padding: '2px 8px' }}>Out of Stock</span>
@@ -265,6 +298,8 @@ export default function ProductList() {
                                   e.stopPropagation();
                                   setActiveMenuId(activeMenuId === p.product_id ? null : p.product_id);
                                 }}
+                                aria-label={`More actions for ${p.product_name}`}
+                                aria-expanded={activeMenuId === p.product_id}
                                 title="More Actions"
                                 style={{ minWidth: '40px', justifyContent: 'center' }}
                               >
@@ -272,7 +307,7 @@ export default function ProductList() {
                               </button>
                               
                               {activeMenuId === p.product_id && (
-                                <div className="products-dropdown-menu">
+                                <div className="products-dropdown-menu" id={`product-actions-${p.product_id}`}>
                                   <button
                                     className="dropdown-item"
                                     onClick={() => {

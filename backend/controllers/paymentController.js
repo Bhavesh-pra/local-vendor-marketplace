@@ -1,9 +1,13 @@
 const crypto = require('crypto');
+const { indiaDateOffset } = require('../services/indiaDate');
+const { getCheckoutSettings, getAvailablePaymentMethods, isOnlineGatewayConfigured } = require('../services/checkoutSettings');
 
 const createPaymentController = (database, integrations = {}) => {
+  const recentPaymentFailureCutoff = database.isPostgres
+    ? "CURRENT_TIMESTAMP - INTERVAL '5 minutes'"
+    : "datetime('now', '-5 minutes')";
   const simulatorEnabled = () => process.env.NODE_ENV !== 'production' && process.env.ENABLE_PAYMENT_SIMULATOR === 'true';
-  const razorpayEnabled = () => process.env.RAZORPAY_ENABLED === 'true'
-    && Boolean(process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET && process.env.RAZORPAY_WEBHOOK_SECRET);
+  const razorpayEnabled = () => isOnlineGatewayConfigured();
   const validAmount = (value) => typeof value === 'number' && Number.isFinite(value) && value > 0 && value <= 10000000 && Math.abs(value * 100 - Math.round(value * 100)) < 0.00001;
   let razorpayClient = integrations.razorpayClient || null;
   const getRazorpayClient = () => {
@@ -185,11 +189,14 @@ const createPaymentController = (database, integrations = {}) => {
         [providerPaymentId, providerPaymentId, current.payment_id]
       );
       await database.run(
-        `UPDATE orders SET payment_status = 'paid',
-           status = CASE WHEN status = 'pending' THEN 'processing' ELSE status END,
-           updated_at = datetime('now') WHERE order_id = ?`,
+        `UPDATE orders
+         SET payment_status = 'paid',
+             status = CASE WHEN status IN ('pending', 'processing') THEN 'confirmed' ELSE status END,
+             updated_at = datetime('now')
+         WHERE order_id = ?`,
         [current.order_id]
       );
+      const nextOrderStatus = ['pending', 'processing'].includes(order.status) ? 'confirmed' : order.status;
       await database.run(
         `INSERT INTO payment_events (payment_id, previous_state, new_state, actor, metadata)
          VALUES (?, ?, 'completed', 'system', ?)`,
@@ -197,7 +204,7 @@ const createPaymentController = (database, integrations = {}) => {
       );
       await database.run(
         `INSERT INTO order_events (order_id, status, message) VALUES (?, ?, ?)`,
-        [current.order_id, order.status === 'pending' ? 'processing' : order.status, 'Online payment captured by Razorpay.']
+        [current.order_id, nextOrderStatus, 'Online payment captured by Razorpay.']
       );
       await logFinancialEvent('payment', current.payment_id, 'payment_completed', 'system', { order_id: current.order_id, provider: 'razorpay', provider_payment_id: providerPaymentId });
       await logTelemetryEvent('payment_success', order.user_id, null, null, { order_id: current.order_id, payment_id: current.payment_id, provider: 'razorpay' });
@@ -222,7 +229,7 @@ const createPaymentController = (database, integrations = {}) => {
         const result = await database.run(
           `INSERT INTO supplier_payouts (supplier_id, order_id, amount, commission_deducted, platform_fee_deducted, status, timeline, idempotency_key)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-          [supplierId, current.order_id, netPayout, commission, flatFee, order.status === 'delivered' ? 'scheduled' : 'pending', JSON.stringify({ created_at: new Date() }), payoutKey]
+                [supplierId, current.order_id, netPayout, commission, flatFee, ['completed', 'delivered'].includes(order.status) ? 'scheduled' : 'pending', JSON.stringify({ created_at: new Date() }), payoutKey]
         );
         await logFinancialEvent('payout', result.lastID, 'payout_created', 'system', { supplier_id: supplierId, amount: netPayout, provider: 'razorpay' });
       }
@@ -237,13 +244,56 @@ const createPaymentController = (database, integrations = {}) => {
     }
   };
 
+  const withDbContext = (callback) => database.withContext ? database.withContext(callback) : callback();
+  const settleUdhariPayment = async ({ intent, providerPaymentId, actor, webhookEvent, capturedPayment }) => {
+    const verifiedPayment=capturedPayment||await getRazorpayClient().payments.fetch(providerPaymentId);
+    return withDbContext(async () => {
+    await database.run('BEGIN TRANSACTION');
+    try {
+      const lock = database.isPostgres ? ' FOR UPDATE' : '';
+      const current = await database.get(`SELECT * FROM udhari_payment_intents WHERE intent_id=?${lock}`, [intent.intent_id]);
+      if (!current) throw Object.assign(new Error('Udhari payment was not found.'), { status: 404 });
+      if (current.status === 'completed') {
+        if (webhookEvent) await database.run('INSERT INTO razorpay_webhook_events (event_id,event_type) VALUES (?,?)', [webhookEvent.id,webhookEvent.type]);
+        await database.run('COMMIT');
+        return { duplicate: true };
+      }
+      if (current.provider_payment_id && current.provider_payment_id !== providerPaymentId) throw Object.assign(new Error('This Udhari payment was settled with a different transaction.'), { status: 409 });
+      if (verifiedPayment.order_id !== current.provider_order_id || verifiedPayment.id !== providerPaymentId || Number(verifiedPayment.amount) !== Math.round(Number(current.amount) * 100) || verifiedPayment.currency !== 'INR' || verifiedPayment.status !== 'captured') {
+        throw Object.assign(new Error('Razorpay capture does not match this Udhari payment.'), { status: 409 });
+      }
+      await database.run(`INSERT INTO udhari_entries (store_customer_id,entry_type,amount,entry_date,due_date,note,reference,created_by)
+        VALUES (?,'credit',?,?,NULL,?,?,?)`, [current.store_customer_id,Number(current.amount),indiaDateOffset(),'Online Udhari repayment',String(providerPaymentId).slice(0,100),current.user_id]);
+      await database.run("UPDATE udhari_payment_intents SET status='completed',provider_payment_id=?,updated_at=CURRENT_TIMESTAMP WHERE intent_id=?", [providerPaymentId,current.intent_id]);
+      if (webhookEvent) await database.run('INSERT INTO razorpay_webhook_events (event_id,event_type) VALUES (?,?)', [webhookEvent.id,webhookEvent.type]);
+      await logFinancialEvent('udhari_payment',current.intent_id,'udhari_payment_completed',actor,{store_customer_id:current.store_customer_id,amount:Number(current.amount),provider_payment_id:providerPaymentId});
+      await database.run('COMMIT');
+      return { duplicate:false };
+    } catch (error) { await database.run('ROLLBACK'); throw error; }
+    });
+  };
+
   return {
-    getRazorpayConfig: (req, res) => res.json({
-      enabled: razorpayEnabled(),
-      key_id: razorpayEnabled() ? process.env.RAZORPAY_KEY_ID : null,
-      currency: 'INR',
-      methods: ['upi', 'card', 'netbanking', 'wallet']
-    }),
+    getRazorpayConfig: async (_req, res) => {
+      try {
+        const settings = await withDbContext(() => getCheckoutSettings(database));
+        const onlineConfigured = razorpayEnabled();
+        const availableMethods = getAvailablePaymentMethods(settings, onlineConfigured);
+        const onlineEnabled = onlineConfigured && availableMethods.some((method) => ['UPI', 'CARD'].includes(method));
+        return res.json({
+          enabled: onlineEnabled,
+          cod_enabled: settings.codEnabled,
+          online_payments_enabled: settings.onlinePaymentsEnabled,
+          available_methods: availableMethods,
+          key_id: onlineEnabled ? process.env.RAZORPAY_KEY_ID : null,
+          currency: 'INR',
+          methods: onlineEnabled ? ['upi', 'card', 'netbanking', 'wallet'] : []
+        });
+      } catch (err) {
+        console.error('[Payment config error]:', err.message);
+        return res.status(500).json({ message: 'Unable to load payment options.' });
+      }
+    },
 
     // ─── Initiate Payment ───
     initiatePayment: async (req, res) => {
@@ -362,6 +412,64 @@ const createPaymentController = (database, integrations = {}) => {
       }
     },
 
+    initiateUdhariPayment: async (req, res) => {
+      if (!razorpayEnabled()) return res.status(503).json({ message: 'Online payments are not configured. Please pay at the store.' });
+      const amount=Number(req.body?.amount);
+      const key=req.headers['x-idempotency-key']||req.body?.idempotency_key||`udhari-${req.userId}-${crypto.randomBytes(12).toString('hex')}`;
+      if(!validAmount(amount))return res.status(400).json({message:'Enter a valid repayment amount.'});
+      if(typeof key!=='string'||key.length>200)return res.status(400).json({message:'Invalid idempotency key.'});
+      let intent;
+      try{
+        intent=await withDbContext(async()=>{
+          await database.run(database.isPostgres?'BEGIN TRANSACTION':'BEGIN IMMEDIATE');
+          try{
+            // Lock the customer row on PostgreSQL; BEGIN IMMEDIATE serializes SQLite writers.
+            const customer=await database.get(`SELECT * FROM store_customers WHERE user_id=? AND udhari_enabled=1${database.isPostgres?' FOR UPDATE':''}`,[req.userId]);
+            if(!customer)throw Object.assign(new Error('Udhari is not enabled for this account.'),{status:403});
+            const existing=await database.get('SELECT * FROM udhari_payment_intents WHERE idempotency_key=?',[key]);
+            if(existing){
+              if(String(existing.user_id)!==String(req.userId)||Number(existing.amount)!==amount)throw Object.assign(new Error('This payment key was already used.'),{status:409});
+              if(existing.provider_order_id){await database.run('COMMIT');return existing;}
+              if(existing.status==='created')throw Object.assign(new Error('This Udhari payment is still being prepared. Retry shortly.'),{status:409});
+            }
+            const balance=await database.get("SELECT COALESCE(SUM(CASE WHEN entry_type IN ('debit','adjustment_debit') THEN amount ELSE -amount END),0) AS balance FROM udhari_entries WHERE store_customer_id=?",[customer.store_customer_id]);
+            if(amount>Number(balance.balance)+0.0001)throw Object.assign(new Error('Repayment cannot exceed your current Udhari balance.'),{status:409});
+            let pending=existing;
+            if(!pending){
+              const active=await database.get("SELECT * FROM udhari_payment_intents WHERE user_id=? AND status IN ('created','initiated') ORDER BY intent_id DESC LIMIT 1",[req.userId]);
+              if(active?.provider_order_id&&Number(active.amount)===amount){await database.run('COMMIT');return active;}
+              if(active)throw Object.assign(new Error('A Udhari payment is already in progress. Complete it or contact the shop before starting another.'),{status:409});
+              const inserted=await database.run("INSERT INTO udhari_payment_intents (store_customer_id,user_id,amount,status,idempotency_key) VALUES (?,?,?,'created',?)",[customer.store_customer_id,req.userId,amount,key]);
+              pending=await database.get('SELECT * FROM udhari_payment_intents WHERE intent_id=?',[inserted.lastID]);
+            }
+            await database.run('COMMIT');
+            return pending;
+          }catch(error){await database.run('ROLLBACK');throw error;}
+        });
+        if(intent.provider_order_id)return res.json({intent_id:intent.intent_id,status:intent.status,provider_order_id:intent.provider_order_id,key_id:process.env.RAZORPAY_KEY_ID,amount_paise:Math.round(Number(intent.amount)*100),currency:'INR'});
+        const providerOrder=await getRazorpayClient().orders.create({amount:Math.round(amount*100),currency:'INR',receipt:`udhari_${intent.intent_id}`,notes:{local_udhari_payment_id:String(intent.intent_id),user_id:String(req.userId)}});
+        if(!providerOrder?.id||Number(providerOrder.amount)!==Math.round(amount*100)||providerOrder.currency!=='INR')throw new Error('Razorpay returned an invalid payment order.');
+        await database.run("UPDATE udhari_payment_intents SET status='initiated',provider_order_id=?,updated_at=CURRENT_TIMESTAMP WHERE intent_id=?",[providerOrder.id,intent.intent_id]);
+        return res.status(201).json({intent_id:intent.intent_id,status:'initiated',provider_order_id:providerOrder.id,key_id:process.env.RAZORPAY_KEY_ID,amount_paise:Math.round(amount*100),currency:'INR'});
+      }catch(error){if(intent?.intent_id&&!intent.provider_order_id)await database.run("UPDATE udhari_payment_intents SET status='failed',updated_at=CURRENT_TIMESTAMP WHERE intent_id=? AND status='created'",[intent.intent_id]).catch(()=>{});console.error('[Razorpay Udhari initiate error]:',error.message);return res.status(error.status||502).json({message:error.status?error.message:'Unable to start Udhari payment. Please retry or pay at the shop.'});}
+    },
+
+    verifyUdhariPayment: async (req,res)=>{
+      if(!razorpayEnabled())return res.status(503).json({message:'Online payments are not configured.'});
+      const {razorpay_order_id:providerOrderId,razorpay_payment_id:providerPaymentId,razorpay_signature:signature}=req.body||{};
+      if([providerOrderId,providerPaymentId,signature].some(value=>typeof value!=='string'||!value.trim()||value.length>200)||!/^[a-f\d]{64}$/i.test(signature||''))return res.status(400).json({message:'Payment verification details are invalid.'});
+      try{
+        const intent=await database.get('SELECT * FROM udhari_payment_intents WHERE provider_order_id=?',[providerOrderId]);
+        if(!intent)return res.status(404).json({message:'Udhari payment attempt not found.'});
+        if(String(intent.user_id)!==String(req.userId)&&req.role!=='admin')return res.status(403).json({message:'You do not own this Udhari payment.'});
+        const expected=crypto.createHmac('sha256',process.env.RAZORPAY_KEY_SECRET).update(`${intent.provider_order_id}|${providerPaymentId}`).digest();
+        const received=Buffer.from(signature,'hex');
+        if(received.length!==expected.length||!crypto.timingSafeEqual(received,expected))return res.status(400).json({message:'Payment signature verification failed.'});
+        const result=await settleUdhariPayment({intent,providerPaymentId,actor:'customer'});
+        return res.json({success:true,status:'paid',duplicate:result.duplicate});
+      }catch(error){console.error('[Razorpay Udhari verification error]:',error.message);return res.status(error.status||502).json({message:error.status?error.message:'Unable to confirm repayment. Check your balance before retrying.'});}
+    },
+
     verifyRazorpayPayment: async (req, res) => {
       if (!razorpayEnabled()) return res.status(503).json({ message: 'Online payments are not configured.' });
       const { razorpay_order_id: providerOrderId, razorpay_payment_id: providerPaymentId, razorpay_signature: signature } = req.body || {};
@@ -450,6 +558,12 @@ const createPaymentController = (database, integrations = {}) => {
               webhookEvent: { id: eventId, type: eventType }
             });
             return res.status(200).json({ received: true });
+          }
+          const udhariIntent=await database.get("SELECT * FROM udhari_payment_intents WHERE provider_order_id=?",[providerPayment.order_id]);
+          if(udhariIntent){
+            if(Number(providerPayment.amount)!==Math.round(Number(udhariIntent.amount)*100)||providerPayment.currency!=='INR')return res.status(400).json({message:'Captured amount does not match the Udhari repayment.'});
+            await settleUdhariPayment({intent:udhariIntent,providerPaymentId:providerPayment.id,actor:'webhook',webhookEvent:{id:eventId,type:eventType},capturedPayment:providerPayment});
+            return res.status(200).json({received:true});
           }
         }
 
@@ -541,7 +655,7 @@ const createPaymentController = (database, integrations = {}) => {
         if (outcome === 'success') {
           newStatus = 'completed';
           orderPaymentStatus = 'paid';
-          orderStatus = 'processing'; // Transition to Confirmed/Processing
+          if (['pending', 'processing'].includes(orderStatus)) orderStatus = 'confirmed';
         } else if (outcome === 'failure' || outcome === 'timeout') {
           newStatus = 'failed';
           orderPaymentStatus = 'failed';
@@ -585,7 +699,7 @@ const createPaymentController = (database, integrations = {}) => {
           await database.run(
             `INSERT INTO order_events (order_id, status, message)
              VALUES (?, ?, ?)`,
-            [payment.order_id, orderStatus === 'pending' ? 'placed' : orderStatus, `Order status synced. Payment: ${orderPaymentStatus}.`]
+            [payment.order_id, orderStatus, `Order status synced. Payment: ${orderPaymentStatus}.`]
           );
 
           // 4. Financial Audit Event & Telemetry
@@ -629,7 +743,7 @@ const createPaymentController = (database, integrations = {}) => {
               const payoutInsert = await database.run(
                 `INSERT INTO supplier_payouts (supplier_id, order_id, amount, commission_deducted, platform_fee_deducted, status, timeline, idempotency_key)
                  VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-                [supplierId, payment.order_id, netPayout, commission, flatFee, order.status === 'delivered' ? 'scheduled' : 'pending', JSON.stringify({ created_at: new Date() }), payoutIdempotency]
+                [supplierId, payment.order_id, netPayout, commission, flatFee, ['completed', 'delivered'].includes(order.status) ? 'scheduled' : 'pending', JSON.stringify({ created_at: new Date() }), payoutIdempotency]
               );
               const payoutRow = { id: payoutInsert.lastID };
               await logFinancialEvent('payout', payoutRow.id, 'payout_created', 'system', { supplier_id: supplierId, amount: netPayout });
@@ -686,7 +800,7 @@ const createPaymentController = (database, integrations = {}) => {
         // Limit retries if too many failures in 5 mins
         const recentFailures = await database.get(
           `SELECT COUNT(*) AS count FROM payments 
-           WHERE order_id = ? AND status = 'failed' AND created_at > datetime('now', '-5 minutes')`,
+           WHERE order_id = ? AND status = 'failed' AND created_at > ${recentPaymentFailureCutoff}`,
           [order_id]
         );
         if (recentFailures && recentFailures.count >= 5) {
@@ -970,7 +1084,7 @@ const createPaymentController = (database, integrations = {}) => {
               await database.run(
                 `INSERT INTO supplier_payouts (supplier_id, order_id, amount, commission_deducted, platform_fee_deducted, status, timeline, idempotency_key)
                  VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-                [supplierId, order_id, netPayout, commission, flatFee, order.status === 'delivered' ? 'scheduled' : 'pending', JSON.stringify({ created_at: new Date() }), payoutIdempotency]
+                [supplierId, order_id, netPayout, commission, flatFee, ['completed', 'delivered'].includes(order.status) ? 'scheduled' : 'pending', JSON.stringify({ created_at: new Date() }), payoutIdempotency]
               );
             }
           }

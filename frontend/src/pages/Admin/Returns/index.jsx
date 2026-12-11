@@ -1,5 +1,4 @@
-import { useState, useEffect } from 'react';
-import { RefreshCw, AlertCircle, MessageSquare } from 'lucide-react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { adminService } from '../../../services/adminService.js';
 import { useToast } from '../../../hooks/useToast.js';
 import { useDocumentTitle } from '../../../hooks/useDocumentTitle.js';
@@ -17,7 +16,7 @@ const STATUS_TABS = [
 ];
 
 export default function Returns() {
-  useDocumentTitle('Returns Management — ShopCart Admin');
+  useDocumentTitle('Returns Management — Admin');
   const { showToast } = useToast();
 
   const [returnsList, setReturnsList] = useState([]);
@@ -29,12 +28,65 @@ export default function Returns() {
   // { return_id, status, notes }
   const [updatingReturn, setUpdatingReturn] = useState(null);
   const [actionLoading, setActionLoading] = useState(false);
+  const transitionNotesRef = useRef(null);
+  const transitionDialogRef = useRef(null);
+  const transitionFocusRef = useRef(null);
+  const actionLoadingRef = useRef(actionLoading);
+  const updatingReturnId = updatingReturn?.return_id;
 
-  const fetchReturns = async () => {
+  useEffect(() => {
+    actionLoadingRef.current = actionLoading;
+  }, [actionLoading]);
+
+  useEffect(() => {
+    if (updatingReturnId == null) return undefined;
+
+    const focusFrame = window.requestAnimationFrame(() => transitionNotesRef.current?.focus());
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape' && !actionLoadingRef.current) {
+        event.preventDefault();
+        setUpdatingReturn(null);
+        return;
+      }
+      if (event.key !== 'Tab') return;
+
+      const focusable = Array.from(transitionDialogRef.current?.querySelectorAll(
+        'button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), a[href]'
+      ) ?? []);
+      if (!focusable.length) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+
+    return () => {
+      window.cancelAnimationFrame(focusFrame);
+      document.removeEventListener('keydown', handleKeyDown);
+      window.requestAnimationFrame(() => {
+        if (transitionFocusRef.current?.isConnected) {
+          transitionFocusRef.current.focus();
+          return;
+        }
+        const row = Array.from(document.querySelectorAll('[data-return-id]'))
+          .find((element) => element.dataset.returnId === String(updatingReturnId));
+        row?.querySelector('button')?.focus();
+      });
+    };
+  }, [updatingReturnId]);
+
+  const fetchReturns = useCallback(async () => {
     try {
       setLoading(true);
       const data = await adminService.getAllReturns();
-      setReturnsList(data);
+      if (!Array.isArray(data)) throw new Error('The returns response was invalid. Refresh and try again.');
+      setReturnsList(data.filter((item) => item && typeof item === 'object'));
       setError(null);
     } catch (err) {
       const errMsg = extractErrorMessage(err, 'Failed to fetch returns');
@@ -43,15 +95,15 @@ export default function Returns() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [showToast]);
 
   useEffect(() => {
     fetchReturns();
-  }, []);
+  }, [fetchReturns]);
 
   const handleStatusUpdate = async (e) => {
     e.preventDefault();
-    if (!updatingReturn) return;
+    if (!updatingReturn || actionLoading) return;
 
     setActionLoading(true);
     try {
@@ -101,12 +153,14 @@ export default function Returns() {
   };
 
   const getReasonLabel = (reason) => {
-    return reason.replace(/_/g, ' ');
+    return String(reason ?? 'Not provided').replace(/_/g, ' ');
   };
 
   const formatDate = (dateStr) => {
     if (!dateStr) return '—';
-    return new Date(dateStr).toLocaleDateString('en-IN', {
+    const date = new Date(dateStr);
+    if (Number.isNaN(date.getTime())) return '—';
+    return date.toLocaleDateString('en-IN', {
       day: '2-digit',
       month: 'short',
       year: 'numeric',
@@ -140,7 +194,7 @@ export default function Returns() {
       ) : !error && (
         <div className="ap-card">
           {/* Navigation Tabs */}
-          <div className="returns-page__tabs" role="tablist">
+          <div className="returns-page__tabs" role="group" aria-label="Filter returns by status">
             {STATUS_TABS.map((tab) => {
               const count = tab.id === 'all'
                 ? returnsList.length
@@ -157,8 +211,7 @@ export default function Returns() {
               return (
                 <button
                   key={tab.id}
-                  role="tab"
-                  aria-selected={activeTab === tab.id}
+                  aria-pressed={activeTab === tab.id}
                   className={`returns-page__tab ${activeTab === tab.id ? 'returns-page__tab--active' : ''}`}
                   onClick={() => {
                     setActiveTab(tab.id);
@@ -205,7 +258,7 @@ export default function Returns() {
                     else if (r.status === 'REJECTED') statusClass = 'ap-badge--red';
 
                     return (
-                      <tr key={r.return_id}>
+                      <tr key={r.return_id} data-return-id={r.return_id}>
                         <td>#{r.return_id}</td>
                         <td>
                           <strong>{r.order_number}</strong>
@@ -237,7 +290,7 @@ export default function Returns() {
                         </td>
                         <td>
                           <span className={`ap-badge ${statusClass}`}>
-                            {r.status.replace('_', ' ')}
+                            {String(r.status ?? 'unknown').replace(/_/g, ' ')}
                           </span>
                         </td>
                         <td>{formatDate(r.requested_at || r.created_at)}</td>
@@ -253,11 +306,14 @@ export default function Returns() {
                                       ? 'ap-btn--success'
                                       : 'ap-btn--primary'
                                 }`}
-                                onClick={() => setUpdatingReturn({
+                                onClick={(event) => {
+                                  transitionFocusRef.current = event.currentTarget;
+                                  setUpdatingReturn({
                                   return_id: r.return_id,
                                   status: action,
                                   notes: ''
-                                })}
+                                  });
+                                }}
                               >
                                 {getActionLabel(action)}
                               </button>
@@ -281,16 +337,26 @@ export default function Returns() {
 
       {/* Transition Update Notes Modal */}
       {updatingReturn && (
-        <div className="returns-notes-modal-overlay" role="dialog" aria-modal="true">
+        <div
+          className="returns-notes-modal-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="returns-transition-title"
+          ref={transitionDialogRef}
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !actionLoading) setUpdatingReturn(null);
+          }}
+        >
           <div className="returns-notes-modal">
             <header className="returns-notes-modal__header">
-              <h3>Advance Status to {updatingReturn.status.replace('_', ' ')}</h3>
+              <h3 id="returns-transition-title">Advance Status to {updatingReturn.status.replace('_', ' ')}</h3>
             </header>
             <form onSubmit={handleStatusUpdate} className="returns-notes-modal__form">
               <div className="returns-notes-modal__field">
                 <label htmlFor="transition-notes">Admin Notes / Reason *</label>
                 <textarea
                   id="transition-notes"
+                  ref={transitionNotesRef}
                   placeholder="Enter logs or update notes for this transition..."
                   rows={4}
                   value={updatingReturn.notes}

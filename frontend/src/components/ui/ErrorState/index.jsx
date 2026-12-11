@@ -1,5 +1,6 @@
 import { AlertCircle } from 'lucide-react';
 import { Button } from '../Button/index.jsx';
+import { useLanguage } from '../../../context/useLanguage.js';
 import './index.css';
 
 /**
@@ -9,15 +10,16 @@ import './index.css';
  * @param {Function} [onRetry]  If provided, shows a "Try Again" button.
  */
 export function ErrorState({ message = 'Something went wrong.', onRetry }) {
+  const { t } = useLanguage();
   return (
     <div className="error-state" role="alert">
       <div className="error-state__icon-wrap" aria-hidden="true">
         <AlertCircle size={36} />
       </div>
-      <p className="error-state__message">{message}</p>
+      <p className="error-state__message">{message === 'Something went wrong.' ? t('genericError') : message}</p>
       {onRetry && (
         <Button variant="outline" size="sm" onClick={onRetry}>
-          Try Again
+          {t('tryAgain')}
         </Button>
       )}
     </div>

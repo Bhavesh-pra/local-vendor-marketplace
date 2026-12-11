@@ -9,14 +9,13 @@ import './index.css';
  */
 export function CategoryTabs({ categories, activeCategory, onCategoryChange }) {
   return (
-    <div className="category-tabs" role="tablist" aria-label="Filter by category">
+    <div className="category-tabs" role="group" aria-label="Filter by category">
       {categories.map((cat) => {
         const isActive = cat.slug === activeCategory;
         return (
           <button
             key={cat.id}
-            role="tab"
-            aria-selected={isActive}
+            aria-pressed={isActive}
             className={`category-tabs__tab ${isActive ? 'category-tabs__tab--active' : ''}`}
             onClick={() => onCategoryChange(cat.slug)}
             type="button"

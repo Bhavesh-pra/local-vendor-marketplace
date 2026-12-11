@@ -12,12 +12,13 @@ import { useCart } from '../../hooks/useCart.js';
 import { useAuth } from '../../hooks/useAuth.js';
 import { useToast } from '../../hooks/useToast.js';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle.js';
-import { getCarts, getCartItemsById, getCartSummary } from '../../services/cartService.js';
+import { getCarts, getCartItemsById, getCartSummary, getDeliveryOptions } from '../../services/cartService.js';
 import { getProducts } from '../../services/productService.js';
 import { placeOrder } from '../../services/orderService.js';
 import { formatCurrency } from '../../utils/formatters.js';
 import { extractErrorMessage } from '../../utils/extractErrorMessage.js';
 import { useTelemetry } from '../../hooks/useTelemetry.js';
+import { useLanguage } from '../../context/useLanguage.js';
 import { ROUTES } from '../../constants/routes.js';
 import { AlertCircle } from 'lucide-react';
 import './index.css';
@@ -27,10 +28,8 @@ const CHECKOUT_STORAGE_KEYS = {
   phone: 'checkout_phone',
   email: 'checkout_email',
   addressLine1: 'checkout_address_line1',
-  addressLine2: 'checkout_address_line2',
-  city: 'checkout_city',
-  state: 'checkout_state',
-  pincode: 'checkout_pincode'
+  delivery_landmark: 'checkout_delivery_landmark',
+  delivery_area_id: 'checkout_delivery_area_id',
 };
 
 const readCheckoutDraft = (key) => {
@@ -62,7 +61,8 @@ const clearCheckoutDraft = () => {
  * pre-fills user details, validates inputs, and handles order submission.
  */
 export default function Checkout() {
-  useDocumentTitle('Checkout');
+  const { t } = useLanguage();
+  useDocumentTitle(t('checkoutTitle'));
 
   const navigate = useNavigate();
   const { cartId, setCartId, resetCart } = useCart();
@@ -81,10 +81,13 @@ export default function Checkout() {
     phone: '',
     email: '',
     addressLine1: '',
-    addressLine2: '',
-    city: '',
-    state: '',
-    pincode: '',
+    delivery_landmark: '',
+    delivery_area_id: '',
+    delivery_pincode: '',
+    delivery_run_id: '',
+    delivery_run_date: '',
+    fulfillment_method: 'delivery',
+    substitution_preference: 'contact_first',
     notes: '',
     paymentMethod: 'COD',
   });
@@ -92,6 +95,17 @@ export default function Checkout() {
   const [errors, setErrors] = useState({});
   const [submitting, setSubmitting] = useState(false);
   const [backendError, setBackendError] = useState(null);
+  const [quoteLoading, setQuoteLoading] = useState(false);
+  const [quoteError, setQuoteError] = useState(null);
+  const [deliveryOptions, setDeliveryOptions] = useState({ delivery_enabled: false, areas: [], runs: [] });
+  const [paymentMethodAvailable, setPaymentMethodAvailable] = useState(false);
+  const [paymentConfigLoading, setPaymentConfigLoading] = useState(true);
+  const [paymentConfigLoadFailed, setPaymentConfigLoadFailed] = useState(false);
+  const handlePaymentAvailability = useCallback((available, status) => {
+    setPaymentMethodAvailable(available);
+    setPaymentConfigLoading(status === 'loading');
+    setPaymentConfigLoadFailed(status === 'error');
+  }, []);
 
   // Coupon state — the applied coupon result from the backend, or null
   const [appliedCoupon, setAppliedCoupon] = useState(null);
@@ -113,21 +127,14 @@ export default function Checkout() {
     const cachedPhone = readCheckoutDraft(CHECKOUT_STORAGE_KEYS.phone);
     const cachedEmail = readCheckoutDraft(CHECKOUT_STORAGE_KEYS.email);
     const cachedAddr1 = readCheckoutDraft(CHECKOUT_STORAGE_KEYS.addressLine1);
-    const cachedAddr2 = readCheckoutDraft(CHECKOUT_STORAGE_KEYS.addressLine2);
-    const cachedCity = readCheckoutDraft(CHECKOUT_STORAGE_KEYS.city);
-    const cachedState = readCheckoutDraft(CHECKOUT_STORAGE_KEYS.state);
-    const cachedPin = readCheckoutDraft(CHECKOUT_STORAGE_KEYS.pincode);
-
     setFormData((prev) => ({
       ...prev,
       name: cachedName,
       phone: cachedPhone,
       email: cachedEmail,
       addressLine1: cachedAddr1,
-      addressLine2: cachedAddr2,
-      city: cachedCity,
-      state: cachedState,
-      pincode: cachedPin,
+      delivery_landmark: readCheckoutDraft(CHECKOUT_STORAGE_KEYS.delivery_landmark),
+      delivery_area_id: readCheckoutDraft(CHECKOUT_STORAGE_KEYS.delivery_area_id),
     }));
   }, [user]);
 
@@ -153,10 +160,10 @@ export default function Checkout() {
         return;
       }
 
-      const [cartItems, productsList, summaryData] = await Promise.all([
+      const [cartItems, productsList, deliveryData] = await Promise.all([
         getCartItemsById(activeCartId),
         getProducts(),
-        getCartSummary()
+        getDeliveryOptions()
       ]);
 
       const rawItems = Array.isArray(cartItems) ? cartItems : [];
@@ -171,13 +178,62 @@ export default function Checkout() {
       });
 
       setItems(merged);
-      setSummary(summaryData);
+      setDeliveryOptions(deliveryData);
+      if (!deliveryData.delivery_enabled) {
+        setFormData((prev) => ({ ...prev, fulfillment_method: 'pickup' }));
+      } else {
+        const selectedRun = deliveryData.runs.find((run) => run.available);
+        setFormData((prev) => {
+          const selectedArea = deliveryData.areas.find((area) => String(area.delivery_area_id) === String(prev.delivery_area_id)) || deliveryData.areas[0];
+          return ({
+          ...prev,
+          fulfillment_method: prev.fulfillment_method || 'delivery',
+          delivery_area_id: prev.delivery_area_id || String(selectedArea?.delivery_area_id || ''),
+          delivery_pincode: selectedArea?.pincode || '',
+          delivery_run_id: prev.delivery_run_id || String(selectedRun?.delivery_run_id || ''),
+          delivery_run_date: prev.delivery_run_date || selectedRun?.date || '',
+          });
+        });
+      }
     } catch (err) {
-      setError(extractErrorMessage(err, 'Failed to load checkout details.'));
+      setError(extractErrorMessage(err, t('checkoutError')));
     } finally {
       setLoading(false);
     }
-  }, [cartId, setCartId]);
+  }, [cartId, setCartId, t]);
+
+  const quoteInput = useMemo(() => ({
+    fulfillment_method: formData.fulfillment_method,
+    delivery_area_id: formData.delivery_area_id || undefined,
+    pincode: formData.delivery_pincode || undefined,
+    delivery_run_id: formData.delivery_run_id || undefined,
+    delivery_run_date: formData.delivery_run_date || undefined,
+  }), [formData.fulfillment_method, formData.delivery_area_id, formData.delivery_pincode, formData.delivery_run_id, formData.delivery_run_date]);
+
+  useEffect(() => {
+    if (!cartId || !quoteInput.fulfillment_method) return;
+    if (quoteInput.fulfillment_method === 'delivery' && (!quoteInput.delivery_area_id || !quoteInput.delivery_run_id || !quoteInput.delivery_run_date)) return;
+    let current = true;
+    setQuoteLoading(true);
+    setQuoteError(null);
+    getCartSummary(appliedCoupon?.coupon_code || '', quoteInput).then((result) => {
+      if (!current) return;
+      setSummary(result);
+      setBackendError(null);
+      if (result.run_shifted && result.delivery_run_id) {
+        setFormData((prev) => ({ ...prev, delivery_run_id: String(result.delivery_run_id), delivery_run_date: result.delivery_run_date }));
+        showToast('info', `The selected run is closed. Your delivery is shifted to ${result.delivery_run_date} at ${result.delivery_run_time}.`);
+      }
+    }).catch((err) => {
+      if (!current) return;
+      const message = extractErrorMessage(err, t('checkoutError'));
+      setQuoteError(message);
+      setBackendError(message);
+    }).finally(() => {
+      if (current) setQuoteLoading(false);
+    });
+    return () => { current = false; };
+  }, [cartId, quoteInput, appliedCoupon, showToast, t]);
 
   useEffect(() => {
     fetchCheckoutData();
@@ -186,7 +242,7 @@ export default function Checkout() {
   // ─── Coupon handlers ──────────────────────────────────────────────────
   const handleApplyCoupon = useCallback(async (couponCode) => {
     try {
-      const result = await getCartSummary(couponCode);
+      const result = await getCartSummary(couponCode, quoteInput);
       if (!result.coupon_valid) {
         throw new Error(result.coupon_message || 'Coupon code is invalid.');
       }
@@ -200,66 +256,68 @@ export default function Checkout() {
       showToast('error', err.message || 'Failed to apply coupon.');
       throw err;
     }
-  }, [showToast]);
+  }, [showToast, quoteInput]);
 
   const handleRemoveCoupon = useCallback(async () => {
     setAppliedCoupon(null);
     try {
-      const summaryData = await getCartSummary();
+      const summaryData = await getCartSummary('', quoteInput);
       setSummary(summaryData);
       showToast('info', 'Coupon removed');
     } catch (err) {
       console.error('Failed to reset cart summary after coupon removal:', err.message);
     }
-  }, [showToast]);
+  }, [showToast, quoteInput]);
 
   // Field validation rules
   const validateField = useCallback((id, value) => {
     switch (id) {
       case 'name':
-        if (!value || !value.trim()) return 'Full Name is required.';
-        if (value.trim().length < 3) return 'Full Name must be at least 3 characters.';
+        if (!value || !value.trim()) return t('fullNameRequired');
+        if (value.trim().length < 3) return t('fullNameMin');
         return null;
       case 'phone':
-        if (!value) return 'Mobile Number is required.';
-        if (!/^\d{10}$/.test(value)) return 'Mobile Number must be exactly 10 digits.';
+        if (!value) return t('mobileRequired');
+        if (!/^\d{10}$/.test(value)) return t('mobileDigits');
         return null;
       case 'email':
-        if (!value || !value.trim()) return 'Email Address is required.';
+        if (!value || !value.trim()) return null;
         {
           const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-          if (!emailRegex.test(value.trim())) return 'Please enter a valid email address.';
+          if (!emailRegex.test(value.trim())) return t('emailInvalid');
         }
         return null;
       case 'addressLine1':
-        if (!value || !value.trim()) return 'Address Line 1 is required.';
+        if (!value || !value.trim()) return t('addressRequired');
         return null;
-      case 'city':
-        if (!value || !value.trim()) return 'City is required.';
+      case 'delivery_area_id':
+        if (!value) return t('villageRequired');
         return null;
-      case 'state':
-        if (!value || !value.trim()) return 'State is required.';
-        return null;
-      case 'pincode':
-        if (!value) return 'Pincode is required.';
-        if (!/^\d{6}$/.test(value)) return 'Pincode must be exactly 6 digits.';
+      case 'delivery_run_id':
+        if (!value) return t('deliveryRunRequired');
         return null;
       default:
         return null;
     }
-  }, []);
+  }, [t]);
 
   // Form-wide validity checks (determines Place Order button state)
   const isValid = useMemo(() => {
-    const requiredFields = ['name', 'phone', 'email', 'addressLine1', 'city', 'state', 'pincode'];
+    if (!paymentMethodAvailable || quoteLoading || quoteError) return false;
+    const requiredFields = ['name', 'phone'];
+    if (formData.fulfillment_method === 'delivery') {
+      requiredFields.push('addressLine1', 'delivery_area_id', 'delivery_run_id');
+      if (!/^\d{6}$/.test(String(formData.delivery_pincode || '')) || !deliveryOptions.delivery_enabled) return false;
+    }
     for (const field of requiredFields) {
       const val = formData[field];
       if (!val || validateField(field, val) !== null) {
         return false;
       }
     }
+    if (formData.email && validateField('email', formData.email) !== null) return false;
     return true;
-  }, [formData, validateField]);
+  }, [formData, validateField, deliveryOptions.delivery_enabled, paymentMethodAvailable, quoteLoading, quoteError]);
 
   // Input change handler
   const handleInputChange = (e) => {
@@ -285,18 +343,45 @@ export default function Checkout() {
     if (e) e.preventDefault();
     if (submitting) return;
 
+    // The sticky mobile action bar submits this form from outside its DOM
+    // subtree, and keyboard submission can bypass a disabled submit button.
+    // Keep the same guard in the handler so an incomplete or empty checkout
+    // can never reach the order API.
+    if (items.length === 0) {
+      showToast('error', t('checkoutValidationError'));
+      return;
+    }
+
     // Final validation block
     const formErrors = {};
-    const requiredFields = ['name', 'phone', 'email', 'addressLine1', 'city', 'state', 'pincode'];
+    const requiredFields = ['name', 'phone'];
+    if (formData.fulfillment_method === 'delivery') requiredFields.push('addressLine1', 'delivery_area_id', 'delivery_run_id');
     
     requiredFields.forEach((field) => {
       const err = validateField(field, formData[field]);
       if (err) formErrors[field] = err;
     });
+    if (formData.email && validateField('email', formData.email)) {
+      formErrors.email = validateField('email', formData.email);
+    }
 
     if (Object.keys(formErrors).length > 0) {
       setErrors(formErrors);
-      showToast('error', 'Please correct the validation errors before placing your order.');
+      showToast('error', t('checkoutValidationError'));
+      return;
+    }
+
+    if (!paymentMethodAvailable) {
+      setBackendError(paymentConfigLoadFailed
+        ? t('paymentConfigLoadError')
+        : paymentConfigLoading
+          ? t('loadingPaymentOptions')
+          : t('noPaymentMethods'));
+      return;
+    }
+
+    if (!isValid) {
+      showToast('error', t('checkoutValidationError'));
       return;
     }
 
@@ -305,13 +390,10 @@ export default function Checkout() {
 
     const startTime = Date.now();
 
-    // Build the shipping address string
-    const combinedAddress = [
-      formData.addressLine1.trim(),
-      formData.addressLine2?.trim(),
-      formData.city.trim(),
-      formData.state.trim()
-    ].filter(Boolean).join(', ') + ` - ${formData.pincode.trim()}`;
+    const chosenArea = deliveryOptions.areas.find((area) => String(area.delivery_area_id) === String(formData.delivery_area_id));
+    const combinedAddress = formData.fulfillment_method === 'delivery'
+      ? [formData.addressLine1.trim(), formData.delivery_landmark?.trim(), chosenArea?.village_name, formData.delivery_pincode].filter(Boolean).join(', ')
+      : '';
 
     try {
       const response = await placeOrder({
@@ -321,9 +403,20 @@ export default function Checkout() {
         address: combinedAddress,
         phone: formData.phone.trim(),
         paymentMethod: formData.paymentMethod,
+        fulfillment_method: formData.fulfillment_method,
+        substitution_preference: formData.substitution_preference,
+        delivery_area_id: formData.fulfillment_method === 'delivery' ? Number(formData.delivery_area_id) : undefined,
+        delivery_village: chosenArea?.village_name,
+        delivery_landmark: formData.delivery_landmark?.trim() || '',
+        delivery_pincode: formData.delivery_pincode,
+        delivery_run_id: formData.fulfillment_method === 'delivery' ? Number(formData.delivery_run_id) : undefined,
+        delivery_run_date: formData.delivery_run_date,
         notes: formData.notes?.trim() || '',
         ...(appliedCoupon ? { coupon_code: appliedCoupon.coupon_code } : {})
       });
+      if (response?.order_id == null || String(response.order_id).trim() === '') {
+        throw new Error(t('orderSubmitFailed'));
+      }
 
       // Ensure the processing loader is visible for at least 900ms
       const duration = Date.now() - startTime;
@@ -350,7 +443,12 @@ export default function Checkout() {
         navigate(`/payment/${orderId}`, { replace: true });
       }
     } catch (err) {
-      setBackendError(extractErrorMessage(err, 'Failed to place order. Please try again.'));
+      const shifted = err.response?.data?.delivery_run;
+      if (err.response?.data?.code === 'DELIVERY_RUN_SHIFTED' && shifted) {
+        setFormData((prev) => ({ ...prev, delivery_run_id: String(shifted.delivery_run_id), delivery_run_date: shifted.date }));
+        showToast('info', `${err.response.data.message} New run: ${shifted.date} at ${shifted.time}.`);
+      }
+      setBackendError(extractErrorMessage(err, t('orderSubmitFailed')));
       setSubmitting(false);
     }
   };
@@ -360,7 +458,7 @@ export default function Checkout() {
       <PageLayout>
         <div className="checkout-page__loading">
           <Spinner size="lg" />
-          <p className="checkout-page__loading-text">Preparing checkout...</p>
+          <p className="checkout-page__loading-text">{t('checkoutLoading')}</p>
         </div>
       </PageLayout>
     );
@@ -389,31 +487,31 @@ export default function Checkout() {
           <div className="checkout-stepper">
             <div className="checkout-stepper__step checkout-stepper__step--completed">
               <span className="checkout-stepper__icon">✓</span>
-              <Link to={ROUTES.CART} className="checkout-stepper__label">Cart</Link>
+              <Link to={ROUTES.CART} className="checkout-stepper__label">{t('checkoutStepCart')}</Link>
             </div>
             <div className="checkout-stepper__line checkout-stepper__line--completed"></div>
             <div className="checkout-stepper__step checkout-stepper__step--active">
               <span className="checkout-stepper__icon">●</span>
-              <span className="checkout-stepper__label">Checkout</span>
+                <span className="checkout-stepper__label">{t('checkoutHeader')}</span>
             </div>
             <div className="checkout-stepper__line"></div>
             <div className="checkout-stepper__step checkout-stepper__step--upcoming">
               <span className="checkout-stepper__icon">○</span>
-              <span className="checkout-stepper__label">Order Placed</span>
+              <span className="checkout-stepper__label">{t('orderPlacedStep')}</span>
             </div>
           </div>
 
           {/* Restructured Header area */}
           <div className="checkout-page__header">
             <div className="checkout-page__header-left">
-              <h1 className="checkout-page__title">Secure Checkout</h1>
+              <h1 className="checkout-page__title">{t('checkoutPageTitle')}</h1>
               <p className="checkout-page__subtitle">
-                Please review and complete your shipping and payment information.
+                {t('checkoutReviewPrompt')}
               </p>
             </div>
             <div className="checkout-page__header-right">
               <Link to={ROUTES.CART} className="checkout-page__back-link">
-                &larr; Return to Cart
+                &larr; {t('returnToCart')}
               </Link>
             </div>
           </div>
@@ -435,14 +533,31 @@ export default function Checkout() {
                   errors={errors}
                   onChange={handleInputChange}
                   submitting={submitting}
+                  deliveryOptions={deliveryOptions}
                 />
               </form>
 
-              <CheckoutDeliveryCard shipping={summary.shipping_fee} items={items} subtotal={summary.subtotal} />
+              <section className="checkout-substitution ap-card" aria-labelledby="checkout-substitution-title">
+                <h2 id="checkout-substitution-title">{t('itemUnavailable')}</h2>
+                <label className="checkout-substitution__option">
+                  <input type="radio" name="substitution_preference" value="contact_first"
+                    checked={formData.substitution_preference === 'contact_first'} onChange={() => setFormData((prev) => ({ ...prev, substitution_preference: 'contact_first' }))} />
+                  <span><strong>{t('contactFirst')}</strong><small>{t('contactFirstHelp')}</small></span>
+                </label>
+                <label className="checkout-substitution__option">
+                  <input type="radio" name="substitution_preference" value="no_substitutes"
+                    checked={formData.substitution_preference === 'no_substitutes'} onChange={() => setFormData((prev) => ({ ...prev, substitution_preference: 'no_substitutes' }))} />
+                  <span><strong>{t('doNotSubstitute')}</strong><small>{t('doNotSubstituteHelp')}</small></span>
+                </label>
+              </section>
+
+              <CheckoutDeliveryCard summary={summary} fulfillmentMethod={formData.fulfillment_method} />
 
               <CheckoutPaymentSelector
                 selectedMethod={formData.paymentMethod}
+                fulfillmentMethod={formData.fulfillment_method}
                 onChange={handlePaymentChange}
+                onAvailabilityChange={handlePaymentAvailability}
               />
             </div>
 
@@ -469,7 +584,7 @@ export default function Checkout() {
         <div className="checkout-page__mobile-sticky">
           <div className="checkout-page__mobile-sticky-content container">
             <div className="checkout-page__mobile-sticky-info">
-              <span className="checkout-page__mobile-sticky-label">Grand Total</span>
+              <span className="checkout-page__mobile-sticky-label">{t('grandTotal')}</span>
               <span className="checkout-page__mobile-sticky-val">{formatCurrency(summary.final_total)}</span>
             </div>
             <button
@@ -478,7 +593,7 @@ export default function Checkout() {
               className="btn btn--primary checkout-page__mobile-sticky-btn"
               disabled={!isValid || submitting}
             >
-              {submitting ? 'Processing...' : 'Place Order'}
+              {submitting ? t('processingOrder') : t('placeOrder')}
             </button>
           </div>
         </div>

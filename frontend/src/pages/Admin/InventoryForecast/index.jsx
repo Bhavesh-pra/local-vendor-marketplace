@@ -1,6 +1,5 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { 
-  TrendingUp, 
   RefreshCw, 
   Search, 
   Filter, 
@@ -9,7 +8,6 @@ import {
   CheckCircle2, 
   ShieldAlert, 
   Gauge, 
-  Clock 
 } from 'lucide-react';
 import { adminService } from '../../../services/adminService.js';
 import { useToast } from '../../../hooks/useToast.js';
@@ -19,7 +17,7 @@ import { extractErrorMessage } from '../../../utils/extractErrorMessage.js';
 import './index.css';
 
 export default function InventoryForecast() {
-  useDocumentTitle('Inventory Forecasting — ShopCart Admin');
+  useDocumentTitle('Inventory Forecasting — Admin');
   const { showToast } = useToast();
 
   const [loading, setLoading] = useState(true);
@@ -32,7 +30,7 @@ export default function InventoryForecast() {
   const [sortField, setSortField] = useState('days_of_inventory');
   const [sortOrder, setSortOrder] = useState('asc'); // 'asc' | 'desc'
 
-  const fetchForecast = async () => {
+  const fetchForecast = useCallback(async () => {
     try {
       setLoading(true);
       setError(null);
@@ -45,11 +43,11 @@ export default function InventoryForecast() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [showToast]);
 
   useEffect(() => {
     fetchForecast();
-  }, []);
+  }, [fetchForecast]);
 
   const handleSort = (field) => {
     if (sortField === field) {
@@ -191,6 +189,7 @@ export default function InventoryForecast() {
             <input 
               type="text" 
               placeholder="Search SKU or product name..." 
+              aria-label="Search inventory forecasts by SKU or product name"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="if-search-input min-touch-target"
@@ -204,7 +203,7 @@ export default function InventoryForecast() {
               value={selectedBucket}
               onChange={(e) => setSelectedBucket(e.target.value)}
               className="if-select-input min-touch-target"
-              aria-label="Filter by Risk Bucket"
+              aria-label="Filter inventory forecasts by risk bucket"
               id="risk-bucket-filter"
             >
               <option value="ALL">All Risk Buckets</option>
@@ -223,33 +222,33 @@ export default function InventoryForecast() {
         <table className="if-table">
           <thead>
             <tr>
-              <th onClick={() => handleSort('sku')} className="sortable">
-                SKU <ArrowUpDown size={13} />
+              <th className="sortable" aria-sort={sortField === 'sku' ? (sortOrder === 'asc' ? 'ascending' : 'descending') : 'none'}>
+                <button type="button" className="if-sort-button" onClick={() => handleSort('sku')}>SKU <ArrowUpDown aria-hidden="true" size={13} /></button>
               </th>
-              <th onClick={() => handleSort('product_name')} className="sortable">
-                Product <ArrowUpDown size={13} />
+              <th className="sortable" aria-sort={sortField === 'product_name' ? (sortOrder === 'asc' ? 'ascending' : 'descending') : 'none'}>
+                <button type="button" className="if-sort-button" onClick={() => handleSort('product_name')}>Product <ArrowUpDown aria-hidden="true" size={13} /></button>
               </th>
               <th className="text-center">Details</th>
-              <th onClick={() => handleSort('current_stock')} className="sortable text-center">
-                Current Stock <ArrowUpDown size={13} />
+              <th className="sortable text-center" aria-sort={sortField === 'current_stock' ? (sortOrder === 'asc' ? 'ascending' : 'descending') : 'none'}>
+                <button type="button" className="if-sort-button" onClick={() => handleSort('current_stock')}>Current Stock <ArrowUpDown aria-hidden="true" size={13} /></button>
               </th>
-              <th onClick={() => handleSort('sales_last_7_days')} className="sortable text-center">
-                Sales 7d <ArrowUpDown size={13} />
+              <th className="sortable text-center" aria-sort={sortField === 'sales_last_7_days' ? (sortOrder === 'asc' ? 'ascending' : 'descending') : 'none'}>
+                <button type="button" className="if-sort-button" onClick={() => handleSort('sales_last_7_days')}>Sales 7d <ArrowUpDown aria-hidden="true" size={13} /></button>
               </th>
-              <th onClick={() => handleSort('sales_last_30_days')} className="sortable text-center">
-                Sales 30d <ArrowUpDown size={13} />
+              <th className="sortable text-center" aria-sort={sortField === 'sales_last_30_days' ? (sortOrder === 'asc' ? 'ascending' : 'descending') : 'none'}>
+                <button type="button" className="if-sort-button" onClick={() => handleSort('sales_last_30_days')}>Sales 30d <ArrowUpDown aria-hidden="true" size={13} /></button>
               </th>
-              <th onClick={() => handleSort('sales_last_90_days')} className="sortable text-center">
-                Sales 90d <ArrowUpDown size={13} />
+              <th className="sortable text-center" aria-sort={sortField === 'sales_last_90_days' ? (sortOrder === 'asc' ? 'ascending' : 'descending') : 'none'}>
+                <button type="button" className="if-sort-button" onClick={() => handleSort('sales_last_90_days')}>Sales 90d <ArrowUpDown aria-hidden="true" size={13} /></button>
               </th>
-              <th onClick={() => handleSort('average_daily_sales_30d')} className="sortable text-right">
-                Daily Avg (30d) <ArrowUpDown size={13} />
+              <th className="sortable text-right" aria-sort={sortField === 'average_daily_sales_30d' ? (sortOrder === 'asc' ? 'ascending' : 'descending') : 'none'}>
+                <button type="button" className="if-sort-button" onClick={() => handleSort('average_daily_sales_30d')}>Daily Avg (30d) <ArrowUpDown aria-hidden="true" size={13} /></button>
               </th>
-              <th onClick={() => handleSort('days_of_inventory')} className="sortable text-right">
-                Days of Inv <ArrowUpDown size={13} />
+              <th className="sortable text-right" aria-sort={sortField === 'days_of_inventory' ? (sortOrder === 'asc' ? 'ascending' : 'descending') : 'none'}>
+                <button type="button" className="if-sort-button" onClick={() => handleSort('days_of_inventory')}>Days of Inv <ArrowUpDown aria-hidden="true" size={13} /></button>
               </th>
-              <th onClick={() => handleSort('risk_bucket')} className="sortable text-center">
-                Risk Status <ArrowUpDown size={13} />
+              <th className="sortable text-center" aria-sort={sortField === 'risk_bucket' ? (sortOrder === 'asc' ? 'ascending' : 'descending') : 'none'}>
+                <button type="button" className="if-sort-button" onClick={() => handleSort('risk_bucket')}>Risk Status <ArrowUpDown aria-hidden="true" size={13} /></button>
               </th>
             </tr>
           </thead>

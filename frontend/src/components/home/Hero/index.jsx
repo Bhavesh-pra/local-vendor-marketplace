@@ -1,5 +1,6 @@
 import { Check } from 'lucide-react';
 import heroImage from '../../../assets/images/hero.jpg';
+import { useLanguage } from '../../../context/useLanguage.js';
 import './index.css';
 
 /**
@@ -8,18 +9,19 @@ import './index.css';
  * Wraps in a CSS Grid wrapper to transition natural height collapses smoothly.
  */
 export function Hero({ isVisible }) {
+  const { t } = useLanguage();
   return (
     <div className={`hero-wrapper ${!isVisible ? 'hero-wrapper--hidden' : ''}`}>
       <div className="hero-wrapper-inner">
-        <section className="hero" aria-label="Featured Collection">
+        <section className="hero" aria-label={t('homeEyebrow')}>
           <div className="hero__container">
             
             {/* Left Column (Heading + Eyebrow) */}
             <div className="hero__content-left">
-              <p className="hero__eyebrow">Curated Collection</p>
+              <p className="hero__eyebrow">{t('homeEyebrow')}</p>
               <h1 className="hero__heading">
-                <span className="hero__heading-line">Discover Products</span>
-                <span className="hero__heading-line hero__heading-highlight">Worth Owning.</span>
+                <span className="hero__heading-line">{t('homeHeadingOne')}</span>
+                <span className="hero__heading-line hero__heading-highlight">{t('homeHeadingTwo')}</span>
               </h1>
             </div>
 
@@ -27,39 +29,42 @@ export function Hero({ isVisible }) {
             <div className="hero__content-middle">
               <div className="hero__actions">
                 <a href="#products" className="hero__btn-primary">
-                  Explore Collection
+                  {t('shopEssentials')}
                 </a>
                 <a href="#products" className="hero__btn-secondary">
-                  Browse Products <span className="hero__btn-arrow">→</span>
+                  {t('browseGroceries')} <span className="hero__btn-arrow">→</span>
                 </a>
               </div>
               <div className="hero__trust-strip">
                 <span className="hero__trust-item">
                   <Check size={14} className="hero__trust-icon" aria-hidden="true" />
-                  <span>Secure Checkout</span>
+                  <span>{t('secureCheckout')}</span>
                 </span>
                 <span className="hero__trust-item">
                   <Check size={14} className="hero__trust-icon" aria-hidden="true" />
-                  <span>Premium Quality</span>
+                  <span>{t('localStore')}</span>
                 </span>
                 <span className="hero__trust-item">
                   <Check size={14} className="hero__trust-icon" aria-hidden="true" />
-                  <span>Fast Delivery</span>
+                  <span>{t('fastDelivery')}</span>
                 </span>
               </div>
               <p className="hero__description">
-                Explore premium essentials across fashion, technology, and everyday lifestyle with a shopping experience crafted for modern users.
+                {t('homeDescription')}
               </p>
             </div>
 
             {/* Right Column (Visual) */}
             <div className="hero__visual-container">
               <div className="hero__visual">
-                <img 
-                  src={heroImage} 
-                  alt="Premium lifestyle essentials collection including white sneakers, watches, electronics, and accessories" 
-                  className="hero__image" 
+                <img
+                  src={heroImage}
+                  alt="Everyday essentials from HariOm Kirana Store"
+                  className="hero__image"
+                  width="800"
+                  height="600"
                   loading="eager"
+                  fetchPriority="high"
                 />
               </div>
             </div>

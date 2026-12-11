@@ -22,6 +22,14 @@
   letter-spacing: -0.02em;
 }
 
+.product-info-panel__name-secondary {
+  display: block;
+  margin-top: 0.2rem;
+  color: var(--color-text-muted);
+  font-size: 0.62em;
+  font-weight: 500;
+}
+
 .product-info-panel__rating {
   display: flex;
   align-items: center;

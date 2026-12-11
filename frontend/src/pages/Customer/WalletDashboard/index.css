@@ -13,9 +13,9 @@
   align-items: center;
   padding: var(--spacing-xl);
   border-radius: var(--border-radius-lg);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  background: rgba(30, 41, 59, 0.6);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.15);
+  border: 1px solid var(--color-border-subtle);
+  background: var(--color-surface-raised);
+  box-shadow: 0 10px 30px rgba(37, 24, 22, 0.08);
 }
 
 .wallet-header-left {
@@ -28,22 +28,22 @@
   width: 60px;
   height: 60px;
   border-radius: var(--border-radius-md);
-  background: rgba(59, 130, 246, 0.15);
+  background: var(--color-brand-primary-muted);
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid rgba(59, 130, 246, 0.3);
+  border: 1px solid var(--color-border-default);
 }
 
 .wallet-icon {
-  color: #3b82f6;
-  filter: drop-shadow(0 0 4px rgba(59, 130, 246, 0.4));
+  color: var(--color-brand-secondary);
 }
 
 .wallet-title {
   font-size: 22px;
   font-weight: 700;
   letter-spacing: -0.02em;
+  color: var(--color-text-heading);
 }
 
 .wallet-subtitle {
@@ -69,7 +69,7 @@
 .balance-val {
   font-size: 32px;
   font-weight: 800;
-  color: #10b981;
+  color: var(--color-brand-secondary);
 }
 
 .wallet-grid {
@@ -80,8 +80,8 @@
 
 .wallet-card {
   border-radius: var(--border-radius-lg);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  background: rgba(30, 41, 59, 0.4);
+  border: 1px solid var(--color-border-subtle);
+  background: var(--color-surface-raised);
   padding: var(--spacing-lg);
   display: flex;
   flex-direction: column;
@@ -91,7 +91,7 @@
 .card-title {
   font-size: 16px;
   font-weight: 700;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  border-bottom: 1px solid var(--color-border-subtle);
   padding-bottom: var(--spacing-xs);
 }
 
@@ -112,16 +112,16 @@
   left: var(--spacing-sm);
   font-size: 20px;
   font-weight: 600;
-  color: var(--color-text-primary);
+  color: var(--color-text-heading);
 }
 
 .amount-input {
   height: 48px;
   width: 100%;
-  background: #1e293b;
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: var(--color-surface-elevated);
+  border: 1px solid var(--color-border-default);
   border-radius: var(--border-radius-md);
-  color: var(--color-text-primary);
+  color: var(--color-text-heading);
   padding-left: 28px;
   padding-right: var(--spacing-sm);
   font-size: 18px;
@@ -138,17 +138,18 @@
   height: 38px;
   font-size: 12px;
   font-weight: 600;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  color: var(--color-text-primary);
+  min-height: 44px;
+  background: var(--color-surface-raised);
+  border: 1px solid var(--color-border-default);
+  color: var(--color-text-heading);
   border-radius: var(--border-radius-sm);
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: background-color 150ms ease, border-color 150ms ease;
 }
 
 .preset-btn:hover {
-  background: rgba(255, 255, 255, 0.12);
-  border-color: rgba(255, 255, 255, 0.2);
+  background: var(--color-surface-elevated);
+  border-color: var(--color-border-strong);
 }
 
 .deposit-submit-btn {
@@ -157,19 +158,18 @@
   align-items: center;
   justify-content: center;
   gap: var(--spacing-xs);
-  background: #3b82f6;
-  color: white;
+  background: var(--color-brand-primary);
+  color: var(--color-text-inverted);
   border: none;
   font-weight: 600;
   font-size: 15px;
   border-radius: var(--border-radius-md);
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: background-color 150ms ease;
 }
 
 .deposit-submit-btn:hover {
-  background: #2563eb;
-  box-shadow: 0 0 15px rgba(59, 130, 246, 0.4);
+  background: var(--color-brand-primary-hover);
 }
 
 .ledger-list {
@@ -209,9 +209,9 @@
   justify-content: space-between;
   align-items: center;
   padding: var(--spacing-sm);
-  background: rgba(15, 23, 42, 0.3);
+  background: var(--color-surface-base);
   border-radius: var(--border-radius-md);
-  border: 1px solid rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--color-border-subtle);
 }
 
 .ledger-item__left {
@@ -230,13 +230,13 @@
 }
 
 .tx-indicator--credit {
-  background: rgba(16, 185, 129, 0.12);
-  color: #10b981;
+  background: #e9f4ed;
+  color: var(--color-brand-secondary);
 }
 
 .tx-indicator--debit {
-  background: rgba(239, 68, 68, 0.12);
-  color: #ef4444;
+  background: #fff1f0;
+  color: #9f1d13;
 }
 
 .tx-type-label {
@@ -257,8 +257,8 @@
   font-size: 15px;
 }
 
-.tx-amount-credit { color: #10b981; }
-.tx-amount-debit { color: #ef4444; }
+.tx-amount-credit { color: var(--color-brand-secondary); }
+.tx-amount-debit { color: #9f1d13; }
 
 .tx-date-label {
   font-size: 11px;

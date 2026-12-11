@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Tag, X, Loader2, CheckCircle, AlertCircle } from 'lucide-react';
 import { Button } from '../../../../components/ui/Button/index.jsx';
 import './index.css';
+import { useLanguage } from '../../../../context/useLanguage.js';
 
 /**
  * CouponInput — lets the customer apply or remove a coupon code during checkout.
@@ -14,6 +15,7 @@ import './index.css';
  * @param {boolean}  disabled     Whether the input is disabled (e.g., during order submission)
  */
 export function CouponInput({ onApply, onRemove, appliedCoupon, disabled = false }) {
+  const { t } = useLanguage();
   const [code, setCode] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -62,7 +64,7 @@ export function CouponInput({ onApply, onRemove, appliedCoupon, disabled = false
             className="coupon-input__remove-btn"
             onClick={handleRemove}
             disabled={disabled}
-            aria-label="Remove coupon"
+            aria-label={t('removeCoupon')}
           >
             <X size={16} />
           </button>
@@ -76,13 +78,13 @@ export function CouponInput({ onApply, onRemove, appliedCoupon, disabled = false
     <div className="coupon-input">
       <label className="coupon-input__label">
         <Tag size={14} className="coupon-input__tag-icon" />
-        Have a coupon code?
+        {t('applyCouponPrompt')}
       </label>
       <div className="coupon-input__row">
         <input
           type="text"
           className="coupon-input__field"
-          placeholder="Enter coupon code"
+          placeholder={t('enterCouponCode')}
           value={code}
           onChange={(e) => {
             setCode(e.target.value.toUpperCase());
@@ -91,7 +93,7 @@ export function CouponInput({ onApply, onRemove, appliedCoupon, disabled = false
           onKeyDown={handleKeyDown}
           disabled={disabled || loading}
           maxLength={30}
-          aria-label="Coupon code"
+          aria-label={t('enterCouponCode')}
         />
         <Button
           type="button"
@@ -105,10 +107,10 @@ export function CouponInput({ onApply, onRemove, appliedCoupon, disabled = false
           {loading ? (
             <>
               <Loader2 size={14} className="coupon-input__spinner" />
-              Validating
+              {t('validatingCoupon')}
             </>
           ) : (
-            'Apply'
+            t('applyCoupon')
           )}
         </Button>
       </div>

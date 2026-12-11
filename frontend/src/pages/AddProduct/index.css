@@ -65,7 +65,6 @@
   color: var(--color-text-body);
   font-family: inherit;
   font-size: var(--font-size-base);
-  outline: none;
   cursor: pointer;
   transition: border-color var(--duration-fast) var(--easing-out), box-shadow var(--duration-fast) var(--easing-out);
   /* Custom styled arrow */

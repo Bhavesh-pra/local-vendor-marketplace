@@ -1,0 +1,430 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Admin Operations (Desktop) — Bazaar &amp; Pantry</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'deep-pine': '#1E463A',
+        'success': '#1E6B47',
+        'on-success': '#FFFFFF',
+        'warning': '#B85D00',
+        'on-warning': '#FFFFFF',
+        'light-primary': '#96220E',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#B83A24',
+        'light-on-primary-container': '#FFDED8',
+        'light-secondary': '#3E6659',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#BEE9D8',
+        'light-on-secondary-container': '#1E463A',
+        'light-tertiary': '#005478',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#006D9B',
+        'light-on-tertiary-container': '#CDE9FF',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#FFF8F6',
+        'light-on-background': '#251816',
+        'light-surface': '#FFF8F6',
+        'light-surface-dim': '#EDD5D0',
+        'light-surface-bright': '#FFF8F6',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#FFF0EE',
+        'light-surface-container': '#FFE9E5',
+        'light-surface-container-high': '#FCE3DE',
+        'light-surface-container-highest': '#F6DDD8',
+        'light-on-surface': '#251816',
+        'light-surface-variant': '#FEDBD4',
+        'light-on-surface-variant': '#59413C',
+        'light-outline': '#8D716B',
+        'light-outline-variant': '#E0BFB9',
+        'light-inverse-surface': '#3C2D2A',
+        'light-inverse-on-surface': '#FFEDE9',
+        'light-inverse-primary': '#FFB4A5',
+        'dark-primary': '#FFB4A5',
+        'dark-on-primary': '#650A00',
+        'dark-primary-container': '#B83A24',
+        'dark-on-primary-container': '#FFDED8',
+        'dark-secondary': '#A5D0BF',
+        'dark-on-secondary': '#0D372C',
+        'dark-secondary-container': '#264E42',
+        'dark-on-secondary-container': '#94BEAE',
+        'dark-tertiary': '#87CEFF',
+        'dark-on-tertiary': '#00344D',
+        'dark-tertiary-container': '#006D9B',
+        'dark-on-tertiary-container': '#CDE9FF',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#1C100E',
+        'dark-on-background': '#F6DDD8',
+        'dark-surface': '#1C100E',
+        'dark-surface-dim': '#1C100E',
+        'dark-surface-bright': '#453633',
+        'dark-surface-container-lowest': '#170B09',
+        'dark-surface-container-low': '#251816',
+        'dark-surface-container': '#2A1C1A',
+        'dark-surface-container-high': '#352724',
+        'dark-surface-container-highest': '#40312E',
+        'dark-on-surface': '#F6DDD8',
+        'dark-surface-variant': '#59413C',
+        'dark-on-surface-variant': '#E0BFB9',
+        'dark-outline': '#A88A84',
+        'dark-outline-variant': '#59413C',
+        'dark-inverse-surface': '#F6DDD8',
+        'dark-inverse-on-surface': '#3C2D2A',
+        'dark-inverse-primary': '#AD321D',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Instrument Sans"', 'sans-serif'],
+        'headline': ['"Instrument Sans"', 'sans-serif'],
+        'title': ['"Instrument Sans"', 'sans-serif'],
+        'body': ['"Alata"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '26px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-sm': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '21px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'mono-md': ['14px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '600' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&amp;family=Alata&amp;family=Spline+Sans+Mono:wght@500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+  <div class="min-h-[1024px] flex flex-col lg:flex-row bg-light-surface" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Persistent Admin Sidebar -->
+    <aside class="hidden lg:flex w-64 min-h-[1024px] shrink-0 bg-light-surface-container-lowest border-r border-light-outline-variant flex-col justify-between p-gutter-lg" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <div class="flex flex-col gap-gutter-xl">
+        <div class="flex items-center gap-gutter-sm">
+          <div class="w-9 h-9 rounded bg-light-primary text-light-on-primary flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">storefront</span>
+          </div>
+          <div>
+            <p class="font-headline text-title-md text-light-on-surface leading-tight" data-design-text-token="title-md">Bazaar &amp; Pantry</p>
+            <p class="font-label text-label-sm text-deep-pine" data-design-text-token="label-sm">Store Admin</p>
+          </div>
+        </div>
+
+        <nav aria-label="Admin navigation" class="flex flex-col gap-gutter-xs">
+          <a href="#orders" aria-current="page" class="flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded bg-light-surface-container text-light-primary font-label text-label-lg whitespace-nowrap">
+            <span class="material-symbols-outlined text-[20px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">receipt_long</span>
+            <span data-design-text-token="label-lg">Orders &amp; Fulfillment</span>
+          </a>
+          <a href="#catalog" class="flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded text-light-on-surface-variant hover:bg-light-surface-container-low font-label text-label-lg whitespace-nowrap">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">inventory_2</span>
+            <span data-design-text-token="label-lg">Catalog &amp; CSV</span>
+          </a>
+          <a href="#stock" class="flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded text-light-on-surface-variant hover:bg-light-surface-container-low font-label text-label-lg whitespace-nowrap">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">history</span>
+            <span data-design-text-token="label-lg">Stock History</span>
+          </a>
+          <a href="#po" class="flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded text-light-on-surface-variant hover:bg-light-surface-container-low font-label text-label-lg whitespace-nowrap">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">local_shipping</span>
+            <span data-design-text-token="label-lg">Purchase Orders</span>
+          </a>
+          <a href="#delivery" class="flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded text-light-on-surface-variant hover:bg-light-surface-container-low font-label text-label-lg whitespace-nowrap">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">map</span>
+            <span data-design-text-token="label-lg">Delivery Runs</span>
+          </a>
+          <a href="#customers" class="flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded text-light-on-surface-variant hover:bg-light-surface-container-low font-label text-label-lg whitespace-nowrap">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">group</span>
+            <span data-design-text-token="label-lg">Customers &amp; Returns</span>
+          </a>
+          <a href="#coupons" class="flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded text-light-on-surface-variant hover:bg-light-surface-container-low font-label text-label-lg whitespace-nowrap">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">sell</span>
+            <span data-design-text-token="label-lg">Coupons &amp; Finance</span>
+          </a>
+          <a href="#analytics" class="flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded text-light-on-surface-variant hover:bg-light-surface-container-low font-label text-label-lg whitespace-nowrap">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">analytics</span>
+            <span data-design-text-token="label-lg">Forecasts &amp; Analytics</span>
+          </a>
+        </nav>
+      </div>
+
+      <div class="rounded-md bg-light-surface-container-low border border-light-outline-variant p-gutter-md flex flex-col gap-gutter-xs">
+        <p class="font-label text-label-sm text-deep-pine" data-design-text-token="label-sm">Active Delivery Run</p>
+        <p class="font-title text-title-sm text-light-on-surface" data-design-text-token="title-sm">Evening • 5:30–7 PM</p>
+        <p class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Indiranagar Sec 1–3</p>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <div class="flex-1 min-w-0 flex flex-col">
+
+      <!-- Top Bar -->
+      <header class="bg-light-surface border-b border-light-outline-variant px-gutter-lg lg:px-gutter-xl py-gutter-lg flex flex-wrap items-center justify-between gap-gutter-lg">
+        <div>
+          <h1 class="font-headline text-headline-lg text-light-on-surface" data-design-text-token="headline-lg">Store Operations &amp; Fulfillment</h1>
+          <p class="font-body text-body-md text-light-on-surface-variant" data-design-text-token="body-md">Track incoming orders, substitution preferences, payment status, and stock movements.</p>
+        </div>
+        <div class="flex items-center gap-gutter-sm shrink-0">
+          <button data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-sm min-h-[40px] rounded bg-light-secondary-container text-light-on-secondary-container border border-light-outline-variant hover:bg-light-surface-container-high transition-colors duration-state-change whitespace-nowrap">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">upload_file</span>
+            <span class="font-label text-label-lg" data-design-text-token="label-lg">Import Catalog CSV</span>
+          </button>
+          <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-sm min-h-[40px] rounded bg-light-primary text-light-on-primary hover:bg-light-primary-container transition-colors duration-state-change whitespace-nowrap">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">tune</span>
+            <span class="font-label text-label-lg" data-design-text-token="label-lg">Adjust Stock</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Dashboard Content -->
+      <main class="flex-1 p-gutter-lg lg:p-gutter-xl flex flex-col gap-gutter-xl">
+
+        <!-- 4 KPI Cards -->
+        <section aria-label="Store metrics" class="grid grid-cols-2 lg:grid-cols-4 gap-gutter-md">
+          <article class="rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-gutter-lg flex flex-col gap-gutter-xs">
+            <span class="font-label text-label-sm text-light-on-surface-variant" data-design-text-token="label-sm">Today&#39;s Orders</span>
+            <span class="font-mono text-headline-lg text-light-on-surface tabular-nums" data-design-text-token="headline-lg">28</span>
+            <span class="font-body text-body-sm text-deep-pine" data-design-text-token="body-sm">6 awaiting pack</span>
+          </article>
+          <article class="rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-gutter-lg flex flex-col gap-gutter-xs">
+            <span class="font-label text-label-sm text-light-on-surface-variant" data-design-text-token="label-sm">Pending Fulfillment</span>
+            <span class="font-mono text-headline-lg text-light-primary tabular-nums" data-design-text-token="headline-lg">6</span>
+            <span class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">4 delivery • 2 pickup</span>
+          </article>
+          <article class="rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-gutter-lg flex flex-col gap-gutter-xs">
+            <span class="font-label text-label-sm text-light-on-surface-variant" data-design-text-token="label-sm">Low Stock Alerts</span>
+            <span class="font-mono text-headline-lg text-warning tabular-nums" data-design-text-token="headline-lg">3</span>
+            <span class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Gir Cow Ghee: 2 left</span>
+          </article>
+          <article class="rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-gutter-lg flex flex-col gap-gutter-xs">
+            <span class="font-label text-label-sm text-light-on-surface-variant" data-design-text-token="label-sm">Today&#39;s Revenue</span>
+            <span class="font-mono text-headline-lg text-light-on-surface tabular-nums" data-design-text-token="headline-lg">₹18,420</span>
+            <span class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Razorpay ₹13.2k • COD ₹5.2k</span>
+          </article>
+        </section>
+
+        <!-- Main Grid: Orders Table (8 cols) + Stock History (4 cols) -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg items-start">
+
+          <!-- Orders & Fulfillment Queue -->
+          <section aria-label="Orders queue" class="lg:col-span-8 rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-gutter-lg flex flex-col gap-gutter-md">
+            <div class="flex flex-wrap items-center justify-between gap-gutter-md">
+              <h2 class="font-headline text-headline-md text-light-on-surface" data-design-text-token="headline-md">Fulfillment Queue</h2>
+              <div class="flex flex-wrap items-center gap-gutter-xs">
+                <button type="button" data-state-filter="all" class="state-tab px-gutter-md py-1 rounded-full bg-deep-pine text-light-on-secondary font-label text-label-sm whitespace-nowrap" data-design-text-token="label-sm">All (4)</button>
+                <button type="button" data-state-filter="Confirmed" class="state-tab px-gutter-md py-1 rounded-full bg-light-surface-container-low border border-light-outline-variant text-light-on-surface font-label text-label-sm whitespace-nowrap" data-design-text-token="label-sm">Confirmed</button>
+                <button type="button" data-state-filter="Packed" class="state-tab px-gutter-md py-1 rounded-full bg-light-surface-container-low border border-light-outline-variant text-light-on-surface font-label text-label-sm whitespace-nowrap" data-design-text-token="label-sm">Packed</button>
+                <button type="button" data-state-filter="Out for Delivery" class="state-tab px-gutter-md py-1 rounded-full bg-light-surface-container-low border border-light-outline-variant text-light-on-surface font-label text-label-sm whitespace-nowrap" data-design-text-token="label-sm">Out for Delivery</button>
+              </div>
+            </div>
+
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr class="border-b border-light-outline-variant">
+                    <th class="py-gutter-sm pr-gutter-md font-label text-label-sm text-light-on-surface-variant" data-design-text-token="label-sm">Order</th>
+                    <th class="py-gutter-sm pr-gutter-md font-label text-label-sm text-light-on-surface-variant" data-design-text-token="label-sm">Substitution</th>
+                    <th class="py-gutter-sm pr-gutter-md font-label text-label-sm text-light-on-surface-variant" data-design-text-token="label-sm">Payment</th>
+                    <th class="py-gutter-sm pr-gutter-md font-label text-label-sm text-light-on-surface-variant" data-design-text-token="label-sm">Fulfillment</th>
+                    <th class="py-gutter-sm font-label text-label-sm text-light-on-surface-variant text-right" data-design-text-token="label-sm">Action</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-light-outline-variant">
+                  <tr data-order-row data-state="Confirmed">
+                    <td class="py-gutter-md pr-gutter-md min-w-[165px]">
+                      <p class="font-mono text-mono-sm text-light-on-surface tabular-nums" data-design-text-token="mono-sm">#BP-1042 • ₹615</p>
+                      <p class="font-title text-title-sm text-light-on-surface whitespace-nowrap" data-design-text-token="title-sm">Ananya Deshmukh</p>
+                      <p class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">2 items • Evening Run</p>
+                    </td>
+                    <td class="py-gutter-md pr-gutter-md">
+                      <span class="font-body text-body-sm text-light-on-surface" data-design-text-token="body-sm">Contact first</span>
+                    </td>
+                    <td class="py-gutter-md pr-gutter-md">
+                      <span class="inline-flex items-center px-gutter-sm py-0.5 rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm whitespace-nowrap" data-design-text-token="label-sm">Paid • Razorpay</span>
+                    </td>
+                    <td class="py-gutter-md pr-gutter-md">
+                      <span data-status-badge class="inline-flex items-center px-gutter-sm py-0.5 rounded-full bg-light-surface-container text-light-primary font-label text-label-sm whitespace-nowrap" data-design-text-token="label-sm">Confirmed</span>
+                    </td>
+                    <td class="py-gutter-md text-right">
+                      <button type="button" data-advance-btn class="px-gutter-md py-1.5 rounded bg-light-primary text-light-on-primary font-label text-label-sm hover:bg-light-primary-container whitespace-nowrap" data-design-text-token="label-sm">Mark Packed</button>
+                    </td>
+                  </tr>
+
+                  <tr data-order-row data-state="Packed">
+                    <td class="py-gutter-md pr-gutter-md min-w-[165px]">
+                      <p class="font-mono text-mono-sm text-light-on-surface tabular-nums" data-design-text-token="mono-sm">#BP-1041 • ₹1,290</p>
+                      <p class="font-title text-title-sm text-light-on-surface whitespace-nowrap" data-design-text-token="title-sm">Rohan Kulkarni</p>
+                      <p class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">5 items • Store Pickup</p>
+                    </td>
+                    <td class="py-gutter-md pr-gutter-md">
+                      <span class="font-body text-body-sm text-light-on-surface" data-design-text-token="body-sm">No substitutions</span>
+                    </td>
+                    <td class="py-gutter-md pr-gutter-md">
+                      <span class="inline-flex items-center px-gutter-sm py-0.5 rounded-full bg-warning text-on-warning font-label text-label-sm whitespace-nowrap" data-design-text-token="label-sm">Pending • COD</span>
+                    </td>
+                    <td class="py-gutter-md pr-gutter-md">
+                      <span data-status-badge class="inline-flex items-center px-gutter-sm py-0.5 rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm whitespace-nowrap" data-design-text-token="label-sm">Packed</span>
+                    </td>
+                    <td class="py-gutter-md text-right">
+                      <button type="button" data-advance-btn class="px-gutter-md py-1.5 rounded bg-deep-pine text-light-on-secondary font-label text-label-sm whitespace-nowrap" data-design-text-token="label-sm">Ready for Pickup</button>
+                    </td>
+                  </tr>
+
+                  <tr data-order-row data-state="Out for Delivery">
+                    <td class="py-gutter-md pr-gutter-md min-w-[165px]">
+                      <p class="font-mono text-mono-sm text-light-on-surface tabular-nums" data-design-text-token="mono-sm">#BP-1039 • ₹840</p>
+                      <p class="font-title text-title-sm text-light-on-surface whitespace-nowrap" data-design-text-token="title-sm">Meera Iyer</p>
+                      <p class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">4 items • Evening Run</p>
+                    </td>
+                    <td class="py-gutter-md pr-gutter-md">
+                      <span class="font-body text-body-sm text-light-on-surface" data-design-text-token="body-sm">Contact first</span>
+                    </td>
+                    <td class="py-gutter-md pr-gutter-md">
+                      <span class="inline-flex items-center px-gutter-sm py-0.5 rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm whitespace-nowrap" data-design-text-token="label-sm">Paid • Razorpay</span>
+                    </td>
+                    <td class="py-gutter-md pr-gutter-md">
+                      <span data-status-badge class="inline-flex items-center px-gutter-sm py-0.5 rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm whitespace-nowrap" data-design-text-token="label-sm">Out for Delivery</span>
+                    </td>
+                    <td class="py-gutter-md text-right">
+                      <button type="button" data-advance-btn class="px-gutter-md py-1.5 rounded bg-light-surface-container-low border border-light-outline-variant text-light-on-surface font-label text-label-sm whitespace-nowrap" data-design-text-token="label-sm">Complete</button>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <!-- Stock Movement Log -->
+          <section aria-label="Stock movement history" class="lg:col-span-4 rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-gutter-lg flex flex-col gap-gutter-md">
+            <div class="flex items-center justify-between">
+              <h2 class="font-headline text-headline-md text-light-on-surface" data-design-text-token="headline-md">Stock History</h2>
+              <a href="#stock" class="font-label text-label-sm text-light-primary" data-design-text-token="label-sm">View all</a>
+            </div>
+
+            <div class="flex flex-col divide-y divide-light-outline-variant">
+              <div class="py-gutter-sm flex items-start justify-between gap-gutter-sm">
+                <div>
+                  <p class="font-title text-title-sm text-light-on-surface" data-design-text-token="title-sm">Aged Basmati Rice 5kg</p>
+                  <p class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Sale • #BP-1042 • 4:42 PM</p>
+                </div>
+                <span class="font-mono text-mono-sm text-light-primary tabular-nums shrink-0" data-design-text-token="mono-sm">-1</span>
+              </div>
+
+              <div class="py-gutter-sm flex items-start justify-between gap-gutter-sm">
+                <div>
+                  <p class="font-title text-title-sm text-light-on-surface" data-design-text-token="title-sm">Whole Green Moong 1kg</p>
+                  <p class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">PO #PO-218 Received • 2:15 PM</p>
+                </div>
+                <span class="font-mono text-mono-sm text-deep-pine tabular-nums shrink-0" data-design-text-token="mono-sm">+40</span>
+              </div>
+
+              <div class="py-gutter-sm flex items-start justify-between gap-gutter-sm">
+                <div>
+                  <p class="font-title text-title-sm text-light-on-surface" data-design-text-token="title-sm">Gir Cow Bilona Ghee</p>
+                  <p class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Damage adjustment • 11:30 AM</p>
+                </div>
+                <span class="font-mono text-mono-sm text-light-primary tabular-nums shrink-0" data-design-text-token="mono-sm">-1</span>
+              </div>
+
+              <div class="py-gutter-sm flex items-start justify-between gap-gutter-sm">
+                <div>
+                  <p class="font-title text-title-sm text-light-on-surface" data-design-text-token="title-sm">Malabar Filter Coffee</p>
+                  <p class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Manual correction • 9:10 AM</p>
+                </div>
+                <span class="font-mono text-mono-sm text-deep-pine tabular-nums shrink-0" data-design-text-token="mono-sm">+4</span>
+              </div>
+            </div>
+          </section>
+
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const tabs = Array.from(document.querySelectorAll('.state-tab'));
+      const rows = Array.from(document.querySelectorAll('[data-order-row]'));
+
+      tabs.forEach((tab) => {
+        tab.addEventListener('click', () => {
+          const filter = tab.dataset.stateFilter;
+          tabs.forEach((t) => {
+            t.className = 'state-tab px-gutter-md py-1 rounded-full bg-light-surface-container-low border border-light-outline-variant text-light-on-surface font-label text-label-sm whitespace-nowrap';
+          });
+          tab.className = 'state-tab px-gutter-md py-1 rounded-full bg-deep-pine text-light-on-secondary font-label text-label-sm whitespace-nowrap';
+          rows.forEach((r) => {
+            r.style.display = (filter === 'all' || r.dataset.state === filter) ? '' : 'none';
+          });
+        });
+      });
+
+      rows.forEach((row) => {
+        const btn = row.querySelector('[data-advance-btn]');
+        const badge = row.querySelector('[data-status-badge]');
+        if (btn && badge) {
+          btn.addEventListener('click', () => {
+            badge.textContent = 'Completed';
+            badge.className = 'inline-flex items-center px-gutter-sm py-0.5 rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm whitespace-nowrap';
+            btn.textContent = 'Done';
+            btn.disabled = true;
+            btn.classList.add('opacity-50');
+          });
+        }
+      });
+    })();
+  </script>
+
+
+</body></html>

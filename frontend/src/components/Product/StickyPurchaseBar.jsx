@@ -1,5 +1,5 @@
-import React from 'react';
 import './StickyPurchaseBar.css';
+import { useLanguage } from '../../context/useLanguage.js';
 
 export default function StickyPurchaseBar({
   productName,
@@ -8,8 +8,15 @@ export default function StickyPurchaseBar({
   isOutOfStock,
   onAddToCart,
   onBuyNow,
-  loading = false
+  loading = false,
+  purchaseDisabled = false
 }) {
+  const { t } = useLanguage();
+
+  // Demo catalog products are intentionally not orderable. A fixed bar with
+  // disabled purchase buttons only blocks content on small screens.
+  if (purchaseDisabled) return null;
+
   return (
     <div className="sticky-purchase-bar-wrapper">
       <div className="sticky-purchase-bar-content">
@@ -25,17 +32,17 @@ export default function StickyPurchaseBar({
         <div className="sticky-bar-actions">
           <button
             className="sticky-action-btn secondary"
-            disabled={isOutOfStock || loading}
+            disabled={isOutOfStock || loading || purchaseDisabled}
             onClick={onAddToCart}
           >
-            Add to Cart
+            {purchaseDisabled ? t('notForSaleYet') : t('addToCart')}
           </button>
           <button
             className="sticky-action-btn primary"
-            disabled={isOutOfStock || loading}
+            disabled={isOutOfStock || loading || purchaseDisabled}
             onClick={onBuyNow}
           >
-            Buy Now
+            {purchaseDisabled ? t('orderingAtLaunch') : t('buyNow')}
           </button>
         </div>
       </div>

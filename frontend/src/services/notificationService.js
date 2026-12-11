@@ -2,6 +2,7 @@
  * Phase 5E — Notification Service
  */
 import axiosInstance from '../lib/axios.js';
+import { getOnce, invalidatePendingGetsStartingWith } from './inFlightGet.js';
 
 /**
  * Fetch a paginated list of notifications for the logged-in user.
@@ -10,10 +11,10 @@ import axiosInstance from '../lib/axios.js';
  * @param {number} [params.limit]
  */
 export async function getNotifications({ page = 1, limit = 10 } = {}) {
-  const response = await axiosInstance.get('/notifications', {
+  const key = `notifications:${page}:${limit}`;
+  return getOnce(key, () => axiosInstance.get('/notifications', {
     params: { page, limit }
-  });
-  return response.data;
+  }).then((response) => response.data));
 }
 
 /**
@@ -22,6 +23,7 @@ export async function getNotifications({ page = 1, limit = 10 } = {}) {
  */
 export async function markAsRead(notificationId) {
   const response = await axiosInstance.patch(`/notifications/${notificationId}/read`);
+  invalidatePendingGetsStartingWith('notifications:');
   return response.data;
 }
 
@@ -30,5 +32,6 @@ export async function markAsRead(notificationId) {
  */
 export async function markAllAsRead() {
   const response = await axiosInstance.patch('/notifications/read-all');
+  invalidatePendingGetsStartingWith('notifications:');
   return response.data;
 }

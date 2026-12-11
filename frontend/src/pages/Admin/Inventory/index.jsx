@@ -1,13 +1,11 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { Upload } from 'lucide-react';
 import { 
   ClipboardList, 
   RefreshCw, 
   Package, 
-  ArrowRightLeft,
-  ChevronRight,
   User,
   Calendar,
-  Layers
 } from 'lucide-react';
 import { adminService } from '../../../services/adminService.js';
 import { useToast } from '../../../hooks/useToast.js';
@@ -17,11 +15,14 @@ import { extractErrorMessage } from '../../../utils/extractErrorMessage.js';
 import './index.css';
 
 export default function Inventory() {
-  useDocumentTitle('Inventory Control — ShopCart Admin');
+  useDocumentTitle('Inventory Control — Admin');
   const { showToast } = useToast();
 
   const [loading, setLoading] = useState(true);
   const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState('');
+  const [historyRetryCount, setHistoryRetryCount] = useState(0);
+  const historyRequestIdRef = useRef(0);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState(null);
 
@@ -37,9 +38,17 @@ export default function Inventory() {
   const [movementType, setMovementType] = useState('SUPPLIER_RESTOCK');
   const [quantity, setQuantity] = useState('');
   const [notes, setNotes] = useState('');
+  const [suppliers, setSuppliers] = useState([]);
+  const [supplierLoading, setSupplierLoading] = useState(true);
+  const [supplierError, setSupplierError] = useState('');
+  const [importSupplierId, setImportSupplierId] = useState('');
+  const [importCsv, setImportCsv] = useState('');
+  const [importFilename, setImportFilename] = useState('');
+  const [importPreview, setImportPreview] = useState(null);
+  const [importLoading, setImportLoading] = useState(false);
 
   // Fetch initial variant list
-  const fetchVariants = async (autoSelectId = null) => {
+  const fetchVariants = useCallback(async (autoSelectId = null) => {
     try {
       setLoading(true);
       setError(null);
@@ -58,18 +67,78 @@ export default function Inventory() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [showToast]);
 
   useEffect(() => {
     fetchVariants();
+  }, [fetchVariants]);
+
+  const fetchSuppliers = useCallback(async () => {
+    setSupplierLoading(true);
+    setSupplierError('');
+    try {
+      const list = await adminService.getSuppliers();
+      if (!Array.isArray(list)) throw new Error('Invalid supplier response.');
+      setSuppliers(list);
+      if (list.length === 1) setImportSupplierId(String(list[0].supplier_id));
+    } catch {
+      setSuppliers([]);
+      setSupplierError('Catalog owners could not be loaded. Retry before importing a catalog.');
+    } finally {
+      setSupplierLoading(false);
+    }
   }, []);
+
+  useEffect(() => { fetchSuppliers(); }, [fetchSuppliers]);
+
+  const handleCsvSelect = async (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    setImportLoading(true);
+    setImportFilename(file.name);
+    setImportPreview(null);
+    try {
+      const csv = await file.text();
+      setImportCsv(csv);
+      const result = await adminService.previewCatalogImport(csv, Number(importSupplierId));
+      setImportPreview(result);
+    } catch (err) {
+      setImportPreview(err.response?.data || { valid: false, errors: [err.message || 'Could not preview CSV.'], rows: [] });
+    } finally {
+      setImportLoading(false);
+      event.target.value = '';
+    }
+  };
+
+  const applyCsvImport = async () => {
+    if (!importPreview?.valid || !importCsv || !importSupplierId) return;
+    setImportLoading(true);
+    try {
+      const result = await adminService.applyCatalogImport(importCsv, Number(importSupplierId));
+      showToast('success', result.message);
+      setImportCsv('');
+      setImportFilename('');
+      setImportPreview(null);
+      await fetchVariants();
+    } catch (err) {
+      const errors = err.response?.data?.errors;
+      setImportPreview({ valid: false, errors: errors || [err.response?.data?.message || 'Catalog import failed.'], rows: [] });
+      showToast('error', err.response?.data?.message || 'Catalog import failed.');
+    } finally {
+      setImportLoading(false);
+    }
+  };
 
   // Sync selected variant data and fetch history
   useEffect(() => {
+    const requestId = ++historyRequestIdRef.current;
+    let canceled = false;
     if (!selectedVariantId) {
       setSelectedVariant(null);
       setHistory([]);
-      return;
+      setHistoryError('');
+      setHistoryLoading(false);
+      return () => { canceled = true; };
     }
 
     const variantObj = variants.find(v => String(v.variant_id) === String(selectedVariantId));
@@ -79,18 +148,24 @@ export default function Inventory() {
     const fetchHistory = async () => {
       try {
         setHistoryLoading(true);
+        setHistoryError('');
+        setHistory([]);
         const histData = await adminService.getInventoryHistoryByVariant(selectedVariantId);
+        if (!Array.isArray(histData)) throw new Error('Invalid stock history response.');
+        if (canceled || historyRequestIdRef.current !== requestId) return;
         setHistory(histData);
       } catch (err) {
-        console.error('Failed to fetch history:', err.message);
-        showToast('error', 'Failed to load stock movement ledger');
+        if (canceled || historyRequestIdRef.current !== requestId) return;
+        setHistory([]);
+        setHistoryError(extractErrorMessage(err, 'Failed to load stock movement ledger.'));
       } finally {
-        setHistoryLoading(false);
+        if (!canceled && historyRequestIdRef.current === requestId) setHistoryLoading(false);
       }
     };
 
     fetchHistory();
-  }, [selectedVariantId, variants]);
+    return () => { canceled = true; };
+  }, [selectedVariantId, variants, historyRetryCount]);
 
   // Handle manual adjustment submission
   const handleSubmitAdjustment = async (e) => {
@@ -199,6 +274,38 @@ export default function Inventory() {
         </button>
       </header>
 
+      <section className="ap-card inventory-import-card">
+        <div>
+          <h2>Bulk catalog and stock import</h2>
+          <p>Upload the HariOm CSV, review every row, then apply all changes together. Existing products match by SKU.</p>
+        </div>
+        <label className="ap-field inventory-import-card__owner">
+          <span className="ap-label">Catalog owner</span>
+          <select className="ap-select" value={importSupplierId} onChange={(event) => { setImportSupplierId(event.target.value); setImportPreview(null); }}>
+            <option value="">Choose catalog owner</option>
+            {suppliers.map((supplier) => <option key={supplier.supplier_id} value={supplier.supplier_id}>{supplier.supplier_name}</option>)}
+          </select>
+        </label>
+        {supplierError && (
+          <div className="inventory-import-card__supplier-error" role="alert">
+            <span>{supplierError}</span>
+            <button type="button" className="ap-btn ap-btn--ghost" onClick={fetchSuppliers} disabled={supplierLoading}>Retry</button>
+          </div>
+        )}
+        {!supplierLoading && !supplierError && suppliers.length === 0 && (
+          <p className="inventory-import-card__supplier-error" role="status">No catalog owners are available. Add or approve a supplier before importing products.</p>
+        )}
+        <label className="ap-btn ap-btn--ghost inventory-import-card__upload">
+          <Upload size={16}/><span>{supplierLoading ? 'Loading owners…' : importLoading ? 'Reading…' : 'Choose CSV'}</span>
+          <input type="file" accept=".csv,text/csv" onChange={handleCsvSelect} disabled={supplierLoading || !!supplierError || suppliers.length === 0 || importLoading || !importSupplierId} />
+        </label>
+        {importFilename && <span className="inventory-import-card__filename">{importFilename}</span>}
+        {importPreview && <div className="inventory-import-card__preview" aria-live="polite">
+          {importPreview.errors?.length > 0 ? <ul>{importPreview.errors.map((message, index) => <li key={`${index}-${message}`}>{message}</li>)}</ul> : <p>{importPreview.rows?.length || 0} rows checked: {importPreview.rows?.filter((row) => row.action === 'create').length || 0} new, {importPreview.rows?.filter((row) => row.action === 'update').length || 0} updates.</p>}
+          {importPreview.valid && <button type="button" className="ap-btn ap-btn--primary" onClick={applyCsvImport} disabled={importLoading}>Apply CSV import</button>}
+        </div>}
+      </section>
+
       {error && (
         <div className="ap-card ap-empty" style={{ borderColor: 'var(--color-danger)' }}>
           <p style={{ color: 'var(--color-danger)' }}>{error}</p>
@@ -223,8 +330,9 @@ export default function Inventory() {
             
             <form onSubmit={handleSubmitAdjustment} className="inventory-page__form">
               <div className="ap-field">
-                <label className="ap-label">Select Variant *</label>
+                <label className="ap-label" htmlFor="stock-adjustment-variant">Select Variant *</label>
                 <select
+                  id="stock-adjustment-variant"
                   className="ap-select min-touch-target"
                   value={selectedVariantId}
                   onChange={(e) => setSelectedVariantId(e.target.value)}
@@ -233,18 +341,20 @@ export default function Inventory() {
                 >
                   {variants.map(v => (
                     <option key={v.variant_id} value={v.variant_id}>
-                      {v.sku} — {v.product_name} ({v.size || 'No Size'} / {v.color || 'DefaultColor'})
+                      {v.sku} — {v.product_name} ({v.size || 'No Size'}{v.color && !['DefaultColor', 'Default'].includes(v.color) ? ` / ${v.color}` : ''})
                     </option>
                   ))}
                 </select>
               </div>
 
               <div className="ap-field">
-                <label className="ap-label">Adjustment Type *</label>
+                <label className="ap-label" htmlFor="stock-adjustment-type">Adjustment Type *</label>
                 <select
+                  id="stock-adjustment-type"
                   className="ap-select min-touch-target"
                   value={movementType}
                   onChange={(e) => setMovementType(e.target.value)}
+                  aria-describedby="stock-adjustment-type-hint"
                   disabled={submitting}
                   required
                 >
@@ -255,14 +365,15 @@ export default function Inventory() {
                   <option value="MANUAL_CORRECTION">MANUAL_CORRECTION (Negative)</option>
                   <option value="INTERNAL_USAGE">INTERNAL_USAGE (Negative)</option>
                 </select>
-                <span className="inventory-page__form-hint">
+                <span className="inventory-page__form-hint" id="stock-adjustment-type-hint">
                   System types such as ORDER_SALE cannot be triggered manually.
                 </span>
               </div>
 
               <div className="ap-field">
-                <label className="ap-label">Quantity *</label>
+                <label className="ap-label" htmlFor="stock-adjustment-quantity">Quantity *</label>
                 <input
+                  id="stock-adjustment-quantity"
                   type="number"
                   className="ap-input min-touch-target"
                   min="1"
@@ -275,8 +386,9 @@ export default function Inventory() {
               </div>
 
               <div className="ap-field">
-                <label className="ap-label">Notes / Justification</label>
+                <label className="ap-label" htmlFor="stock-adjustment-notes">Notes / Justification</label>
                 <textarea
+                  id="stock-adjustment-notes"
                   className="ap-input min-touch-target"
                   rows="3"
                   placeholder="Provide reference or correction reason..."
@@ -338,6 +450,11 @@ export default function Inventory() {
                   {historyLoading ? (
                     <div className="ap-loading" style={{ minHeight: '150px' }}>
                       <Spinner size="md" />
+                    </div>
+                  ) : historyError ? (
+                    <div className="ap-empty" role="alert">
+                      <p>{historyError}</p>
+                      <button type="button" className="ap-btn ap-btn--ghost" onClick={() => setHistoryRetryCount((count) => count + 1)}>Retry history</button>
                     </div>
                   ) : history.length === 0 ? (
                     <div className="ap-empty">

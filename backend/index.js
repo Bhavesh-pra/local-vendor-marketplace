@@ -9,6 +9,11 @@ for (const key of requiredEnv) {
   }
 }
 
+if (process.env.USE_POSTGRES === 'true' && !process.env.DATABASE_URL) {
+  console.error('FATAL ERROR: DATABASE_URL is required when USE_POSTGRES=true.');
+  process.exit(1);
+}
+
 require('./securityConfig').validateJwtSecret(process.env.JWT_SECRET);
 
 const express = require('express');
@@ -41,6 +46,10 @@ const { createPurchaseOrderRoutes } = require('./routes/purchaseOrderRoutes');
 const { createPaymentController } = require('./controllers/paymentController');
 const { createPayoutController } = require('./controllers/payoutController');
 const { createPaymentRoutes } = require('./routes/paymentRoutes');
+const { createDeliveryController } = require('./controllers/deliveryController');
+const { createDeliveryRoutes } = require('./routes/deliveryRoutes');
+const { createUdhariController } = require('./controllers/udhariController');
+const { createUdhariRoutes } = require('./routes/udhariRoutes');
 
 // Import new middlewares
 const { securityHeaders, corsMiddleware, limiter } = require('./middleware/security');
@@ -117,11 +126,13 @@ app.get('/api/ready', async (req, res) => {
     await db.get('SELECT 1');
 
     // Migrations check
-    const migrationsTable = await db.get(`SELECT name FROM sqlite_master WHERE type='table' AND name='schema_versions'`);
-    if (!migrationsTable) {
+    const migrationsTable = db.isPostgres
+      ? await db.get("SELECT to_regclass('public.schema_versions') AS table_name")
+      : await db.get("SELECT name FROM sqlite_master WHERE type='table' AND name='schema_versions'");
+    if (db.isPostgres ? !migrationsTable?.table_name : !migrationsTable) {
       return res.status(503).json({ success: false, status: 'not ready', reason: 'Database migrations table missing' });
     }
-    const migration = await db.get(`SELECT version FROM schema_versions WHERE version='v1.0.0'`);
+    const migration = await db.get("SELECT version FROM schema_versions WHERE version='v1.0.0'");
     if (!migration) {
       return res.status(503).json({ success: false, status: 'not ready', reason: 'Pending migrations' });
     }
@@ -163,6 +174,7 @@ const initializeDbAndServer = async () => {
     const purchaseOrderController = createPurchaseOrderController(database);
     const paymentController = createPaymentController(database);
     const payoutController = createPayoutController(database);
+    const deliveryController = createDeliveryController(database);
 
     // ─── Phase 7 API Response Time Telemetry Middleware ─────────────────
     app.use((req, res, next) => {
@@ -190,6 +202,8 @@ const initializeDbAndServer = async () => {
     app.use(createReviewRoutes(reviewController));
     app.use(createCartRoutes(cartController));
     app.use(createOrderRoutes(orderController));
+    app.use(createDeliveryRoutes(deliveryController));
+    app.use(createUdhariRoutes(createUdhariController(database)));
     app.use(createAdminRoutes(adminController));
     app.use(createReturnRoutes(returnController));
     app.use(createAnalyticsRoutes(analyticsController));

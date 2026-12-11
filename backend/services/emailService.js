@@ -56,7 +56,7 @@ Total Amount: ${formatCurrency(total)}
 
 Customer:
 Name: ${name}
-Email: ${email}
+Email: ${email || 'Not provided'}
 Phone: ${phone || 'Not provided'}
 Address: ${address}
 
@@ -67,7 +67,7 @@ ${itemsText}
   const mailOptions = {
     from: process.env.GMAIL_USER,
     to: recipients,
-    replyTo: email,
+    ...(email ? { replyTo: email } : {}),
     subject: `New Order Placed - ${orderNumber}`,
     text: mailText,
   };

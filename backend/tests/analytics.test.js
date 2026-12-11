@@ -59,14 +59,14 @@ async function runTests() {
     // Order 1: Customer A spends 100 (1 unit) on 2026-07-10 (completed/delivered)
     await db.run(`
       INSERT INTO orders (order_id, user_id, order_number, status, payment_method, payment_status, subtotal_amount, shipping_amount, tax_amount, total_amount, customer_name, customer_email, address_line_1, customer_phone, placed_at, delivered_at)
-      VALUES (1, 100, 'ORD-001', 'delivered', 'COD', 'paid', 100, 0, 0, 100, 'Customer A', 'custa@test.com', 'Addr A', '1234', '2026-07-10 12:00:00', '2026-07-11 12:00:00')
+      VALUES (1, 100, 'ORD-001', 'completed', 'COD', 'paid', 100, 0, 0, 100, 'Customer A', 'custa@test.com', 'Addr A', '1234', '2026-07-10 12:00:00', '2026-07-11 12:00:00')
     `);
     await db.run("INSERT INTO order_items (order_item_id, order_id, variant_id, supplier_id, quantity, unit_price, line_total) VALUES (1, 1, 1, 10, 1, 100, 100)");
 
     // Order 2: Customer A spends 200 (2 units) on 2026-07-12 (completed/delivered)
     await db.run(`
       INSERT INTO orders (order_id, user_id, order_number, status, payment_method, payment_status, subtotal_amount, shipping_amount, tax_amount, total_amount, customer_name, customer_email, address_line_1, customer_phone, placed_at, delivered_at)
-      VALUES (2, 100, 'ORD-002', 'delivered', 'COD', 'paid', 200, 0, 0, 200, 'Customer A', 'custa@test.com', 'Addr A', '1234', '2026-07-12 12:00:00', '2026-07-13 12:00:00')
+      VALUES (2, 100, 'ORD-002', 'completed', 'COD', 'paid', 200, 0, 0, 200, 'Customer A', 'custa@test.com', 'Addr A', '1234', '2026-07-12 12:00:00', '2026-07-13 12:00:00')
     `);
     await db.run("INSERT INTO order_items (order_item_id, order_id, variant_id, supplier_id, quantity, unit_price, line_total) VALUES (2, 2, 1, 10, 2, 100, 200)");
 
@@ -145,6 +145,66 @@ async function runTests() {
     if (purchaseStep.sessions !== 1) throw new Error(`Expected 1 session for Purchase, got ${purchaseStep.sessions}`);
     if (purchaseStep.overall_conversion_pct !== 100) throw new Error(`Expected overall conversion 100%, got ${purchaseStep.overall_conversion_pct}%`);
     console.log('✔ Funnel Analytics tests passed.');
+
+    // 7. Guard the PostgreSQL code paths from SQLite-only date functions.
+    const postgresQueries = [];
+    const postgresDb = {
+      isPostgres: true,
+      all: async (sql) => {
+        postgresQueries.push(sql);
+        return [];
+      },
+      get: async (sql) => {
+        postgresQueries.push(sql);
+        if (sql.includes('AS avg_hours')) return { avg_hours: 0 };
+        if (sql.includes('AS avg_days')) return { avg_days: 0 };
+        if (sql.includes('cohort_size')) return { cohort_size: 0, retained_30: 0, retained_60: 0, retained_90: 0 };
+        if (sql.includes('AS clv')) return { clv: 0 };
+        if (sql.includes('AS freq')) return { freq: 0 };
+        return { count: 0 };
+      }
+    };
+    const postgresController = createAdminController(postgresDb);
+    const postgresOrdersRes = mockResponse();
+    await postgresController.getOrderAnalytics({}, postgresOrdersRes);
+    if (!postgresOrdersRes.jsonData) throw new Error('PostgreSQL order analytics did not return a response');
+    const postgresOrderSummary = postgresOrdersRes.jsonData.summary;
+    for (const metric of ['success_rate', 'cancellation_rate', 'refund_rate', 'avg_processing_hours', 'avg_delivery_days']) {
+      if (typeof postgresOrderSummary?.[metric] !== 'number') {
+        throw new Error(`PostgreSQL order analytics should return a numeric ${metric}`);
+      }
+    }
+    if (!Array.isArray(postgresOrdersRes.jsonData.orderTrends)) {
+      throw new Error('PostgreSQL order analytics should return orderTrends as an array');
+    }
+    const postgresCustomerRes = mockResponse();
+    await postgresController.getCustomerAnalytics({}, postgresCustomerRes);
+    if (!postgresCustomerRes.jsonData) throw new Error('PostgreSQL customer analytics did not return a response');
+    for (const [name, handler] of [
+      ['sales analytics', postgresController.getSalesAnalytics],
+      ['dashboard stats', postgresController.getDashboardStats],
+      ['analytics dashboard', postgresController.getAnalytics],
+      ['inventory forecast', postgresController.getInventoryForecast],
+      ['operations metrics', postgresController.getOperationsMetrics],
+      ['dashboard summary', postgresController.getDashboardSummary],
+      ['supplier performance', postgresController.getSupplierPerformance],
+    ]) {
+      const response = mockResponse();
+      await handler({ role: 'admin', userId: 1, query: {} }, response);
+      if (!response.jsonData) throw new Error(`PostgreSQL ${name} did not return a response`);
+    }
+    if (postgresQueries.some((sql) => sql.includes('julianday(') || sql.includes("datetime('now'") || sql.includes('strftime('))) {
+      throw new Error('PostgreSQL analytics generated SQLite-only date SQL');
+    }
+    if (!postgresQueries.some((sql) => sql.includes('EXTRACT(EPOCH FROM (oe2.created_at::timestamptz - oe1.created_at::timestamptz))')) ||
+        !postgresQueries.some((sql) => sql.includes("CURRENT_TIMESTAMP - INTERVAL '30 days'")) ||
+        !postgresQueries.some((sql) => sql.includes('s.placed_at::timestamptz - f.first_placed_at::timestamptz')) ||
+        !postgresQueries.some((sql) => sql.includes("date_trunc('month', CURRENT_TIMESTAMP) - INTERVAL '1 month'")) ||
+        !postgresQueries.some((sql) => sql.includes("TO_CHAR(placed_at AT TIME ZONE 'Asia/Kolkata', 'YYYY-MM')")) ||
+        !postgresQueries.some((sql) => sql.includes("placed_at AT TIME ZONE 'Asia/Kolkata'"))) {
+      throw new Error('PostgreSQL analytics did not use PostgreSQL-compatible date expressions');
+    }
+    console.log('✔ PostgreSQL analytics date compatibility tests passed.');
 
     console.log('SUCCESS: All Phase 7 Business Intelligence and Analytics tests passed.');
   } finally {

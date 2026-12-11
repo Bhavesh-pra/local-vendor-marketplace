@@ -1,14 +1,16 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate, Navigate, Link } from 'react-router-dom';
 import { PageLayout } from '../../components/layout/PageLayout/index.jsx';
 import { InputField } from '../../components/ui/InputField/index.jsx';
 import { Button } from '../../components/ui/Button/index.jsx';
 import { useAuth } from '../../hooks/useAuth.js';
+import { useLanguage } from '../../context/useLanguage.js';
 import { useToast } from '../../hooks/useToast.js';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle.js';
+import { Eye, EyeOff } from 'lucide-react';
 import { register } from '../../services/authService.js';
 import { ROUTES } from '../../constants/routes.js';
-import { validateEmail, validatePassword, validateRequired } from '../../utils/validators.js';
+import { validateEmail, validatePassword } from '../../utils/validators.js';
 import { extractErrorMessage } from '../../utils/extractErrorMessage.js';
 import './index.css';
 
@@ -17,10 +19,10 @@ import './index.css';
  * and redirects to the login page upon success.
  */
 export default function Register() {
-  useDocumentTitle('Create Account');
-
   const navigate = useNavigate();
   const { isAuthenticated } = useAuth();
+  const { language, t } = useLanguage();
+  useDocumentTitle(t('createAccount'));
   const { showToast } = useToast();
 
   const [formData, setFormData] = useState({
@@ -31,6 +33,12 @@ export default function Register() {
   const [errors, setErrors] = useState({});
   const [submitting, setSubmitting] = useState(false);
   const [backendError, setBackendError] = useState(null);
+  const [showPassword, setShowPassword] = useState(false);
+
+  useEffect(() => {
+    setErrors({});
+    setBackendError(null);
+  }, [language]);
 
   // If already authenticated, redirect to Home
   if (isAuthenticated) {
@@ -50,14 +58,14 @@ export default function Register() {
 
     // Validate
     const formErrors = {};
-    const nameErr = validateRequired(formData.username, 'Name');
+    const nameErr = formData.username.trim() ? null : t('nameRequired');
     if (nameErr) formErrors.username = nameErr;
 
     const emailErr = validateEmail(formData.email);
-    if (emailErr) formErrors.email = emailErr;
+    if (emailErr) formErrors.email = emailErr.includes('required') ? t('emailRequired') : t('invalidEmail');
 
     const passErr = validatePassword(formData.password);
-    if (passErr) formErrors.password = passErr;
+    if (passErr) formErrors.password = passErr.includes('required') ? t('passwordRequired') : t('passwordTooShort');
 
     if (Object.keys(formErrors).length > 0) {
       setErrors(formErrors);
@@ -72,7 +80,12 @@ export default function Register() {
         password: formData.password,
       });
 
-      showToast('success', 'Account created successfully! Please sign in.');
+      const confirmation = language === 'mr'
+        ? 'खाते तयार झाले. कृपया साइन इन करा.'
+        : language === 'hi'
+          ? 'खाता बन गया है। कृपया साइन इन करें।'
+          : 'Account created successfully! Please sign in.';
+      showToast('success', confirmation);
       navigate(ROUTES.LOGIN);
     } catch (err) {
       const errorMsg = extractErrorMessage(err, 'Failed to create account. Please try again.');
@@ -87,8 +100,8 @@ export default function Register() {
       <div className="register-page">
         <div className="register-page__card">
           <header className="register-page__header">
-            <h1 className="register-page__title">Create Account</h1>
-            <p className="register-page__subtitle">Join ShopCart today</p>
+            <h1 className="register-page__title">{t('createAccount')}</h1>
+            <p className="register-page__subtitle">{t('joinStore')}</p>
           </header>
 
           {backendError && (
@@ -101,7 +114,7 @@ export default function Register() {
             {/* Username field */}
             <InputField
               id="username"
-              label="Username"
+              label={t('name')}
               type="text"
               autoComplete="username"
               placeholder="johndoe"
@@ -115,7 +128,7 @@ export default function Register() {
             {/* Email field */}
             <InputField
               id="email"
-              label="Email Address"
+              label={t('email')}
               type="email"
               autoComplete="email"
               placeholder="you@example.com"
@@ -127,18 +140,34 @@ export default function Register() {
             />
 
             {/* Password field */}
-            <InputField
-              id="password"
-              label="Password"
-              type="password"
-              autoComplete="new-password"
-              placeholder="••••••••"
-              value={formData.password}
-              onChange={handleInputChange}
-              error={errors.password}
-              required
-              disabled={submitting}
-            />
+            <div className="register-page__password-field">
+              <InputField
+                id="password"
+                className="register-page__password-input"
+                label={t('password')}
+                type={showPassword ? 'text' : 'password'}
+                autoComplete="new-password"
+                placeholder="••••••••"
+                value={formData.password}
+                onChange={handleInputChange}
+                error={errors.password}
+                required
+                disabled={submitting}
+              />
+              <button
+                type="button"
+                className="register-page__password-toggle"
+                aria-label={showPassword
+                  ? (language === 'mr' ? 'पासवर्ड लपवा' : language === 'hi' ? 'पासवर्ड छिपाएँ' : 'Hide password')
+                  : (language === 'mr' ? 'पासवर्ड दाखवा' : language === 'hi' ? 'पासवर्ड दिखाएँ' : 'Show password')}
+                aria-pressed={showPassword}
+                aria-controls="password"
+                onClick={() => setShowPassword((visible) => !visible)}
+                disabled={submitting}
+              >
+                {showPassword ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
+              </button>
+            </div>
 
             <Button
               type="submit"
@@ -147,15 +176,15 @@ export default function Register() {
               className="register-page__submit-btn"
               loading={submitting}
             >
-              Sign Up
+              {t('signUpAction')}
             </Button>
           </form>
 
           <footer className="register-page__footer">
             <p className="register-page__footer-text">
-              Already have an account?{' '}
+              {t('alreadyHaveAccount')}{' '}
               <Link to={ROUTES.LOGIN} className="register-page__link">
-                Sign In
+                {t('signInLink')}
               </Link>
             </p>
           </footer>

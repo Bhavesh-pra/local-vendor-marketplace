@@ -15,7 +15,7 @@ const checkReviewEligibility = async (database, userId, productId) => {
        JOIN product_variants pv ON oi.variant_id = pv.variant_id
        WHERE o.user_id = ?
          AND pv.product_id = ?
-         AND o.status = 'delivered'`,
+         AND o.status IN ('completed', 'delivered')`,
       [userId, productId]
     );
 

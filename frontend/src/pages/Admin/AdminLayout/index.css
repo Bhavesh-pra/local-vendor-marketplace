@@ -12,6 +12,23 @@
   font-family: var(--font-family-sans);
 }
 
+.al-skip-link {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  z-index: 1000;
+  transform: translateY(calc(-100% - 12px));
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: #fff;
+  color: #111827;
+  font-weight: 700;
+}
+
+.al-skip-link:focus-visible {
+  transform: translateY(0);
+}
+
 /* ── Mobile overlay ───────────────────────────────────────────────────── */
 .al-overlay {
   position: fixed;
@@ -233,8 +250,8 @@
 
 .al-header__menu-btn {
   display: none;
-  width: 38px;
-  height: 38px;
+  width: 44px;
+  height: 44px;
   align-items: center;
   justify-content: center;
   border-radius: 9px;
@@ -242,7 +259,7 @@
   border: 1px solid hsl(220, 18%, 17%);
   color: hsl(220, 15%, 60%);
   cursor: pointer;
-  transition: all var(--duration-fast) var(--easing-out);
+  transition: color var(--duration-fast) var(--easing-out), background-color var(--duration-fast) var(--easing-out), border-color var(--duration-fast) var(--easing-out), box-shadow var(--duration-fast) var(--easing-out), transform var(--duration-fast) var(--easing-out), opacity var(--duration-fast) var(--easing-out), filter var(--duration-fast) var(--easing-out);
 }
 .al-header__menu-btn:hover {
   background: hsl(220, 20%, 16%);
@@ -268,7 +285,7 @@
   justify-content: center;
   cursor: pointer;
   color: hsl(220, 15%, 55%);
-  transition: all var(--duration-fast) var(--easing-out);
+  transition: color var(--duration-fast) var(--easing-out), background-color var(--duration-fast) var(--easing-out), border-color var(--duration-fast) var(--easing-out), box-shadow var(--duration-fast) var(--easing-out), transform var(--duration-fast) var(--easing-out), opacity var(--duration-fast) var(--easing-out), filter var(--duration-fast) var(--easing-out);
 }
 .al-header__bell:hover {
   background: hsl(220, 20%, 16%);
@@ -339,6 +356,95 @@
   border-radius: 9999px;
 }
 
+/* Sprint 5 store-owner theme, aligned to the approved Bazaar & Pantry design. */
+@font-face {
+  font-family: 'Instrument Sans';
+  src: url('/fonts/bazaar-pantry/InstrumentSans-Regular.ttf') format('truetype');
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Instrument Sans';
+  src: url('/fonts/bazaar-pantry/InstrumentSans-Bold.ttf') format('truetype');
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: Alata;
+  src: url('/fonts/bazaar-pantry/Alata-Regular.ttf') format('truetype');
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Spline Sans Mono';
+  src: url('/fonts/bazaar-pantry/SplineSansMono-Regular.ttf') format('truetype');
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+.al-root {
+  --color-brand-primary: #96220E;
+  --color-brand-primary-hover: #7B1C0D;
+  --color-brand-primary-muted: #F9E9E5;
+  --color-brand-secondary: #1E463A;
+  --color-surface-base: #FFF8F6;
+  --color-surface-raised: #FFFFFF;
+  --color-surface-elevated: #FFFFFF;
+  --color-text-heading: #251816;
+  --color-text-body: #59413C;
+  --color-text-muted: #725B55;
+  --color-text-brand: #96220E;
+  --color-border-subtle: #EAD6D1;
+  --color-border-default: #E0BFB9;
+  --color-border-strong: #B88F87;
+  --color-status-success: #1E463A;
+  --color-status-success-bg: #E4F4EC;
+  --color-status-error: #A9271A;
+  --color-status-error-bg: #F8DBD4;
+  --color-status-warning: #896200;
+  --color-status-warning-bg: #FFF1C2;
+  font-family: Alata, sans-serif;
+  background: #FFF8F6;
+  color: #251816;
+}
+.al-sidebar { background:#FFF8F6; border-color:#E0BFB9; }
+.al-brand { background:#FFF8F6; border-bottom:1px solid #EAD6D1; text-decoration:none; }
+.al-brand__icon { color:#1E463A; background:#BEE9D8; border-color:#A7D7C4; }
+.al-brand__name { color:#251816; font-size:15px; letter-spacing:0; }
+.al-brand__role { color:#59413C; letter-spacing:.04em; }
+.al-nav__group-label { color:#725B55; letter-spacing:.05em; }
+.al-nav__item { color:#59413C; border-radius:8px; }
+.al-nav__item:hover { background:#F7EAE6; color:#251816; }
+.al-nav__item--active { background:#F9E9E5; color:#96220E; border-color:#E0BFB9; }
+.al-nav__item--active::before { display:none; }
+.al-logout-btn { color:#96220E; }
+.al-header { background:#FFFFFF; border-color:#E0BFB9; }
+.al-header__avatar { background:#BEE9D8; color:#1E463A; }
+.al-header__user { background:#FFFFFF; border-color:#E0BFB9; }
+.al-header__user-info { display:flex; flex-direction:column; line-height:1.2; }
+.al-header__username { color:#251816; font-size:13px; font-weight:700; }
+.al-header__role { color:#725B55; font-size:11px; text-transform:capitalize; }
+.al-content { background:#FFF8F6; scrollbar-color:#D7B5AD transparent; }
+.al-content::-webkit-scrollbar-thumb { background:#D7B5AD; }
+.ap-title,.ap-card h2,.ap-card h3,.al-brand__name { color:#251816; font-family:'Instrument Sans',sans-serif; }
+.ap-title { color:#251816; }
+.ap-subtitle { color:#59413C; }
+.ap-card { background:#FFFFFF; border:1px solid #E0BFB9; border-radius:12px; box-shadow:none; }
+.ap-card:hover { border-color:#D4A8A0; transform:none; }
+.ap-btn--primary { background:#96220E; border-color:#96220E; color:#FFFFFF; }
+.ap-btn--primary:hover { background:#7B1C0D; }
+.ap-btn--ghost { color:#59413C; border-color:#E0BFB9; }
+.ap-btn--ghost:hover { color:#96220E; background:#F9E9E5; }
+.ap-input,.ap-select { background:#FFFFFF; color:#251816; border-color:#E0BFB9; }
+.ap-btn { font-family:'Instrument Sans',sans-serif; }
+.udhari-customer > b { font-family:'Spline Sans Mono',monospace; font-size:13px; }
+.al-shop-link { display:inline-flex; align-items:center; gap:7px; min-height:40px; padding:0 12px; border:1px solid #E0BFB9; border-radius:8px; color:#1E463A; text-decoration:none; font-size:13px; font-weight:700; background:#FFFFFF; }
+.al-shop-link:hover { background:#EAF5F0; border-color:#A7D7C4; }
+.al-brand:focus-visible,.al-shop-link:focus-visible,.al-nav__item:focus-visible { outline:3px solid #96220E; outline-offset:2px; }
+
 /* ========================================================================
    Shared admin page patterns — used by all child pages
    ======================================================================== */
@@ -387,7 +493,7 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
-  transition: all var(--duration-fast) var(--easing-out);
+  transition: color var(--duration-fast) var(--easing-out), background-color var(--duration-fast) var(--easing-out), border-color var(--duration-fast) var(--easing-out), box-shadow var(--duration-fast) var(--easing-out), transform var(--duration-fast) var(--easing-out), opacity var(--duration-fast) var(--easing-out), filter var(--duration-fast) var(--easing-out);
   position: relative;
   overflow: hidden;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
@@ -502,7 +608,7 @@
   font-weight: 500;
   cursor: pointer;
   border: 1px solid transparent;
-  transition: all var(--duration-fast) var(--easing-out);
+  transition: color var(--duration-fast) var(--easing-out), background-color var(--duration-fast) var(--easing-out), border-color var(--duration-fast) var(--easing-out), box-shadow var(--duration-fast) var(--easing-out), transform var(--duration-fast) var(--easing-out), opacity var(--duration-fast) var(--easing-out), filter var(--duration-fast) var(--easing-out);
   text-decoration: none;
   white-space: nowrap;
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.15);
@@ -610,7 +716,6 @@
   font-family: var(--font-family-sans);
 }
 .ap-input:focus {
-  outline: none;
   border-color: hsl(243, 75%, 59%);
   box-shadow: 0 0 0 3px hsla(243, 75%, 59%, 0.15);
 }
@@ -658,8 +763,9 @@
     transform: translateX(-100%);
     width: 260px;
     box-shadow: var(--shadow-lg);
+    visibility: hidden;
   }
-  .al-sidebar--open { transform: translateX(0); }
+  .al-sidebar--open { transform: translateX(0); visibility: visible; }
   .al-header__menu-btn { display: flex; }
 }
 
@@ -744,3 +850,66 @@
     padding-bottom: 6px;
   }
 }
+
+/* Final Bazaar & Pantry layer: placed after the legacy admin styles so every
+   shared dashboard component actually receives the supplied design tokens. */
+.al-root {
+  font-family: Alata, sans-serif;
+  background: #FFF8F6;
+  color: #251816;
+}
+.al-content { background: #FFF8F6; }
+.ap-title,.ap-card h2,.ap-card h3,.ap-section-title {
+  color: #251816;
+  font-family: 'Instrument Sans', sans-serif;
+}
+.ap-subtitle,.ap-label,.ap-empty,.ap-empty__desc { color: #59413C; }
+.ap-card,.ap-stat-card {
+  background: #FFFFFF;
+  border: 1px solid #E0BFB9;
+  border-radius: 12px;
+  box-shadow: none;
+}
+.ap-card:hover,.ap-stat-card:hover { border-color: #D4A8A0; transform: none; box-shadow: none; }
+.ap-stat-card::before { background: #1E463A; opacity: 1; }
+.ap-stat-card__label { color: #59413C; }
+.ap-stat-card__value { color: #1E463A; font-family: 'Spline Sans Mono', monospace; }
+.ap-stat-card__icon { background: #BEE9D8; color: #1E463A; }
+.ap-section-title { border-color: #E0BFB9; }
+.ap-table th {
+  color: #59413C;
+  background: #FFF0EE;
+  border-bottom: 1px solid #E0BFB9;
+  box-shadow: none;
+}
+.ap-table td { color: #251816; border-bottom: 1px solid #F0DFDB; }
+.ap-table tbody tr:hover td { background: #FFF8F6; }
+.ap-badge--green { background: #E4F4EC; color: #1E463A; border: 1px solid #BEE9D8; }
+.ap-badge--red { background: #F8DBD4; color: #8B2114; border: 1px solid #E8B7AE; }
+.ap-badge--yellow { background: #FFF1C2; color: #714600; border: 1px solid #EBD995; }
+.ap-badge--blue { background: #E6F3F8; color: #005478; border: 1px solid #CDE9FF; }
+.ap-badge--purple { background: #F9E9E5; color: #96220E; border: 1px solid #E0BFB9; }
+.ap-badge--gray { background: #F6DDD8; color: #59413C; border: 1px solid #E0BFB9; }
+.ap-btn {
+  border-radius: 8px;
+  box-shadow: none;
+  font-family: 'Instrument Sans', sans-serif;
+}
+.ap-btn--primary { background: #96220E; color: #FFFFFF; border-color: #96220E; }
+.ap-btn--primary:hover { background: #7B1C0D; border-color: #7B1C0D; }
+.ap-btn--ghost { background: #FFFFFF; color: #59413C; border-color: #E0BFB9; }
+.ap-btn--ghost:hover { background: #FFF0EE; color: #96220E; border-color: #D4A8A0; }
+.ap-btn--danger { background: #F8DBD4; color: #8B2114; border-color: #E8B7AE; }
+.ap-btn--success { background: #E4F4EC; color: #1E463A; border-color: #BEE9D8; }
+.ap-btn--warning { background: #FFF1C2; color: #714600; border-color: #EBD995; }
+.ap-input,.ap-select {
+  background-color: #FFFFFF;
+  color: #251816;
+  border: 1px solid #E0BFB9;
+  font-family: Alata, sans-serif;
+}
+.ap-input::placeholder { color: #8D716B; }
+.ap-input:focus,.ap-select:focus { border-color: #96220E; box-shadow: 0 0 0 3px #96220E20; }
+.ap-label { color: #59413C; }
+.ap-empty__title { color: #251816; }
+.ap-loading { color: #59413C; }

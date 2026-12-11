@@ -1,4 +1,3 @@
-import React from 'react';
 import { ShieldCheck, Lock, CircleDollarSign, RotateCcw } from 'lucide-react';
 import './CheckoutTrustBar.css';
 

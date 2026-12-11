@@ -1,4 +1,3 @@
-import React from 'react';
 import './HighlightsSection.css';
 
 export default function HighlightsSection({ specifications }) {

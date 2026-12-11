@@ -46,6 +46,7 @@ function normalizeSql(sql) {
     }
   }
   normalized = normalized.replace(/\bIFNULL\s*\(/gi, 'COALESCE(');
+  normalized = normalized.replace(/\bdatetime\s*\(\s*'now'\s*\)/gi, 'CURRENT_TIMESTAMP');
   return normalized;
 }
 
@@ -57,6 +58,9 @@ const PRIMARY_KEYS = {
   "categories": "category_id",
   "return_policies": "policy_id",
   "products": "product_id",
+  "delivery_areas": "delivery_area_id",
+  "delivery_discount_tiers": "tier_id",
+  "delivery_run_slots": "delivery_run_id",
   "product_variants": "variant_id",
   "inventory": "inventory_id",
   "product_attributes": "attribute_id",

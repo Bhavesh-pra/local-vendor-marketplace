@@ -1,8 +1,14 @@
 const express = require('express');
-const router = express.Router();
-const { optionalAuthenticateHeader } = require('../middleware/authenticate');
+const { authenticateHeader, optionalAuthenticateHeader } = require('../middleware/authenticate');
 const { validateSchema } = require('../middleware/validate');
-const { loginLimiter, registerLimiter, refreshLimiter } = require('../middleware/security');
+const { loginLimiter, registerLimiter, refreshLimiter, passwordChangeLimiter } = require('../middleware/security');
+
+const passwordChangeSchema = {
+  body: {
+    currentPassword: { type: 'string', minLength: 1, maxLength: 128, required: true },
+    newPassword: { type: 'string', minLength: 12, maxLength: 128, required: true }
+  }
+};
 
 const registerSchema = {
   body: {
@@ -20,9 +26,11 @@ const loginSchema = {
 };
 
 const createAuthRoutes = (authController) => {
+  const router = express.Router();
   router.post('/register/', registerLimiter, validateSchema(registerSchema), authController.register);
   router.post('/login/', loginLimiter, validateSchema(loginSchema), authController.login);
   router.post('/refresh/', refreshLimiter, authController.refresh);
+  router.post('/change-password/', authenticateHeader, passwordChangeLimiter, validateSchema(passwordChangeSchema), authController.changePassword);
   router.post('/logout/', optionalAuthenticateHeader, authController.logout);
   return router;
 };

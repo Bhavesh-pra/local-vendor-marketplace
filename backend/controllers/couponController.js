@@ -25,29 +25,39 @@ const createCouponController = (database) => ({
   getAllCoupons: async (req, res) => {
     try {
       const coupons = await database.all(`SELECT * FROM coupons ORDER BY created_at DESC`);
+      if (coupons.length === 0) return res.json([]);
 
+      const couponIds = coupons.map((coupon) => coupon.coupon_id);
+      const placeholders = couponIds.map(() => '?').join(', ');
+      const [redemptions, categories, products] = await Promise.all([
+        database.all(`SELECT coupon_id, COUNT(*) AS count FROM coupon_redemptions WHERE coupon_id IN (${placeholders}) GROUP BY coupon_id`, couponIds),
+        database.all(`SELECT cc.coupon_id, cc.category_id, c.category_name
+          FROM coupon_categories cc
+          LEFT JOIN categories c ON cc.category_id = c.category_id
+          WHERE cc.coupon_id IN (${placeholders})`, couponIds),
+        database.all(`SELECT cp.coupon_id, cp.product_id, p.product_name
+          FROM coupon_products cp
+          LEFT JOIN products p ON cp.product_id = p.product_id
+          WHERE cp.coupon_id IN (${placeholders})`, couponIds),
+      ]);
+      const redemptionCounts = new Map(redemptions.map((row) => [String(row.coupon_id), Number(row.count)]));
+      const categoryGroups = new Map();
+      const productGroups = new Map();
+      for (const category of categories) {
+        const key = String(category.coupon_id);
+        if (!categoryGroups.has(key)) categoryGroups.set(key, []);
+        categoryGroups.get(key).push({ category_id: category.category_id, category_name: category.category_name });
+      }
+      for (const product of products) {
+        const key = String(product.coupon_id);
+        if (!productGroups.has(key)) productGroups.set(key, []);
+        productGroups.get(key).push({ product_id: product.product_id, product_name: product.product_name });
+      }
       for (const coupon of coupons) {
-        const { count } = await database.get(
-          `SELECT COUNT(*) AS count FROM coupon_redemptions WHERE coupon_id = ?`,
-          [coupon.coupon_id]
-        );
-        coupon.redemption_count = count;
-
-        coupon.categories = await database.all(
-          `SELECT cc.category_id, c.category_name
-           FROM coupon_categories cc
-           LEFT JOIN categories c ON cc.category_id = c.category_id
-           WHERE cc.coupon_id = ?`,
-          [coupon.coupon_id]
-        );
-
-        coupon.products = await database.all(
-          `SELECT cp.product_id, p.product_name
-           FROM coupon_products cp
-           LEFT JOIN products p ON cp.product_id = p.product_id
-           WHERE cp.coupon_id = ?`,
-          [coupon.coupon_id]
-        );
+        const key = String(coupon.coupon_id);
+        coupon.redemption_count = redemptionCounts.get(key) ?? 0;
+        coupon.categories = categoryGroups.get(key) ?? [];
+        coupon.products = productGroups.get(key) ?? [];
       }
 
       res.json(coupons);

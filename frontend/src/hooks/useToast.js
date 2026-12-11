@@ -1,4 +1,4 @@
-import { useToastContext } from '../context/ToastContext.jsx';
+import { useToastContext } from '../context/useToastContext.js';
 
 /**
  * Convenience hook — subscribes to ToastContext.

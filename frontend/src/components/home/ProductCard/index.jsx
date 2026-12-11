@@ -3,8 +3,7 @@ import { ImageWithFallback } from '../../ui/ImageWithFallback/index.jsx';
 import { Button } from '../../ui/Button/index.jsx';
 import { formatCurrency } from '../../../utils/formatters.js';
 import { productPath } from '../../../constants/routes.js';
-import { SHIPPING_THRESHOLD } from '../../../constants/pricing.js';
-import { useTelemetry } from '../../../hooks/useTelemetry.js';
+import { useLanguage } from '../../../context/useLanguage.js';
 import './index.css';
 
 /**
@@ -18,70 +17,44 @@ import './index.css';
  *   - Footer row: Price label + value on left, Add to Cart button on right.
  */
 export function ProductCard({ product, onAddToCart, isAdding, onClick }) {
-  const { trackEvent } = useTelemetry();
+  const { language, t } = useLanguage();
   const {
     product_id,
     product_name,
+    product_name_mr,
     selling_price,
-    mrp,
-    badge,
     image_url,
     average_rating,
     reviews_count,
     product_status,
+    pack_size,
+    pack_unit,
+    total_stock: listedStock,
   } = product;
 
-  // Badge Priority: BESTSELLER > SALE > NEW
-  const getPriorityBadge = (badgeStr) => {
-    if (!badgeStr) return null;
-    const upper = badgeStr.toUpperCase();
-    if (upper.includes('BEST')) return 'Bestseller';
-    if (upper.includes('SALE')) return 'Sale';
-    if (upper.includes('NEW')) return 'New';
-    return badgeStr;
-  };
-  const activeBadge = getPriorityBadge(badge);
 
-  const totalStock = product.variants?.reduce((sum, v) => sum + (v.available_stock ?? 0), 0) ?? 0;
+  const totalStock = listedStock !== undefined && listedStock !== null
+    ? Number(listedStock)
+    : (product.variants?.reduce((sum, v) => sum + (v.available_stock ?? 0), 0) ?? 0);
   const showLowStock = totalStock > 0 && totalStock <= 5;
-  const isOutOfStock = product_status === 'inactive' || product_status === 'out_of_stock' || (product.variants && totalStock <= 0);
+  const isDemo = String(product.sku || '').startsWith('DEMO-GROCERY-');
+  const isOutOfStock = product_status !== 'active' || totalStock <= 0;
   const freeShipping = product.shipping?.free_shipping === 1 || product.free_shipping === 1;
 
-  const discountPct = mrp && mrp > selling_price
-    ? Math.round(((mrp - selling_price) / mrp) * 100)
-    : 0;
-
   const ratingDisplay = typeof average_rating === 'number' ? average_rating.toFixed(1) : '0.0';
+  const primaryName = language === 'mr' && product_name_mr ? product_name_mr : product_name;
+  const secondaryName = product_name_mr && product_name_mr !== product_name
+    ? (language === 'mr' ? product_name : product_name_mr)
+    : '';
 
   return (
     <article className="product-card">
-      {/* Badge Overlay (Top Left) */}
-      {activeBadge && (
-        <span className={`product-card__badge product-card__badge--${activeBadge.toLowerCase().replace(/\s+/g, '-')}`}>
-          {activeBadge}
-        </span>
-      )}
-
-      {/* Wishlist Button Overlay (Top Right) */}
-      <button 
-        className="product-card__wishlist-btn" 
-        title="Add to Wishlist" 
-        type="button"
-        onClick={(e) => { 
-          e.preventDefault(); 
-          e.stopPropagation(); 
-          trackEvent('wishlist_add', { productId: product_id });
-        }}
-      >
-        <span className="heart-icon">♡</span>
-      </button>
-
       {/* Image Container */}
       <Link to={productPath(product_id)} className="product-card__image-link" tabIndex={-1} aria-hidden="true" onClick={onClick}>
         <div className="product-card__image-wrap">
           <ImageWithFallback
             src={image_url}
-            alt={product_name}
+            alt={primaryName}
             className="product-card__image"
           />
         </div>
@@ -91,15 +64,17 @@ export function ProductCard({ product, onAddToCart, isAdding, onClick }) {
       <div className="product-card__body">
         {/* Title */}
         <Link to={productPath(product_id)} className="product-card__name-link stretched-link" onClick={onClick}>
-          <h2 className="product-card__name">{product_name}</h2>
+          <h2 className="product-card__name">
+            <span className="product-card__name-primary">{primaryName}</span>
+            {secondaryName && <span className="product-card__name-secondary">{secondaryName}</span>}
+          </h2>
         </Link>
+
+        {(pack_size || pack_unit) && <p className="product-card__pack-size">{[pack_size, pack_unit].filter(Boolean).join(' ')}</p>}
 
         {/* Price */}
         <div className="product-card__price-row">
           <span className="price-current">{formatCurrency(selling_price)}</span>
-          {discountPct > 0 && (
-            <span className="price-discount">-{discountPct}%</span>
-          )}
         </div>
 
         {/* Rating */}
@@ -112,7 +87,7 @@ export function ProductCard({ product, onAddToCart, isAdding, onClick }) {
         {/* Delivery */}
         {freeShipping && (
           <div className="product-card__delivery-row">
-            <span className="free-delivery-badge">Free Delivery</span>
+            <span className="free-delivery-badge">{t('freeDelivery')}</span>
           </div>
         )}
 
@@ -127,9 +102,9 @@ export function ProductCard({ product, onAddToCart, isAdding, onClick }) {
         {(isOutOfStock || showLowStock) && (
           <div className="product-card__stock-row">
             {isOutOfStock ? (
-              <span className="product-card__stock product-card__stock--oos">Out of stock</span>
+              <span className="product-card__stock product-card__stock--oos">{t('outOfStock')}</span>
             ) : (
-              <span className="product-card__stock product-card__stock--low">Only {totalStock} left</span>
+              <span className="product-card__stock product-card__stock--low">{t('onlyLeft').replace('{count}', totalStock)}</span>
             )}
           </div>
         )}
@@ -140,12 +115,12 @@ export function ProductCard({ product, onAddToCart, isAdding, onClick }) {
             variant="primary"
             size="sm"
             loading={isAdding}
-            disabled={isOutOfStock}
+            disabled={isOutOfStock || isDemo}
             onClick={() => onAddToCart(product)}
-            aria-label={`Add ${product_name} to cart`}
+            aria-label={t('addToCart') + ': ' + primaryName}
             className="product-card__add-btn"
           >
-            Add to Cart
+            {isDemo ? t('demoNotForSale') : t('addToCart')}
           </Button>
         </div>
       </div>

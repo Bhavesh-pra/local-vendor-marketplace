@@ -62,7 +62,7 @@ async function runTests() {
     await db.run("INSERT INTO product_variants (variant_id, product_id, sku) VALUES (5, 1, 'SKU-OVERSTOCKED')");
     await db.run("INSERT INTO inventory (variant_id, supplier_id, available_stock, reserved_stock, reorder_level, purchase_price) VALUES (5, 1, 120, 0, 5, 50)");
 
-    // Add Sales (orders with status = 'delivered')
+    // Add Sales (orders with status = 'completed')
     // We want 30 units sold in the last 30 days for variants 2, 3, 4, 5.
     // Let's place them: 5 units in the last 7 days, 25 units in the remaining last 30 days.
     const now = new Date();
@@ -70,20 +70,20 @@ async function runTests() {
     const date30d = new Date(now.getTime() - 15 * 24 * 60 * 60 * 1000).toISOString().slice(0, 19).replace('T', ' '); // 15 days ago
     const date90d = new Date(now.getTime() - 60 * 24 * 60 * 60 * 1000).toISOString().slice(0, 19).replace('T', ' '); // 60 days ago
 
-    // Insert Order 1 (2 days ago, status = 'delivered')
-    await db.run(`INSERT INTO orders (order_id, order_number, user_id, status, total_amount, payment_status, payment_method, customer_name, customer_email, placed_at) VALUES (1, 'ORD-0001', 1, 'delivered', 400, 'paid', 'CARD', 'Test User', 'test@user.com', '${date7d}')`);
+    // Insert Order 1 (2 days ago, status = 'completed')
+    await db.run(`INSERT INTO orders (order_id, order_number, user_id, status, total_amount, payment_status, payment_method, customer_name, customer_email, placed_at) VALUES (1, 'ORD-0001', 1, 'completed', 400, 'paid', 'CARD', 'Test User', 'test@user.com', '${date7d}')`);
     for (let vId = 2; vId <= 5; vId++) {
       await db.run(`INSERT INTO order_items (order_id, variant_id, quantity, unit_price, line_total, supplier_id) VALUES (1, ${vId}, 5, 100, 500, 1)`);
     }
 
-    // Insert Order 2 (15 days ago, status = 'delivered')
-    await db.run(`INSERT INTO orders (order_id, order_number, user_id, status, total_amount, payment_status, payment_method, customer_name, customer_email, placed_at) VALUES (2, 'ORD-0002', 1, 'delivered', 2000, 'paid', 'CARD', 'Test User', 'test@user.com', '${date30d}')`);
+    // Insert Order 2 (15 days ago, status = 'completed')
+    await db.run(`INSERT INTO orders (order_id, order_number, user_id, status, total_amount, payment_status, payment_method, customer_name, customer_email, placed_at) VALUES (2, 'ORD-0002', 1, 'completed', 2000, 'paid', 'CARD', 'Test User', 'test@user.com', '${date30d}')`);
     for (let vId = 2; vId <= 5; vId++) {
       await db.run(`INSERT INTO order_items (order_id, variant_id, quantity, unit_price, line_total, supplier_id) VALUES (2, ${vId}, 25, 100, 2500, 1)`);
     }
 
-    // Insert Order 3 (60 days ago, status = 'delivered')
-    await db.run(`INSERT INTO orders (order_id, order_number, user_id, status, total_amount, payment_status, payment_method, customer_name, customer_email, placed_at) VALUES (3, 'ORD-0003', 1, 'delivered', 800, 'paid', 'CARD', 'Test User', 'test@user.com', '${date90d}')`);
+    // Insert Order 3 (60 days ago, status = 'completed')
+    await db.run(`INSERT INTO orders (order_id, order_number, user_id, status, total_amount, payment_status, payment_method, customer_name, customer_email, placed_at) VALUES (3, 'ORD-0003', 1, 'completed', 800, 'paid', 'CARD', 'Test User', 'test@user.com', '${date90d}')`);
     for (let vId = 2; vId <= 5; vId++) {
       await db.run(`INSERT INTO order_items (order_id, variant_id, quantity, unit_price, line_total, supplier_id) VALUES (3, ${vId}, 10, 100, 1000, 1)`);
     }

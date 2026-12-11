@@ -1,79 +1,85 @@
-import React from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Landmark, Smartphone, CreditCard } from 'lucide-react';
 import './CheckoutPaymentSelector.css';
 
-import { Wallet } from 'lucide-react';
-import { getPaymentConfig, getWalletBalance } from '../../../services/paymentService.js';
+import { getPaymentConfig } from '../../../services/paymentService.js';
+import { useLanguage } from '../../../context/useLanguage.js';
 
-export function CheckoutPaymentSelector({ selectedMethod, onChange }) {
-  const [walletBalance, setWalletBalance] = React.useState(null);
-  const [onlineEnabled, setOnlineEnabled] = React.useState(false);
+export function CheckoutPaymentSelector({ selectedMethod, onChange, onAvailabilityChange, fulfillmentMethod = 'delivery' }) {
+  const { t } = useLanguage();
+  const [availableMethods, setAvailableMethods] = useState([]);
+  const [configLoaded, setConfigLoaded] = useState(false);
+  const [configError, setConfigError] = useState(false);
 
-  React.useEffect(() => {
-    getWalletBalance()
-      .then((res) => setWalletBalance(res.balance))
-      .catch(() => setWalletBalance(0));
-    getPaymentConfig()
-      .then((config) => setOnlineEnabled(Boolean(config.enabled && config.key_id)))
-      .catch(() => setOnlineEnabled(false));
+  const loadPaymentConfig = useCallback(async () => {
+    setConfigLoaded(false);
+    setConfigError(false);
+    try {
+      const config = await getPaymentConfig();
+      if (!Array.isArray(config?.available_methods)) throw new Error('Payment methods response was invalid.');
+      setAvailableMethods(config.available_methods);
+    } catch {
+      setConfigError(true);
+    } finally {
+      setConfigLoaded(true);
+    }
   }, []);
+
+  useEffect(() => { loadPaymentConfig(); }, [loadPaymentConfig]);
+
+  useEffect(() => {
+    if (availableMethods.length > 0 && !availableMethods.includes(selectedMethod)) {
+      onChange(availableMethods[0]);
+    }
+  }, [availableMethods, selectedMethod, onChange]);
+
+  useEffect(() => {
+    const status = configError ? 'error' : !configLoaded ? 'loading' : availableMethods.length > 0 ? 'ready' : 'empty';
+    onAvailabilityChange?.(status === 'ready', status);
+  }, [availableMethods, configLoaded, configError, onAvailabilityChange]);
 
   const options = [
     {
       id: 'COD',
-      label: 'Cash on Delivery (COD)',
-      description: 'Pay with cash upon delivery',
+      label: fulfillmentMethod === 'pickup' ? t('cashAtPickup') : t('cashOnDelivery'),
+      description: fulfillmentMethod === 'pickup' ? t('payWhenCollect') : t('payWhenDelivered'),
       icon: Landmark,
-      enabled: true
+      enabled: availableMethods.includes('COD')
     },
     {
       id: 'UPI',
-      label: 'UPI / Net Banking',
-      description: onlineEnabled ? 'Pay online securely via Razorpay' : 'Online payments are not configured yet',
+      label: 'UPI',
+      description: t('paymentOnlineUnavailable'),
       icon: Smartphone,
-      enabled: onlineEnabled
+      enabled: availableMethods.includes('UPI')
     },
     {
       id: 'CARD',
-      label: 'Debit / Credit Card',
-      description: onlineEnabled ? 'Pay by card securely via Razorpay' : 'Online payments are not configured yet',
+      label: 'Card',
+      description: t('paymentOnlineUnavailable'),
       icon: CreditCard,
-      enabled: onlineEnabled
-    },
-    {
-      id: 'WALLET',
-      label: 'Internal Wallet',
-      description: walletBalance !== null ? `Balance: ₹${Number(walletBalance).toFixed(2)}` : 'Pay instantly from your wallet balance',
-      icon: Wallet,
-      enabled: false
+      enabled: availableMethods.includes('CARD')
     }
   ];
 
   return (
     <div className="checkout-payment-selector">
       <div className="checkout-payment-selector__header">
-        <h4 className="checkout-payment-selector__title">Payment Method</h4>
+        <h4 id="checkout-payment-title" className="checkout-payment-selector__title">{t('paymentMethod')}</h4>
       </div>
 
-      <div className="checkout-payment-selector__grid">
-        {options.map((opt) => {
+      {configLoaded && !configError && <div className="checkout-payment-selector__grid" role="radiogroup" aria-labelledby="checkout-payment-title">
+        {options.filter((opt) => opt.enabled).map((opt) => {
           const Icon = opt.icon;
           const isSelected = opt.id === selectedMethod;
           return (
-            <div
+            <button
+              type="button"
               key={opt.id}
-              className={`checkout-payment-selector__tile ${isSelected ? 'checkout-payment-selector__tile--selected' : ''} ${!opt.enabled ? 'checkout-payment-selector__tile--disabled' : ''}`}
-              onClick={() => opt.enabled && onChange(opt.id)}
+              className={`checkout-payment-selector__tile ${isSelected ? 'checkout-payment-selector__tile--selected' : ''}`}
+              onClick={() => onChange(opt.id)}
               role="radio"
               aria-checked={isSelected}
-              aria-disabled={!opt.enabled}
-              tabIndex={opt.enabled ? 0 : -1}
-              onKeyDown={(e) => {
-                if (opt.enabled && (e.key === ' ' || e.key === 'Enter')) {
-                  e.preventDefault();
-                  onChange(opt.id);
-                }
-              }}
             >
               <div className="checkout-payment-selector__icon-wrap">
                 <Icon size={20} className="checkout-payment-selector__icon" />
@@ -92,10 +98,18 @@ export function CheckoutPaymentSelector({ selectedMethod, onChange }) {
                   <div className={`checkout-payment-selector__radio-inner ${isSelected ? 'checkout-payment-selector__radio-inner--active' : ''}`} />
                 </div>
               )}
-            </div>
+            </button>
           );
         })}
-      </div>
+      </div>}
+      {!configLoaded && <p role="status" className="checkout-payment-selector__desc">{t('loadingPaymentOptions')}</p>}
+      {configError && (
+        <div className="checkout-payment-selector__error" role="alert">
+          <span>{t('paymentConfigLoadError')}</span>
+          <button type="button" onClick={loadPaymentConfig}>{t('tryAgain')}</button>
+        </div>
+      )}
+      {configLoaded && !configError && availableMethods.length === 0 && <p role="alert" className="checkout-payment-selector__desc">{t('noPaymentMethods')}</p>}
     </div>
   );
 }

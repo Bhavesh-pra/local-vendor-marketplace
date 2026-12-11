@@ -1,4 +1,3 @@
-import { SHIPPING_THRESHOLD, SHIPPING_FEE, TAX_RATE } from '../constants/pricing.js';
 
 /**
  * Calculate shipping cost based on subtotal and product-level free delivery rules.
@@ -25,10 +24,9 @@ export function calculateShipping(subtotal, items = []) {
 
 /**
  * Calculate tax amount. Always returns 0 per transparent pricing policy.
- * @param {number} subtotal
  * @returns {number}
  */
-export function calculateTax(subtotal) {
+export function calculateTax() {
   return 0;
 }
 
@@ -36,9 +34,8 @@ export function calculateTax(subtotal) {
  * Calculate order grand total.
  * @param {number} subtotal
  * @param {number} shipping
- * @param {number} tax
  * @returns {number}
  */
-export function calculateTotal(subtotal, shipping, tax = 0) {
+export function calculateTotal(subtotal, shipping) {
   return subtotal + shipping;
 }

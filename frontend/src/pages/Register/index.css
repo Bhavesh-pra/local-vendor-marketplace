@@ -57,6 +57,47 @@
   gap: var(--space-4);
 }
 
+.register-page__password-field {
+  position: relative;
+}
+
+.register-page__password-input .input-field__control {
+  padding-right: 3.5rem;
+}
+
+.register-page__password-toggle {
+  position: absolute;
+  top: 25px;
+  right: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.register-page__password-toggle:hover,
+.register-page__password-toggle:focus-visible {
+  color: var(--color-text-heading);
+  background: var(--color-surface-elevated);
+}
+
+.register-page__password-toggle:focus-visible {
+  outline: 2px solid var(--color-brand-primary);
+  outline-offset: 1px;
+}
+
+.register-page__password-toggle:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
 .register-page__submit-btn {
   width: 100%;
   height: 48px;
@@ -99,5 +140,10 @@
     border: none;
     background: transparent;
     box-shadow: none;
+  }
+  .register-page__link {
+    display: inline-flex;
+    min-height: 44px;
+    align-items: center;
   }
 }

@@ -3,15 +3,58 @@ import { useNavigate, Link } from 'react-router-dom';
 import { 
   ArrowLeft, ArrowRight, Save, Upload, Plus, Trash2, 
   CheckCircle, Image as ImageIcon, Video as VideoIcon, 
-  HelpCircle, Eye, RefreshCw, FileText, Sparkles
+  HelpCircle, FileText, Sparkles
 } from 'lucide-react';
 import { adminService } from '../../../../../services/adminService.js';
-import { addProduct, getProduct } from '../../../../../services/productService.js';
+import { addProduct, getProduct, getStoreCategories } from '../../../../../services/productService.js';
 import { ROUTES } from '../../../../../constants/routes.js';
 import { useToast } from '../../../../../hooks/useToast.js';
+import { useDocumentTitle } from '../../../../../hooks/useDocumentTitle.js';
 import { Spinner } from '../../../../../components/ui/Spinner/index.jsx';
 import { extractErrorMessage } from '../../../../../utils/extractErrorMessage.js';
 import './index.css';
+
+function ProductImage({ src, alt, className = '' }) {
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => setFailed(false), [src]);
+
+  if (!src || failed) {
+    return (
+      <div className={`media-image-fallback ${className}`} role="img" aria-label={`${alt}: image unavailable`}>
+        <ImageIcon size={20} aria-hidden="true" />
+        <span>Image unavailable</span>
+      </div>
+    );
+  }
+
+  return <img
+    src={src}
+    alt={alt}
+    className={className}
+    width="400"
+    height="400"
+    loading="lazy"
+    decoding="async"
+    onError={() => setFailed(true)}
+  />;
+}
+
+function ProductVideo({ src, className = '' }) {
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => setFailed(false), [src]);
+
+  if (!src || failed) {
+    return <div className={`media-image-fallback ${className}`} role="status">Video preview unavailable</div>;
+  }
+
+  return <video src={src} className={className} controls onError={() => setFailed(true)} />;
+}
+
+const resolveMediaUrl = (path) => path?.startsWith('/')
+  ? `${import.meta.env.VITE_API_BASE_URL}${path}`
+  : path;
 
 const STEPS = [
   { id: 1, title: 'Basic Information' },
@@ -25,6 +68,7 @@ const STEPS = [
 ];
 
 export default function ProductWizard({ mode = 'create', productId = null }) {
+  useDocumentTitle(mode === 'edit' ? 'Edit product — Admin' : 'Add product — Admin');
   const navigate = useNavigate();
   const { showToast } = useToast();
 
@@ -33,6 +77,7 @@ export default function ProductWizard({ mode = 'create', productId = null }) {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState(null);
+  const [initAttempt, setInitAttempt] = useState(0);
 
   // Wizard active step
   const [activeStep, setActiveStep] = useState(1);
@@ -40,6 +85,7 @@ export default function ProductWizard({ mode = 'create', productId = null }) {
   // Form State
   const [formData, setFormData] = useState({
     product_name: '',
+    product_name_mr: '',
     brand: '',
     category: '',
     supplier_id: '',
@@ -49,6 +95,8 @@ export default function ProductWizard({ mode = 'create', productId = null }) {
     selling_price: '',
     cost_price: '',
     mrp: '',
+    pack_size: '',
+    pack_unit: '',
     badge: '',
     product_status: 'draft',
     media: {
@@ -115,29 +163,24 @@ export default function ProductWizard({ mode = 'create', productId = null }) {
     const loadInitData = async () => {
       try {
         setLoading(true);
-        const [cats, sups] = await Promise.all([
-          adminService.getCategories(),
-          adminService.getSuppliers()
+        const isEditMode = mode === 'edit' && Boolean(productId);
+        const [cats, sups, details] = await Promise.all([
+          getStoreCategories(),
+          adminService.getSuppliers(),
+          isEditMode ? getProduct(productId) : Promise.resolve(null)
         ]);
         setCategories(cats);
         setSuppliers(sups);
 
         // Edit Mode Data Fetching
-        if (mode === 'edit' && productId) {
-          const prodDetails = await adminService.getAllProducts();
-          const match = prodDetails.find(p => String(p.product_id) === String(productId));
-          if (!match) {
-            setError('Product not found');
-            return;
-          }
-
-          // Fetch full nested detail from backend
-          const details = await getProduct(productId);
-
+        if (isEditMode) {
           // Map values
+          const storedCoverAlt = details.media?.coverAlt;
           const cleanMedia = {
             cover: details.media?.cover || details.image_url || '',
-            coverAlt: details.media?.coverAlt || 'Product image',
+            coverAlt: storedCoverAlt && storedCoverAlt !== 'Product image'
+              ? storedCoverAlt
+              : `${details.product_name || 'Product'} product image`,
             gallery: details.media?.gallery || [],
             galleryAlts: details.media?.galleryAlts || [],
             video: details.media?.video || '',
@@ -147,6 +190,7 @@ export default function ProductWizard({ mode = 'create', productId = null }) {
 
           setFormData({
             product_name: details.product_name || '',
+            product_name_mr: details.product_name_mr || '',
             brand: details.brand || '',
             category: details.category_id || '',
             supplier_id: details.supplier_id || '',
@@ -156,6 +200,8 @@ export default function ProductWizard({ mode = 'create', productId = null }) {
             selling_price: details.selling_price || '',
             cost_price: details.cost_price || '',
             mrp: details.mrp || '',
+            pack_size: details.pack_size || '',
+            pack_unit: details.pack_unit || '',
             badge: details.badge || '',
             product_status: details.product_status || 'draft',
             media: cleanMedia,
@@ -197,7 +243,8 @@ export default function ProductWizard({ mode = 'create', productId = null }) {
         } else {
           // Pre-populate category/supplier dropdowns in create mode
           if (cats.length > 0) {
-            setFormData(prev => ({ ...prev, category: cats[0].category_id }));
+            const groceryCategory = cats.find((category) => category.category_slug?.startsWith('kirana-'));
+            setFormData(prev => ({ ...prev, category: (groceryCategory || cats[0]).category_id }));
           }
           if (sups.length > 0) {
             setFormData(prev => ({ ...prev, supplier_id: sups[0].supplier_id }));
@@ -211,7 +258,7 @@ export default function ProductWizard({ mode = 'create', productId = null }) {
       }
     };
     loadInitData();
-  }, [mode, productId]);
+  }, [mode, productId, showToast, initAttempt]);
 
   // Specification template suggestions
   useEffect(() => {
@@ -320,8 +367,8 @@ export default function ProductWizard({ mode = 'create', productId = null }) {
         showToast('error', 'Only MP4 videos are supported');
         return;
       }
-      if (sizeMB > 50) {
-        showToast('error', `Video exceeds maximum size of 50MB (Current: ${sizeMB.toFixed(1)}MB)`);
+      if (sizeMB > 6) {
+        showToast('error', `Video exceeds maximum size of 6MB (Current: ${sizeMB.toFixed(1)}MB)`);
         return;
       }
     } else {
@@ -341,6 +388,9 @@ export default function ProductWizard({ mode = 'create', productId = null }) {
         const base64Data = reader.result;
         showToast('info', 'Uploading file...');
         const res = await adminService.uploadFile(file.name, base64Data);
+        if (typeof res?.fileUrl !== 'string' || !res.fileUrl.trim()) {
+          throw new Error('The upload response did not include a file URL. Please retry.');
+        }
         
         // Update paths
         if (type === 'cover') {
@@ -374,9 +424,10 @@ export default function ProductWizard({ mode = 'create', productId = null }) {
         }
         showToast('success', 'File uploaded successfully');
       } catch (err) {
-        showToast('error', 'File upload failed');
+        showToast('error', extractErrorMessage(err, 'File upload failed'));
       }
     };
+    reader.onerror = () => showToast('error', 'Unable to read the selected file. Please choose it again.');
     reader.readAsDataURL(file);
   };
 
@@ -414,7 +465,7 @@ export default function ProductWizard({ mode = 'create', productId = null }) {
     const catCode = categoryName.slice(0, 3).toUpperCase();
     const nameCode = formData.product_name.slice(0, 3).toUpperCase() || 'PROD';
 
-    const generated = combinations.map((combo, idx) => {
+    const generated = combinations.map(combo => {
       const varObj = {
         variant_id: null,
         size: null,
@@ -496,8 +547,12 @@ export default function ProductWizard({ mode = 'create', productId = null }) {
   // Step Nav validation
   const validateAndNext = () => {
     if (activeStep === 1) {
-      if (!formData.product_name || !formData.category || !formData.supplier_id || !formData.description) {
+      if (!formData.product_name.trim() || !formData.category || !formData.supplier_id || !formData.short_description.trim() || !formData.description.trim()) {
         showToast('error', 'Please fill all required basic fields (*)');
+        return;
+      }
+      if (!formData.pack_size || !formData.pack_unit) {
+        showToast('error', 'Enter the item pack size and unit.');
         return;
       }
       if (!hasVariants) {
@@ -573,10 +628,25 @@ export default function ProductWizard({ mode = 'create', productId = null }) {
     }
   };
 
+  const previewVariant = selectedPreviewVariant
+    || formData.variants.find((variant) => variant.is_default)
+    || formData.variants[0]
+    || null;
+  const previewInStock = Number(previewVariant?.stock || 0) > 0;
+  const previewPrice = Number(previewVariant?.selling_price ?? formData.selling_price ?? 0);
+
   if (error) {
     return (
       <div className="ap-card ap-empty" style={{ borderColor: 'var(--color-danger)' }}>
         <p style={{ color: 'var(--color-danger)' }}>{error}</p>
+        <button
+          type="button"
+          className="ap-btn ap-btn--secondary"
+          style={{ marginTop: '12px' }}
+          onClick={() => { setError(null); setInitAttempt((attempt) => attempt + 1); }}
+        >
+          Retry loading product form
+        </button>
         <Link to={ROUTES.ADMIN_PRODUCTS} className="ap-btn ap-btn--primary" style={{ marginTop: '12px' }}>
           Back to Catalog
         </Link>
@@ -603,7 +673,7 @@ export default function ProductWizard({ mode = 'create', productId = null }) {
         <div style={{ marginTop: '12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <div>
             <h1 className="ap-title">{mode === 'create' ? 'Product Creation Studio' : 'Edit Product Details'}</h1>
-            <p className="ap-subtitle">Design, customize, and configure e-commerce item details</p>
+            <p className="ap-subtitle">Add grocery and household essentials to the HariOm catalog</p>
           </div>
           <div className="product-wizard__status-label">
             <span>Status: </span>
@@ -625,14 +695,13 @@ export default function ProductWizard({ mode = 'create', productId = null }) {
               return (
                 <button
                   key={step.id}
+                  type="button"
+                  aria-current={isActive ? 'step' : undefined}
+                  disabled={step.id > activeStep + 1}
                   className={`product-wizard__step-btn ${isActive ? 'active' : ''} ${isCompleted ? 'completed' : ''}`}
                   onClick={() => {
-                    // Prevent skipping ahead without basic information
-                    if (step.id > 1 && (!formData.product_name || !formData.category)) {
-                      showToast('error', 'Please complete Step 1 (Basic Information) first');
-                      return;
-                    }
-                    setActiveStep(step.id);
+                    if (step.id < activeStep) setActiveStep(step.id);
+                    else if (step.id === activeStep + 1) validateAndNext();
                   }}
                 >
                   <span className="step-num">
@@ -653,37 +722,47 @@ export default function ProductWizard({ mode = 'create', productId = null }) {
               <h2 className="wizard-step__title">Step 1 — Basic Information</h2>
               <div className="create-product__form">
                 <div className="ap-field">
-                  <label className="ap-label">Product Name *</label>
+                  <label className="ap-label" htmlFor="product_name">Product Name *</label>
                   <input
                     type="text"
+                    id="product_name"
                     name="product_name"
                     className="ap-input"
-                    placeholder="e.g. iPhone 17 Pro Max"
+                    required
+                    placeholder="e.g. Whole Wheat Atta"
                     value={formData.product_name}
                     onChange={handleInputChange}
                   />
                 </div>
 
+                <div className="ap-field">
+                  <label className="ap-label" htmlFor="product_name_mr">Marathi name (ग्राहकांसाठी)</label>
+                  <input id="product_name_mr" type="text" name="product_name_mr" className="ap-input" placeholder="उदा. तांदूळ" value={formData.product_name_mr} onChange={handleInputChange} />
+                </div>
+
                 <div className="create-product__row">
                   <div className="ap-field">
-                    <label className="ap-label">Brand</label>
+                    <label className="ap-label" htmlFor="brand">Brand</label>
                     <input
                       type="text"
+                      id="brand"
                       name="brand"
                       className="ap-input"
-                      placeholder="e.g. Apple"
+                      placeholder="e.g. Aashirvaad"
                       value={formData.brand}
                       onChange={handleInputChange}
                     />
                   </div>
 
                   <div className="ap-field">
-                    <label className="ap-label">Category *</label>
+                    <label className="ap-label" htmlFor="category">Category *</label>
                     <select
+                      id="category"
                       name="category"
                       className="ap-select"
                       value={formData.category}
                       onChange={handleInputChange}
+                      required
                     >
                       {categories.map(c => (
                         <option key={c.category_id} value={c.category_id}>{c.category_name}</option>
@@ -694,12 +773,27 @@ export default function ProductWizard({ mode = 'create', productId = null }) {
 
                 <div className="create-product__row">
                   <div className="ap-field">
-                    <label className="ap-label">Supplier *</label>
+                    <label className="ap-label" htmlFor="pack_size">Pack Size *</label>
+                  <input id="pack_size" type="text" name="pack_size" className="ap-input" placeholder="e.g. 500" value={formData.pack_size} onChange={handleInputChange} required />
+                  </div>
+                  <div className="ap-field">
+                    <label className="ap-label" htmlFor="pack_unit">Unit *</label>
+                    <select id="pack_unit" name="pack_unit" className="ap-select" value={formData.pack_unit} onChange={handleInputChange} required>
+                      <option value="">Select unit</option><option value="g">g</option><option value="kg">kg</option><option value="ml">ml</option><option value="L">L</option><option value="piece">piece</option><option value="pack">pack</option><option value="dozen">dozen</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="create-product__row">
+                  <div className="ap-field">
+                    <label className="ap-label" htmlFor="supplier_id">Supplier *</label>
                     <select
+                      id="supplier_id"
                       name="supplier_id"
                       className="ap-select"
                       value={formData.supplier_id}
                       onChange={handleInputChange}
+                      required
                     >
                       {suppliers.map(s => (
                         <option key={s.supplier_id} value={s.supplier_id}>{s.supplier_name}</option>
@@ -708,12 +802,13 @@ export default function ProductWizard({ mode = 'create', productId = null }) {
                   </div>
 
                   <div className="ap-field">
-                    <label className="ap-label">Custom Slug (Optional)</label>
+                    <label className="ap-label" htmlFor="slug">Custom Slug (Optional)</label>
                     <input
                       type="text"
+                      id="slug"
                       name="slug"
                       className="ap-input"
-                      placeholder="e.g. iphone-17-pro-max (Auto-generated if empty)"
+                    placeholder="e.g. whole-wheat-atta (Auto-generated if empty)"
                       value={formData.slug}
                       onChange={handleInputChange}
                     />
@@ -721,24 +816,28 @@ export default function ProductWizard({ mode = 'create', productId = null }) {
                 </div>
 
                 <div className="ap-field">
-                  <label className="ap-label">Short Description *</label>
+                  <label className="ap-label" htmlFor="short_description">Short Description *</label>
                   <input
                     type="text"
+                    id="short_description"
                     name="short_description"
                     className="ap-input"
-                    placeholder="Provide a quick 1-sentence product summary"
+                    required
+                    placeholder="e.g. Whole wheat flour for everyday rotis"
                     value={formData.short_description}
                     onChange={handleInputChange}
                   />
                 </div>
 
                 <div className="ap-field">
-                  <label className="ap-label">Full Description *</label>
+                  <label className="ap-label" htmlFor="description">Full Description *</label>
                   <textarea
+                    id="description"
                     name="description"
                     className="ap-input"
                     rows={6}
-                    placeholder="Provide full technical, usage, and material description"
+                    required
+                    placeholder="Add ingredients, source, storage guidance, or other customer details"
                     value={formData.description}
                     onChange={handleInputChange}
                   />
@@ -748,33 +847,39 @@ export default function ProductWizard({ mode = 'create', productId = null }) {
                   <>
                     <div className="create-product__row">
                       <div className="ap-field">
-                        <label className="ap-label">Base Cost Price (₹) *</label>
+                        <label className="ap-label" htmlFor="cost_price">Base Cost Price (₹) *</label>
                         <input
                           type="number"
+                          id="cost_price"
                           name="cost_price"
                           className="ap-input"
+                          required
                           placeholder="0.00"
                           value={formData.cost_price}
                           onChange={handleInputChange}
                         />
                       </div>
                       <div className="ap-field">
-                        <label className="ap-label">Base Selling Price (₹) *</label>
+                        <label className="ap-label" htmlFor="selling_price">Base Selling Price (₹) *</label>
                         <input
                           type="number"
+                          id="selling_price"
                           name="selling_price"
                           className="ap-input"
+                          required
                           placeholder="0.00"
                           value={formData.selling_price}
                           onChange={handleInputChange}
                         />
                       </div>
                       <div className="ap-field">
-                        <label className="ap-label">Base MRP (₹) *</label>
+                        <label className="ap-label" htmlFor="mrp">Base MRP (₹) *</label>
                         <input
                           type="number"
+                          id="mrp"
                           name="mrp"
                           className="ap-input"
+                          required
                           placeholder="0.00"
                           value={formData.mrp}
                           onChange={handleInputChange}
@@ -803,8 +908,9 @@ export default function ProductWizard({ mode = 'create', productId = null }) {
 
                 {/* Badge selector is base detail, so always available */}
                 <div className="ap-field" style={{ marginTop: '16px' }}>
-                  <label className="ap-label">Product Badge Indicator</label>
+                  <label className="ap-label" htmlFor="badge">Product Badge Indicator</label>
                   <select
+                    id="badge"
                     name="badge"
                     className="ap-input"
                     value={formData.badge}
@@ -848,7 +954,7 @@ export default function ProductWizard({ mode = 'create', productId = null }) {
                     }}
                   >
                     {formData.media.cover ? (
-                      <img src={formData.media.cover.startsWith('/') ? `${import.meta.env.VITE_API_BASE_URL}${formData.media.cover}` : formData.media.cover} alt="Cover Preview" />
+                      <ProductImage src={resolveMediaUrl(formData.media.cover)} alt="Cover Preview" />
                     ) : (
                       <div className="media-placeholder">
                         <ImageIcon size={32} />
@@ -863,13 +969,15 @@ export default function ProductWizard({ mode = 'create', productId = null }) {
                       <input type="file" accept="image/*" onChange={(e) => handleFileUpload(e, 'cover')} />
                     </label>
                     <div className="ap-field" style={{ marginTop: '12px' }}>
-                      <label className="ap-label">SEO Alternative Text *</label>
+                      <label className="ap-label" htmlFor="cover-alt-text">SEO Alternative Text *</label>
                       <input
                         type="text"
+                        id="cover-alt-text"
                         placeholder="Describe the cover image (for SEO and accessibility)"
                         className="ap-input"
                         value={formData.media.coverAlt}
                         onChange={(e) => handleSubObjectChange('media', 'coverAlt', e.target.value)}
+                        required
                       />
                     </div>
                   </div>
@@ -883,11 +991,12 @@ export default function ProductWizard({ mode = 'create', productId = null }) {
                 <div className="gallery-grid">
                   {formData.media.gallery.map((img, idx) => (
                     <div key={idx} className="gallery-item-card">
-                      <img src={img.startsWith('/') ? `${import.meta.env.VITE_API_BASE_URL}${img}` : img} alt={`Gallery ${idx}`} />
+                      <ProductImage src={resolveMediaUrl(img)} alt={`Gallery image ${idx + 1}`} />
                       <div className="gallery-item-actions">
                         <input
                           type="text"
                           className="ap-input gallery-alt-input"
+                          aria-label={`Alternative text for gallery image ${idx + 1}`}
                           placeholder="Image alt text"
                           value={formData.media.galleryAlts[idx] || ''}
                           onChange={(e) => {
@@ -899,6 +1008,7 @@ export default function ProductWizard({ mode = 'create', productId = null }) {
                         <button
                           type="button"
                           className="trash-btn"
+                          aria-label={`Remove gallery image ${idx + 1}`}
                           onClick={() => {
                             setFormData(prev => ({
                               ...prev,
@@ -943,7 +1053,7 @@ export default function ProductWizard({ mode = 'create', productId = null }) {
               {/* Product Video */}
               <div className="media-section" style={{ marginTop: '24px' }}>
                 <h3>Product Video</h3>
-                <p className="media-desc">Add one highlight video. (Max: 50MB. MP4 format)</p>
+                <p className="media-desc">Add one highlight video. (Max: 6MB. MP4 format)</p>
                 <div className="media-upload-row">
                   <div 
                     className={`media-preview-box ${isDragOver.video ? 'media-preview-box--drag-over' : ''}`}
@@ -962,7 +1072,7 @@ export default function ProductWizard({ mode = 'create', productId = null }) {
                     }}
                   >
                     {formData.media.video ? (
-                      <video src={formData.media.video.startsWith('/') ? `${import.meta.env.VITE_API_BASE_URL}${formData.media.video}` : formData.media.video} controls width="100%" />
+                      <ProductVideo src={resolveMediaUrl(formData.media.video)} />
                     ) : (
                       <div className="media-placeholder">
                         <VideoIcon size={32} />
@@ -1038,9 +1148,10 @@ export default function ProductWizard({ mode = 'create', productId = null }) {
                         if (!variantAttributes[attr]) return null;
                         return (
                           <div key={attr} className="ap-field">
-                            <label className="ap-label" style={{ textTransform: 'capitalize' }}>{attr} Values *</label>
+                            <label className="ap-label" htmlFor={`variant-${attr}-values`} style={{ textTransform: 'capitalize' }}>{attr} Values *</label>
                             <input
                               type="text"
+                              id={`variant-${attr}-values`}
                               className="ap-input"
                               placeholder={`e.g. M, L or Red, Green`}
                               value={attributeValues[attr]}
@@ -1101,7 +1212,8 @@ export default function ProductWizard({ mode = 'create', productId = null }) {
                                     <input
                                       type="text"
                                       className="ap-input table-cell-input"
-                                      value={v.sku}
+                                      aria-label={`SKU for ${desc || `variant ${idx + 1}`}`}
+                                      value={v.sku ?? ''}
                                       onChange={(e) => {
                                         const list = [...formData.variants];
                                         list[idx].sku = e.target.value;
@@ -1113,7 +1225,8 @@ export default function ProductWizard({ mode = 'create', productId = null }) {
                                     <input
                                       type="number"
                                       className="ap-input table-cell-input"
-                                      value={v.cost_price}
+                                      aria-label={`Cost price for ${desc || `variant ${idx + 1}`}`}
+                                      value={v.cost_price ?? ''}
                                       onChange={(e) => {
                                         const list = [...formData.variants];
                                         list[idx].cost_price = e.target.value;
@@ -1125,7 +1238,8 @@ export default function ProductWizard({ mode = 'create', productId = null }) {
                                     <input
                                       type="number"
                                       className="ap-input table-cell-input"
-                                      value={v.selling_price}
+                                      aria-label={`Selling price for ${desc || `variant ${idx + 1}`}`}
+                                      value={v.selling_price ?? ''}
                                       onChange={(e) => {
                                         const list = [...formData.variants];
                                         list[idx].selling_price = e.target.value;
@@ -1137,7 +1251,8 @@ export default function ProductWizard({ mode = 'create', productId = null }) {
                                     <input
                                       type="number"
                                       className="ap-input table-cell-input"
-                                      value={v.mrp}
+                                      aria-label={`MRP for ${desc || `variant ${idx + 1}`}`}
+                                      value={v.mrp ?? ''}
                                       onChange={(e) => {
                                         const list = [...formData.variants];
                                         list[idx].mrp = e.target.value;
@@ -1165,7 +1280,8 @@ export default function ProductWizard({ mode = 'create', productId = null }) {
                                     <input
                                       type="number"
                                       className="ap-input table-cell-input"
-                                      value={v.stock}
+                                      aria-label={`Initial stock for ${desc || `variant ${idx + 1}`}`}
+                                      value={v.stock ?? ''}
                                       onChange={(e) => {
                                         const list = [...formData.variants];
                                         list[idx].stock = e.target.value;
@@ -1177,7 +1293,8 @@ export default function ProductWizard({ mode = 'create', productId = null }) {
                                     <input
                                       type="text"
                                       className="ap-input table-cell-input"
-                                      value={v.barcode}
+                                      aria-label={`Barcode for ${desc || `variant ${idx + 1}`}`}
+                                      value={v.barcode ?? ''}
                                       onChange={(e) => {
                                         const list = [...formData.variants];
                                         list[idx].barcode = e.target.value;
@@ -1189,6 +1306,7 @@ export default function ProductWizard({ mode = 'create', productId = null }) {
                                     <button
                                       type="button"
                                       className="trash-btn"
+                                      aria-label={`Remove variant ${desc || idx + 1}`}
                                       onClick={() => {
                                         setFormData(prev => ({
                                           ...prev,
@@ -1217,7 +1335,7 @@ export default function ProductWizard({ mode = 'create', productId = null }) {
                                 <span className="variant-label-tag">{vm.color}</span>
                                 <div className="media-preview-box min-preview">
                                   {vm.file_path ? (
-                                    <img src={vm.file_path.startsWith('/') ? `${import.meta.env.VITE_API_BASE_URL}${vm.file_path}` : vm.file_path} alt={vm.color} />
+                                    <ProductImage src={resolveMediaUrl(vm.file_path)} alt={`${vm.color} variant`} className="min-preview" />
                                   ) : (
                                     <div className="media-placeholder">
                                       <ImageIcon size={18} />
@@ -1226,6 +1344,7 @@ export default function ProductWizard({ mode = 'create', productId = null }) {
                                 </div>
                                 <label className="file-upload-btn compact-upload-btn">
                                   <Upload size={12} />
+                                  <span className="sr-only">Upload image for {vm.color || 'this'} variant</span>
                                   <input type="file" accept="image/*" onChange={(e) => handleFileUpload(e, 'variant', vidx)} />
                                 </label>
                               </div>
@@ -1255,9 +1374,10 @@ export default function ProductWizard({ mode = 'create', productId = null }) {
                 <div className="create-product__form">
                   <div className="create-product__row">
                     <div className="ap-field">
-                      <label className="ap-label">Initial Available Stock *</label>
+                      <label className="ap-label" htmlFor="initial-stock">Initial Available Stock *</label>
                       <input
                         type="number"
+                        id="initial-stock"
                         className="ap-input"
                         placeholder="e.g. 100"
                         value={formData.variants[0]?.stock ?? ''}
@@ -1277,9 +1397,10 @@ export default function ProductWizard({ mode = 'create', productId = null }) {
                     </div>
                     
                     <div className="ap-field">
-                      <label className="ap-label">Reorder Level *</label>
+                      <label className="ap-label" htmlFor="reorder-level">Reorder Level *</label>
                       <input
                         type="number"
+                        id="reorder-level"
                         className="ap-input"
                         placeholder="Alert threshold when stock drops below this"
                         value={formData.variants[0]?.reorder_level ?? 10}
@@ -1301,9 +1422,10 @@ export default function ProductWizard({ mode = 'create', productId = null }) {
 
                   <div className="create-product__row">
                     <div className="ap-field">
-                      <label className="ap-label">Supplier SKU</label>
+                      <label className="ap-label" htmlFor="supplier-sku">Supplier SKU</label>
                       <input
                         type="text"
+                        id="supplier-sku"
                         className="ap-input"
                         placeholder="Supplier's internal tracking ID"
                         value={formData.variants[0]?.sku ?? ''}
@@ -1323,9 +1445,10 @@ export default function ProductWizard({ mode = 'create', productId = null }) {
                     </div>
 
                     <div className="ap-field">
-                      <label className="ap-label">Barcode / GTIN</label>
+                      <label className="ap-label" htmlFor="product-barcode">Barcode / GTIN</label>
                       <input
                         type="text"
+                        id="product-barcode"
                         className="ap-input"
                         placeholder="EAN, UPC, ISBN, or barcode string"
                         value={formData.variants[0]?.barcode ?? ''}
@@ -1370,7 +1493,8 @@ export default function ProductWizard({ mode = 'create', productId = null }) {
                                 <input
                                   type="number"
                                   className="ap-input table-cell-input"
-                                  value={v.reorder_level}
+                                  aria-label={`Reorder level for ${desc || `variant ${idx + 1}`}`}
+                                  value={v.reorder_level ?? ''}
                                   onChange={(e) => {
                                     const list = [...formData.variants];
                                     list[idx].reorder_level = e.target.value;
@@ -1400,6 +1524,7 @@ export default function ProductWizard({ mode = 'create', productId = null }) {
                 <div className="spec-inputs-row" style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
                   <input
                     type="text"
+                    aria-label="Specification name"
                     placeholder="Key (e.g. Battery)"
                     className="ap-input"
                     value={newSpec.name}
@@ -1407,6 +1532,7 @@ export default function ProductWizard({ mode = 'create', productId = null }) {
                   />
                   <input
                     type="text"
+                    aria-label="Specification value"
                     placeholder="Value (e.g. 5000mAh)"
                     className="ap-input"
                     value={newSpec.value}
@@ -1442,7 +1568,8 @@ export default function ProductWizard({ mode = 'create', productId = null }) {
                           <input
                             type="text"
                             className="ap-input spec-val-input"
-                            value={spec.value}
+                            aria-label={`Value for ${spec.name || `specification ${idx + 1}`}`}
+                            value={spec.value ?? ''}
                             placeholder="Enter value"
                             onChange={(e) => handleSpecValueChange(idx, e.target.value)}
                           />
@@ -1463,6 +1590,7 @@ export default function ProductWizard({ mode = 'create', productId = null }) {
                           <button
                             type="button"
                             className="trash-btn"
+                            aria-label={`Remove ${spec.name || `specification ${idx + 1}`}`}
                             onClick={() => handleRemoveSpec(idx)}
                           >
                             <Trash2 size={13} />
@@ -1483,22 +1611,24 @@ export default function ProductWizard({ mode = 'create', productId = null }) {
               <div className="create-product__form">
                 <div className="create-product__row">
                   <div className="ap-field">
-                    <label className="ap-label">Weight (kg)</label>
+                    <label className="ap-label" htmlFor="shipping-weight">Weight (kg)</label>
                     <input
                       type="number"
+                      id="shipping-weight"
                       step="0.01"
                       className="ap-input"
                       placeholder="e.g. 0.45"
-                      value={formData.shipping.weight}
+                      value={formData.shipping.weight ?? ''}
                       onChange={(e) => handleSubObjectChange('shipping', 'weight', e.target.value)}
                     />
                   </div>
                   
                   <div className="ap-field">
-                    <label className="ap-label">Shipping Class *</label>
+                    <label className="ap-label" htmlFor="shipping-class">Shipping Class *</label>
                     <select
+                      id="shipping-class"
                       className="ap-select"
-                      value={formData.shipping.shipping_class}
+                      value={formData.shipping.shipping_class ?? ''}
                       onChange={(e) => handleSubObjectChange('shipping', 'shipping_class', e.target.value)}
                     >
                       <option value="Standard">Standard</option>
@@ -1510,29 +1640,32 @@ export default function ProductWizard({ mode = 'create', productId = null }) {
                 </div>
 
                 <div className="ap-field">
-                  <label className="ap-label">Dimensions (cm) — L × W × H</label>
+                  <span className="ap-label" id="shipping-dimensions-label">Dimensions (cm) — L × W × H</span>
                   <div className="dimensions-row">
                     <input
                       type="number"
+                      aria-label="Length in centimeters"
                       placeholder="Length"
                       className="ap-input"
-                      value={formData.shipping.length}
+                      value={formData.shipping.length ?? ''}
                       onChange={(e) => handleSubObjectChange('shipping', 'length', e.target.value)}
                     />
                     <span>×</span>
                     <input
                       type="number"
+                      aria-label="Width in centimeters"
                       placeholder="Width"
                       className="ap-input"
-                      value={formData.shipping.width}
+                      value={formData.shipping.width ?? ''}
                       onChange={(e) => handleSubObjectChange('shipping', 'width', e.target.value)}
                     />
                     <span>×</span>
                     <input
                       type="number"
+                      aria-label="Height in centimeters"
                       placeholder="Height"
                       className="ap-input"
-                      value={formData.shipping.height}
+                      value={formData.shipping.height ?? ''}
                       onChange={(e) => handleSubObjectChange('shipping', 'height', e.target.value)}
                     />
                   </div>
@@ -1568,61 +1701,66 @@ export default function ProductWizard({ mode = 'create', productId = null }) {
               <div className="create-product__form">
                 <div className="create-product__row">
                   <div className="ap-field">
-                    <label className="ap-label">Warranty Period</label>
+                    <label className="ap-label" htmlFor="warranty-period">Warranty Period</label>
                     <input
                       type="text"
+                      id="warranty-period"
                       className="ap-input"
                       placeholder="e.g. 1 Year, 6 Months"
-                      value={formData.warranty.warranty_period}
+                      value={formData.warranty.warranty_period ?? ''}
                       onChange={(e) => handleSubObjectChange('warranty', 'warranty_period', e.target.value)}
                     />
                   </div>
 
                   <div className="ap-field">
-                    <label className="ap-label">Warranty Type</label>
+                    <label className="ap-label" htmlFor="warranty-type">Warranty Type</label>
                     <select
+                      id="warranty-type"
                       className="ap-select"
-                      value={formData.warranty.warranty_type}
+                      value={formData.warranty.warranty_type ?? ''}
                       onChange={(e) => handleSubObjectChange('warranty', 'warranty_type', e.target.value)}
                     >
-                      <option value="Manufacturer">Manufacturer Warranty</option>
-                      <option value="Seller">Seller Warranty</option>
-                      <option value="None">No Warranty</option>
+                        <option value="Manufacturer">Manufacturer Warranty (if applicable)</option>
+                        <option value="Seller">Seller Warranty (if applicable)</option>
+                        <option value="None">Not applicable</option>
                     </select>
                   </div>
                 </div>
 
                 <div className="create-product__row">
                   <div className="ap-field">
-                    <label className="ap-label">Replacement Window (Days)</label>
+                    <label className="ap-label" htmlFor="replacement-window">Replacement Window (Days)</label>
                     <input
                       type="number"
+                      id="replacement-window"
                       className="ap-input"
                       placeholder="e.g. 7"
-                      value={formData.warranty.replacement_days}
+                      value={formData.warranty.replacement_days ?? ''}
                       onChange={(e) => handleSubObjectChange('warranty', 'replacement_days', e.target.value)}
                     />
                   </div>
 
                   <div className="ap-field">
-                    <label className="ap-label">Return Window (Days)</label>
+                    <label className="ap-label" htmlFor="return-window">Return Window (Days)</label>
                     <input
                       type="number"
+                      id="return-window"
                       className="ap-input"
                       placeholder="e.g. 10"
-                      value={formData.warranty.return_days}
+                      value={formData.warranty.return_days ?? ''}
                       onChange={(e) => handleSubObjectChange('warranty', 'return_days', e.target.value)}
                     />
                   </div>
                 </div>
 
                 <div className="ap-field">
-                  <label className="ap-label">Warranty Description / Terms</label>
+                  <label className="ap-label" htmlFor="warranty-description">Warranty Description / Terms</label>
                   <textarea
+                    id="warranty-description"
                     className="ap-input"
                     rows={4}
                     placeholder="Details about warranty activation, what is covered and exclusions"
-                    value={formData.warranty.description}
+                    value={formData.warranty.description ?? ''}
                     onChange={(e) => handleSubObjectChange('warranty', 'description', e.target.value)}
                   />
                 </div>
@@ -1644,9 +1782,9 @@ export default function ProductWizard({ mode = 'create', productId = null }) {
                     <div className="product-image-panel__main-wrap">
                       {activePreviewImage ? (
                         activePreviewImage.endsWith('.mp4') || activePreviewImage.includes('video') ? (
-                          <video src={activePreviewImage.startsWith('/') ? `${import.meta.env.VITE_API_BASE_URL}${activePreviewImage}` : activePreviewImage} controls autoPlay muted width="100%" />
+                          <ProductVideo src={resolveMediaUrl(activePreviewImage)} />
                         ) : (
-                          <img src={activePreviewImage.startsWith('/') ? `${import.meta.env.VITE_API_BASE_URL}${activePreviewImage}` : activePreviewImage} alt={formData.product_name} />
+                          <ProductImage src={resolveMediaUrl(activePreviewImage)} alt={formData.product_name || 'Product preview'} />
                         )
                       ) : (
                         <div className="media-placeholder">No cover image uploaded</div>
@@ -1657,23 +1795,29 @@ export default function ProductWizard({ mode = 'create', productId = null }) {
                       {formData.media.cover && (
                         <button
                           className={`thumb-btn ${activePreviewImage === formData.media.cover ? 'active' : ''}`}
+                          aria-label="Show cover image"
+                          aria-pressed={activePreviewImage === formData.media.cover}
                           onClick={() => setActivePreviewImage(formData.media.cover)}
                         >
-                          <img src={formData.media.cover.startsWith('/') ? `${import.meta.env.VITE_API_BASE_URL}${formData.media.cover}` : formData.media.cover} alt="Thumb cover" />
+                          <ProductImage src={resolveMediaUrl(formData.media.cover)} alt="Cover thumbnail" />
                         </button>
                       )}
                       {formData.media.gallery.map((img, i) => (
                         <button
                           key={i}
                           className={`thumb-btn ${activePreviewImage === img ? 'active' : ''}`}
+                          aria-label={`Show gallery image ${i + 1}`}
+                          aria-pressed={activePreviewImage === img}
                           onClick={() => setActivePreviewImage(img)}
                         >
-                          <img src={img.startsWith('/') ? `${import.meta.env.VITE_API_BASE_URL}${img}` : img} alt={`Thumb gallery ${i}`} />
+                          <ProductImage src={resolveMediaUrl(img)} alt={`Gallery thumbnail ${i + 1}`} />
                         </button>
                       ))}
                       {formData.media.video && (
                         <button
                           className={`thumb-btn video-thumb ${activePreviewImage === formData.media.video ? 'active' : ''}`}
+                          aria-label="Show product video"
+                          aria-pressed={activePreviewImage === formData.media.video}
                           onClick={() => setActivePreviewImage(formData.media.video)}
                         >
                           <VideoIcon size={16} />
@@ -1685,15 +1829,20 @@ export default function ProductWizard({ mode = 'create', productId = null }) {
                   {/* Right Column: Info Panel */}
                   <div className="product-info-panel">
                     <div className="product-info-panel__availability">
-                      <span className="ap-badge ap-badge--green">In Stock</span>
+                      <span className={`ap-badge ${previewInStock ? 'ap-badge--green' : 'ap-badge--red'}`}>
+                        {previewInStock ? 'In Stock' : 'Out of Stock'}
+                      </span>
                     </div>
 
-                    <span className="prod-preview-brand">{formData.brand || 'ShopCart Brand'}</span>
-                    <h1 className="product-info-panel__name">{formData.product_name || 'My New Product'}</h1>
+                    <span className="prod-preview-brand">{formData.brand || 'HariOm Kirana Store'}</span>
+                    <h1 className="product-info-panel__name">{formData.product_name_mr || formData.product_name || 'My New Product'}</h1>
+                    {formData.product_name_mr && formData.product_name && (
+                      <p className="product-info-panel__name-english">{formData.product_name}</p>
+                    )}
 
                     <div className="product-info-panel__price-box">
                       <span className="product-info-panel__price">
-                        ₹{selectedPreviewVariant ? Number(selectedPreviewVariant.selling_price).toLocaleString('en-IN') : Number(formData.selling_price || 0).toLocaleString('en-IN')}
+                        ₹{previewPrice.toLocaleString('en-IN')}
                       </span>
                     </div>
 
@@ -1710,6 +1859,7 @@ export default function ProductWizard({ mode = 'create', productId = null }) {
                                 <button
                                   key={color}
                                   className={`pill-btn ${selectedPreviewColor === color ? 'active' : ''}`}
+                                  aria-pressed={selectedPreviewColor === color}
                                   onClick={() => setSelectedPreviewColor(color)}
                                 >
                                   {color}
@@ -1726,6 +1876,7 @@ export default function ProductWizard({ mode = 'create', productId = null }) {
                                 <button
                                   key={v.size}
                                   className={`pill-btn ${selectedPreviewVariant?.size === v.size ? 'active' : ''}`}
+                                  aria-pressed={selectedPreviewVariant?.size === v.size}
                                   onClick={() => setSelectedPreviewVariant(v)}
                                 >
                                   {v.size}

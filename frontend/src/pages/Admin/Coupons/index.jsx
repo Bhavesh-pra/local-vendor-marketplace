@@ -1,5 +1,5 @@
-import { useState, useEffect } from 'react';
-import { Tag, Plus, Check, X, Calendar, User, Eye, Edit2, AlertTriangle, ShieldAlert } from 'lucide-react';
+import { useState, useEffect, useCallback } from 'react';
+import { Tag, Plus, Check, X, Edit2, AlertTriangle, ShieldAlert } from 'lucide-react';
 import { adminService } from '../../../services/adminService.js';
 import { createCoupon, getAllCoupons, updateCoupon } from '../../../services/couponService.js';
 import { getProducts } from '../../../services/productService.js';
@@ -7,12 +7,11 @@ import { useToast } from '../../../hooks/useToast.js';
 import { useDocumentTitle } from '../../../hooks/useDocumentTitle.js';
 import { Spinner } from '../../../components/ui/Spinner/index.jsx';
 import { Button } from '../../../components/ui/Button/index.jsx';
-import { formatCurrency } from '../../../utils/formatters.js';
 import { extractErrorMessage } from '../../../utils/extractErrorMessage.js';
 import './index.css';
 
 export default function Coupons() {
-  useDocumentTitle('Coupons & Promotions — ShopCart Admin');
+  useDocumentTitle('Coupons & Promotions — Admin');
   const { showToast } = useToast();
 
   const [coupons, setCoupons] = useState([]);
@@ -41,7 +40,7 @@ export default function Coupons() {
     product_ids: []
   });
 
-  const fetchInitialData = async () => {
+  const fetchInitialData = useCallback(async () => {
     try {
       setLoading(true);
       const [couponData, categoryData, productData] = await Promise.all([
@@ -62,11 +61,11 @@ export default function Coupons() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [showToast]);
 
   useEffect(() => {
     fetchInitialData();
-  }, []);
+  }, [fetchInitialData]);
 
   const handleOpenCreate = () => {
     setFormData({
@@ -240,7 +239,6 @@ export default function Coupons() {
                 {coupons.map((coupon) => {
                   const isExpired = coupon.expiration_date && new Date(coupon.expiration_date) < new Date();
                   const isFull = coupon.usage_limit && coupon.redemption_count >= coupon.usage_limit;
-                  const hasRedemptions = coupon.redemption_count > 0;
 
                   return (
                     <tr key={coupon.coupon_id} className={coupon.status === 'inactive' ? 'admin-coupons-tr--inactive' : ''}>
@@ -343,10 +341,10 @@ export default function Coupons() {
       {/* Create / Edit Modal */}
       {showCreateModal && (
         <div className="admin-coupon-modal-backdrop">
-          <div className="admin-coupon-modal">
+          <div className="admin-coupon-modal" role="dialog" aria-modal="true" aria-labelledby="admin-coupon-modal-title">
             <div className="admin-coupon-modal__header">
-              <h3>{editingCoupon ? 'Edit Coupon Settings' : 'Create New Coupon'}</h3>
-              <button className="admin-coupon-modal__close-btn" onClick={() => setShowCreateModal(false)}>
+              <h3 id="admin-coupon-modal-title">{editingCoupon ? 'Edit Coupon Settings' : 'Create New Coupon'}</h3>
+              <button type="button" className="admin-coupon-modal__close-btn" aria-label="Close coupon form" onClick={() => setShowCreateModal(false)}>
                 <X size={20} />
               </button>
             </div>
@@ -362,8 +360,9 @@ export default function Coupons() {
 
               <div className="admin-coupon-modal__grid">
                 <div>
-                  <label>Coupon Code *</label>
+                  <label htmlFor="coupon-code">Coupon Code *</label>
                   <input
+                    id="coupon-code"
                     type="text"
                     required
                     placeholder="E.g. WELCOME10"
@@ -374,8 +373,10 @@ export default function Coupons() {
                 </div>
 
                 <div>
-                  <label>Coupon Type *</label>
+                  <label htmlFor="coupon-type">Coupon Type *</label>
                   <select
+                    id="coupon-type"
+                    required
                     value={formData.coupon_type}
                     onChange={(e) => setFormData(prev => ({ ...prev, coupon_type: e.target.value }))}
                     disabled={!!editingCoupon && editingCoupon.redemption_count > 0}
@@ -387,8 +388,9 @@ export default function Coupons() {
                 </div>
 
                 <div>
-                  <label>Discount Value *</label>
+                  <label htmlFor="coupon-discount-value">Discount Value *</label>
                   <input
+                    id="coupon-discount-value"
                     type="number"
                     required
                     min="0"
@@ -401,8 +403,9 @@ export default function Coupons() {
                 </div>
 
                 <div>
-                  <label>Minimum Order Value (₹)</label>
+                  <label htmlFor="coupon-min-order">Minimum Order Value (₹)</label>
                   <input
+                    id="coupon-min-order"
                     type="number"
                     min="0"
                     step="any"
@@ -413,8 +416,9 @@ export default function Coupons() {
                 </div>
 
                 <div>
-                  <label>Maximum Discount Amount (₹)</label>
+                  <label htmlFor="coupon-max-discount">Maximum Discount Amount (₹)</label>
                   <input
+                    id="coupon-max-discount"
                     type="number"
                     min="0"
                     step="any"
@@ -426,8 +430,9 @@ export default function Coupons() {
                 </div>
 
                 <div>
-                  <label>Global Usage Limit</label>
+                  <label htmlFor="coupon-usage-limit">Global Usage Limit</label>
                   <input
+                    id="coupon-usage-limit"
                     type="number"
                     min="1"
                     placeholder="Total allowed uses"
@@ -437,8 +442,9 @@ export default function Coupons() {
                 </div>
 
                 <div>
-                  <label>Per-User Usage Limit</label>
+                  <label htmlFor="coupon-per-user-limit">Per-User Usage Limit</label>
                   <input
+                    id="coupon-per-user-limit"
                     type="number"
                     min="1"
                     required
@@ -448,8 +454,9 @@ export default function Coupons() {
                 </div>
 
                 <div>
-                  <label>Expiration Date</label>
+                  <label htmlFor="coupon-expiration-date">Expiration Date</label>
                   <input
+                    id="coupon-expiration-date"
                     type="date"
                     value={formData.expiration_date}
                     onChange={(e) => setFormData(prev => ({ ...prev, expiration_date: e.target.value }))}
@@ -457,8 +464,9 @@ export default function Coupons() {
                 </div>
 
                 <div>
-                  <label>Campaign Status</label>
+                  <label htmlFor="coupon-status">Campaign Status</label>
                   <select
+                    id="coupon-status"
                     value={formData.status}
                     onChange={(e) => setFormData(prev => ({ ...prev, status: e.target.value }))}
                   >

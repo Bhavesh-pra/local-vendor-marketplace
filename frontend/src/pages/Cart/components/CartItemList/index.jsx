@@ -7,10 +7,8 @@ import './index.css';
  * @param {object[]} items  List of merged cart items
  * @param {function} onUpdateQuantity Callback to update item quantity
  * @param {function} onRemoveItem Callback to remove item
- * @param {function} onSaveForLater Callback to save item for later
- * @param {boolean} isSaving Indicates if save action is in progress
  */
-export function CartItemList({ items, onUpdateQuantity, onRemoveItem, onSaveForLater, isSaving }) {
+export function CartItemList({ items, onUpdateQuantity, onRemoveItem, pendingItemIds = new Set() }) {
   return (
     <div className="cart-item-list">
       {items.map((item) => (
@@ -19,8 +17,7 @@ export function CartItemList({ items, onUpdateQuantity, onRemoveItem, onSaveForL
           item={item}
           onUpdateQuantity={onUpdateQuantity}
           onRemoveItem={onRemoveItem}
-          onSaveForLater={onSaveForLater}
-          isSaving={isSaving}
+          pending={pendingItemIds.has(item.cart_item_id)}
         />
       ))}
     </div>

@@ -1,62 +1,37 @@
-import React from 'react';
-import { Calendar, Truck } from 'lucide-react';
+import { Calendar, Truck, Store } from 'lucide-react';
 import { formatCurrency } from '../../../utils/formatters.js';
 import './CheckoutDeliveryCard.css';
+import { useLanguage } from '../../../context/useLanguage.js';
 
-export function CheckoutDeliveryCard({ shipping, items = [], subtotal }) {
-  const hasFreeDeliveryProduct = items.some(item => item.free_shipping === 1);
-  const isFree = shipping === 0;
-
-  // Calculate amount needed to get free shipping
-  const remainingForFree = 1000 - (subtotal || 0);
+export function CheckoutDeliveryCard({ summary, fulfillmentMethod }) {
+  const { t } = useLanguage();
+  if (fulfillmentMethod === 'pickup') {
+    return (
+      <div className="checkout-delivery-card">
+        <div className="checkout-delivery-card__header"><Store size={18} /><h4 className="checkout-delivery-card__title">{t('storePickupLabel')}</h4></div>
+        <p className="checkout-delivery-card__delivery-subtext">{t('pickupSummary')}</p>
+      </div>
+    );
+  }
 
   return (
     <div className="checkout-delivery-card">
-      <div className="checkout-delivery-card__header">
-        <Truck className="checkout-delivery-card__icon-truck" size={18} />
-        <h4 className="checkout-delivery-card__title">Delivery Information</h4>
-      </div>
-
-      <div className="checkout-delivery-card__body">
-        {/* Estimated delivery row */}
-        <div className="checkout-delivery-card__row">
-          <Calendar className="checkout-delivery-card__icon" size={16} />
-          <div>
-            <span className="checkout-delivery-card__label">Estimated Delivery</span>
-            <span className="checkout-delivery-card__value">2 – 4 business days</span>
-            <p className="checkout-delivery-card__delivery-subtext">
-              Orders are usually delivered within 2–4 business days. Tracking details will be available after order placement.
-            </p>
-          </div>
+      <div className="checkout-delivery-card__header"><Truck size={18} /><h4 className="checkout-delivery-card__title">{t('deliveryEstimate')}</h4></div>
+      {summary?.delivery_distance_km != null ? (
+        <div className="checkout-delivery-card__body">
+          <div className="checkout-delivery-card__row"><Calendar size={16} /><div>
+            <span className="checkout-delivery-card__label">{t('roadDistance')}</span>
+            <span className="checkout-delivery-card__value">{t('deliveryDistance').replace('{village}', summary.delivery_village || '').replace('{distance}', Number(summary.delivery_distance_km).toFixed(2))}</span>
+          </div></div>
+          <div className="checkout-delivery-card__row"><div>
+            <span className="checkout-delivery-card__label">{t('deliveryEstimate')}</span>
+            <span className="checkout-delivery-card__value">{t('deliveryBaseFee')}: {formatCurrency(summary.delivery_base_fee)} + {summary.delivery_extra_km} × {formatCurrency(summary.delivery_extra_km_rate)} ({formatCurrency(summary.delivery_extra_fee)})</span>
+            <span className="checkout-delivery-card__value">{t('basketDeliveryDiscount')}: −{formatCurrency(summary.delivery_discount_amount)}</span>
+            <span className="checkout-delivery-card__value"><strong>{t('deliveryFeeAfterDiscount')}: {formatCurrency(summary.shipping_fee)}</strong></span>
+          </div></div>
+          {summary.delivery_run_time && <p className="checkout-delivery-card__delivery-subtext">{summary.delivery_run_date} · {summary.delivery_run_time.slice(0, 5)} · {t('orderCutoffNotice')}</p>}
         </div>
-
-        {/* Shipping charges row */}
-        <div className="checkout-delivery-card__row">
-          <div className="checkout-delivery-card__shipping-wrap">
-            <span className="checkout-delivery-card__label">Shipping Charges</span>
-            
-            {isFree ? (
-              <div className="checkout-shipping-badge checkout-shipping-badge--free">
-                <span className="checkout-shipping-badge__text">✓ Free shipping applied</span>
-                {hasFreeDeliveryProduct && (
-                  <span className="checkout-shipping-badge__sub"> (Unlocked by an eligible product)</span>
-                )}
-              </div>
-            ) : (
-              <div className="checkout-shipping-badge checkout-shipping-badge--paid">
-                <span className="checkout-shipping-badge__text">
-                  Shipping Charge: <strong>{formatCurrency(shipping)}</strong>
-                </span>
-                {remainingForFree > 0 && (
-                  <span className="checkout-shipping-badge__sub">
-                    {' • '}Add <strong>{formatCurrency(remainingForFree)}</strong> more for free delivery
-                  </span>
-                )}
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
+      ) : <p className="checkout-delivery-card__delivery-subtext">{t('chooseVillageForFee')}</p>}
     </div>
   );
 }

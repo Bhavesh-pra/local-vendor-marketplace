@@ -24,7 +24,6 @@
   border-radius: var(--radius-full);
   color: var(--color-text-heading);
   font-size: var(--font-size-base);
-  outline: none;
   transition:
     border-color var(--duration-fast) var(--easing-out),
     box-shadow   var(--duration-fast) var(--easing-out);

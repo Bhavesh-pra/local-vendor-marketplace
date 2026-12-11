@@ -1,11 +1,13 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate, useLocation, Navigate, Link } from 'react-router-dom';
 import { PageLayout } from '../../components/layout/PageLayout/index.jsx';
 import { InputField } from '../../components/ui/InputField/index.jsx';
 import { Button } from '../../components/ui/Button/index.jsx';
 import { useAuth } from '../../hooks/useAuth.js';
+import { useLanguage } from '../../context/useLanguage.js';
 import { useToast } from '../../hooks/useToast.js';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle.js';
+import { Eye, EyeOff } from 'lucide-react';
 import { login } from '../../services/authService.js';
 import { ROUTES } from '../../constants/routes.js';
 import { validateEmail, validatePassword } from '../../utils/validators.js';
@@ -17,11 +19,11 @@ import './index.css';
  * and redirects to the page the user tried to access or the Home page.
  */
 export default function Login() {
-  useDocumentTitle('Sign In');
-
   const navigate = useNavigate();
   const location = useLocation();
   const { isAuthenticated, setUser } = useAuth();
+  const { language, t } = useLanguage();
+  useDocumentTitle(t('signInTitle'));
   const { showToast } = useToast();
 
   const [formData, setFormData] = useState({
@@ -31,6 +33,12 @@ export default function Login() {
   const [errors, setErrors] = useState({});
   const [submitting, setSubmitting] = useState(false);
   const [backendError, setBackendError] = useState(null);
+  const [showPassword, setShowPassword] = useState(false);
+
+  useEffect(() => {
+    setErrors({});
+    setBackendError(null);
+  }, [language]);
 
   // Redirect destination after successful login
   const from = location.state?.from?.pathname || ROUTES.HOME;
@@ -54,10 +62,10 @@ export default function Login() {
     // Validate
     const formErrors = {};
     const emailErr = validateEmail(formData.email);
-    if (emailErr) formErrors.email = emailErr;
+    if (emailErr) formErrors.email = emailErr.includes('required') ? t('emailRequired') : t('invalidEmail');
 
     const passErr = validatePassword(formData.password);
-    if (passErr) formErrors.password = passErr;
+    if (passErr) formErrors.password = passErr.includes('required') ? t('passwordRequired') : t('passwordTooShort');
 
     if (Object.keys(formErrors).length > 0) {
       setErrors(formErrors);
@@ -80,7 +88,12 @@ export default function Login() {
         refreshToken: data.refreshToken,
       });
 
-      showToast('success', `Welcome back, ${data.username}!`);
+      const greeting = language === 'mr'
+        ? `पुन्हा स्वागत आहे, ${data.username}!`
+        : language === 'hi'
+          ? `वापसी पर स्वागत है, ${data.username}!`
+          : `Welcome back, ${data.username}!`;
+      showToast('success', greeting);
       const target = data.role === 'admin' ? ROUTES.ADMIN : (from === ROUTES.HOME ? ROUTES.HOME : from);
       navigate(target, { replace: true });
     } catch (err) {
@@ -96,8 +109,8 @@ export default function Login() {
       <div className="login-page">
         <div className="login-page__card">
           <header className="login-page__header">
-            <h1 className="login-page__title">Sign In</h1>
-            <p className="login-page__subtitle">Welcome back to ShopCart</p>
+            <h1 className="login-page__title">{t('signInTitle')}</h1>
+            <p className="login-page__subtitle">{t('welcomeBack')}</p>
           </header>
 
           {backendError && (
@@ -110,7 +123,7 @@ export default function Login() {
             {/* Email field */}
             <InputField
               id="email"
-              label="Email Address"
+              label={t('email')}
               type="email"
               autoComplete="email"
               placeholder="you@example.com"
@@ -122,18 +135,34 @@ export default function Login() {
             />
 
             {/* Password field */}
-            <InputField
-              id="password"
-              label="Password"
-              type="password"
-              autoComplete="current-password"
-              placeholder="••••••••"
-              value={formData.password}
-              onChange={handleInputChange}
-              error={errors.password}
-              required
-              disabled={submitting}
-            />
+            <div className="login-page__password-field">
+              <InputField
+                id="password"
+                className="login-page__password-input"
+                label={t('password')}
+                type={showPassword ? 'text' : 'password'}
+                autoComplete="current-password"
+                placeholder="••••••••"
+                value={formData.password}
+                onChange={handleInputChange}
+                error={errors.password}
+                required
+                disabled={submitting}
+              />
+              <button
+                type="button"
+                className="login-page__password-toggle"
+                aria-label={showPassword
+                  ? (language === 'mr' ? 'पासवर्ड लपवा' : language === 'hi' ? 'पासवर्ड छिपाएँ' : 'Hide password')
+                  : (language === 'mr' ? 'पासवर्ड दाखवा' : language === 'hi' ? 'पासवर्ड दिखाएँ' : 'Show password')}
+                aria-pressed={showPassword}
+                aria-controls="password"
+                onClick={() => setShowPassword((visible) => !visible)}
+                disabled={submitting}
+              >
+                {showPassword ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
+              </button>
+            </div>
 
             <Button
               type="submit"
@@ -142,15 +171,15 @@ export default function Login() {
               className="login-page__submit-btn"
               loading={submitting}
             >
-              Sign In
+              {t('signInTitle')}
             </Button>
           </form>
 
           <footer className="login-page__footer">
             <p className="login-page__footer-text">
-              Don't have an account?{' '}
+              {t('noAccount')}{' '}
               <Link to={ROUTES.REGISTER} className="login-page__link">
-                Sign Up
+                {t('signUp')}
               </Link>
             </p>
           </footer>

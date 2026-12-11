@@ -1,10 +1,23 @@
-import React from 'react';
+import { useLanguage } from '../../../context/useLanguage.js';
 import './ReturnTimeline.css';
 
 const getTimelineSteps = (requestType) => {
   return requestType === 'return'
-    ? ['Requested', 'Approved', 'Pickup Scheduled', 'Picked Up', 'Received', 'Refunded', 'Completed']
-    : ['Requested', 'Approved', 'Pickup Scheduled', 'Picked Up', 'Received', 'Replacement Shipped', 'Completed'];
+    ? ['returnStatusRequested', 'returnStatusApproved', 'returnStatusPickupScheduled', 'returnStatusPickedUp', 'returnStatusReceived', 'returnStatusRefunded', 'returnStatusCompleted']
+    : ['returnStatusRequested', 'returnStatusApproved', 'returnStatusPickupScheduled', 'returnStatusPickedUp', 'returnStatusReceived', 'returnStatusReplacementShipped', 'returnStatusCompleted'];
+};
+
+const STATUS_KEYS = {
+  REQUESTED: 'returnStatusRequested',
+  APPROVED: 'returnStatusApproved',
+  PICKUP_SCHEDULED: 'returnStatusPickupScheduled',
+  PICKED_UP: 'returnStatusPickedUp',
+  RECEIVED: 'returnStatusReceived',
+  REFUNDED: 'returnStatusRefunded',
+  REFUND_COMPLETED: 'returnStatusCompleted',
+  REPLACEMENT_SHIPPED: 'returnStatusReplacementShipped',
+  REPLACEMENT_COMPLETED: 'returnStatusCompleted',
+  REJECTED: 'returnStatusRejected',
 };
 
 const getStatusStepIndex = (status, requestType) => {
@@ -19,16 +32,18 @@ const getStatusStepIndex = (status, requestType) => {
 };
 
 export default function ReturnTimeline({ status, requestType, adminNotes }) {
+  const { t } = useLanguage();
   const { index: currentStepIndex, isRejected } = getStatusStepIndex(status, requestType);
   const steps = getTimelineSteps(requestType);
+  const statusKey = STATUS_KEYS[status] || 'returnStatusRequested';
 
   return (
     <div className="return-timeline">
       <div className="return-timeline__header">
         <span className="return-timeline__status-badge">
-          {requestType === 'return' ? 'Return' : 'Replacement'}:{' '}
+          {t(requestType === 'return' ? 'requestReturn' : 'requestReplacement')}:{' '}
           <strong className={isRejected ? 'text-danger' : 'text-primary'}>
-            {status.replace('_', ' ')}
+            {t(statusKey)}
           </strong>
         </span>
       </div>
@@ -52,7 +67,7 @@ export default function ReturnTimeline({ status, requestType, adminNotes }) {
                 </div>
                 <div className="return-timeline__step-content">
                   <span className="return-timeline__step-title">
-                    {isStepRejected ? 'Rejected' : step}
+                    {t(isStepRejected ? 'returnStatusRejected' : step)}
                   </span>
                 </div>
               </li>
@@ -63,7 +78,7 @@ export default function ReturnTimeline({ status, requestType, adminNotes }) {
 
       {adminNotes && (
         <div className="return-timeline__notes">
-          <span className="return-timeline__notes-label">Remarks:</span>
+          <span className="return-timeline__notes-label">{t('returnRemarks')}:</span>
           <p className="return-timeline__notes-text">{adminNotes}</p>
         </div>
       )}

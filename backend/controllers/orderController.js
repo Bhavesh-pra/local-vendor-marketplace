@@ -1,5 +1,9 @@
 const { validateCouponAndCalculateDiscount } = require('../services/couponService');
 const { createNotification } = require('../services/notificationService');
+const { sendExpoPush } = require('../services/expoPushService');
+const { indiaDateOffset } = require('../services/indiaDate');
+const { getCheckoutSettings, isOnlineGatewayConfigured } = require('../services/checkoutSettings');
+const withDbContext = (database, callback) => database.withContext ? database.withContext(callback) : callback();
 
 const createOrderController = (database, sendOrderEmail) => ({
   getMyOrders: async (req, res) => {
@@ -13,6 +17,8 @@ const createOrderController = (database, sendOrderEmail) => ({
           o.subtotal_amount AS subtotal, 
           o.total_amount,
           o.payment_method,
+          o.payment_mode,
+          o.fulfillment_method,
           SUM(oi.quantity) AS item_count,
           (
             SELECT p.product_name 
@@ -57,7 +63,7 @@ const createOrderController = (database, sendOrderEmail) => ({
         return res.status(403).json({ message: 'Forbidden' });
       }
       const items = await database.all(
-        `SELECT oi.*, pv.product_id, pv.size, pv.color, p.product_name, p.image_url
+        `SELECT oi.*, pv.product_id, pv.size, pv.color, p.product_name, p.product_name_mr, p.image_url
          FROM order_items oi
          JOIN product_variants pv ON oi.variant_id = pv.variant_id
          JOIN products p ON pv.product_id = p.product_id
@@ -97,11 +103,12 @@ const createOrderController = (database, sendOrderEmail) => ({
         return res.status(400).json({ message: 'Order cannot be cancelled at its current status: ' + order.status });
       }
 
+      await withDbContext(database, async () => {
       await database.run('BEGIN TRANSACTION');
       try {
         await database.run(
           `UPDATE orders 
-           SET status = 'cancelled', updated_at = datetime('now') 
+           SET status = 'cancelled', updated_at = CURRENT_TIMESTAMP
            WHERE order_id = ?`,
           [id]
         );
@@ -137,14 +144,14 @@ const createOrderController = (database, sendOrderEmail) => ({
 
           await database.run(
             `UPDATE inventory 
-             SET available_stock = ?, updated_at = datetime('now') 
+             SET available_stock = ?, updated_at = CURRENT_TIMESTAMP
              WHERE variant_id = ?`,
             [new_quantity, item.variant_id]
           );
 
           await database.run(
             `INSERT INTO inventory_movements (variant_id, actor_user_id, movement_type, quantity_change, previous_quantity, new_quantity, notes, created_at)
-             VALUES (?, ?, 'ORDER_CANCELLATION_RESTOCK', ?, ?, ?, ?, datetime('now'))`,
+             VALUES (?, ?, 'ORDER_CANCELLATION_RESTOCK', ?, ?, ?, ?, CURRENT_TIMESTAMP)`,
             [item.variant_id, req.userId, item.quantity, previous_quantity, new_quantity, `Order cancelled: ${order.order_number}`]
           );
         }
@@ -155,28 +162,62 @@ const createOrderController = (database, sendOrderEmail) => ({
         await database.run('ROLLBACK');
         throw txErr;
       }
+      });
     } catch (err) {
       res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
 
   placeOrder: async (request, response) => {
-    const { name, email, address, phone, paymentMethod, cart_id, coupon_code, notes } = request.body;
+    const {
+      name, email, address, phone, paymentMethod, cart_id, coupon_code, notes,
+      fulfillment_method = 'delivery', delivery_area_id, delivery_village,
+      delivery_landmark, delivery_pincode, delivery_run_id, delivery_run_date,
+      substitution_preference = 'contact_first',
+    } = request.body;
 
     if (!cart_id) {
       return response.status(400).json({ message: 'cart_id is required.' });
     }
 
-    if (!name || !email || !address || !paymentMethod) {
-      return response.status(400).json({ message: 'Missing required fields: name, email, address, paymentMethod' });
+    if (!name || !paymentMethod) {
+      return response.status(400).json({ message: 'Customer name and payment method are required.' });
+    }
+    const customerEmail = typeof email === 'string' ? email.trim() : '';
+    if (email != null && email !== '' && (typeof email !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerEmail))) {
+      return response.status(400).json({ message: 'Enter a valid email address or leave it blank.' });
+    }
+    if (!['delivery', 'pickup'].includes(fulfillment_method)) {
+      return response.status(400).json({ message: 'Choose delivery or store pickup.' });
+    }
+    if (!['contact_first', 'no_substitutes'].includes(substitution_preference)) {
+      return response.status(400).json({ message: 'Choose a valid substitution preference.' });
+    }
+    if (fulfillment_method === 'delivery' && (!delivery_area_id || !/^\d{6}$/.test(String(delivery_pincode || '')))) {
+      return response.status(400).json({ message: 'Choose a delivery village and enter its 6-digit pincode.' });
     }
 
-    const validMethods = ['Cash', 'COD', 'UPI', 'CARD'];
+    const validMethods = ['Cash', 'COD', 'UPI', 'CARD', 'UDHARI'];
     if (!validMethods.includes(paymentMethod)) {
-      return response.status(400).json({ message: 'Invalid payment method. Accepted: COD, UPI, CARD' });
+      return response.status(400).json({ message: 'Invalid payment method. Accepted: COD, UPI, CARD, UDHARI' });
+    }
+
+    let udhariCustomer = null;
+    if (paymentMethod === 'UDHARI') {
+      udhariCustomer = await database.get('SELECT store_customer_id FROM store_customers WHERE user_id=? AND udhari_enabled=1', [request.userId]);
+      if (!udhariCustomer) return response.status(403).json({ message: 'Udhari is available only after the shop owner approves your account.' });
     }
 
     try {
+      const checkoutSettings = await withDbContext(database, () => getCheckoutSettings(database));
+      if (['Cash', 'COD'].includes(paymentMethod) && !checkoutSettings.codEnabled) {
+        return response.status(400).json({ message: 'Cash payment is currently unavailable. Choose another payment method.' });
+      }
+      if (['UPI', 'CARD'].includes(paymentMethod)
+        && (!checkoutSettings.onlinePaymentsEnabled || !isOnlineGatewayConfigured())) {
+        return response.status(400).json({ message: 'Online payment is currently unavailable. Please choose cash payment.' });
+      }
+
       const activeCart = await database.get(
         `SELECT cart_id FROM cart WHERE cart_id = ? AND user_id = ? AND status = 'active'`,
         [cart_id, request.userId]
@@ -188,7 +229,7 @@ const createOrderController = (database, sendOrderEmail) => ({
 
       const cartItems = await database.all(`
         SELECT ci.variant_id, ci.quantity, ci.unit_price,
-               p.product_name, p.product_id, p.supplier_id,
+               p.product_name, p.product_id, p.supplier_id, p.sku AS product_sku,
                i.available_stock, pv.sku, p.product_status, pv.status AS variant_status,
                COALESCE(pv.price_override, p.selling_price) AS current_price,
                IFNULL(ps.free_shipping, 0) AS free_shipping
@@ -205,6 +246,9 @@ const createOrderController = (database, sendOrderEmail) => ({
       }
 
       for (const item of cartItems) {
+        if (String(item.product_sku || '').startsWith('DEMO-GROCERY-')) {
+          return response.status(409).json({ message: 'This demo catalog is for preview only; ordering is disabled.' });
+        }
         if (item.product_status !== 'active' || item.variant_status !== 'active') return response.status(409).json({ message: 'A product in your cart is no longer available.' });
         if (Number(item.unit_price) !== Number(item.current_price)) return response.status(409).json({ message: 'A product price changed. Remove and re-add it to confirm the new price.' });
         if (!Number.isInteger(item.quantity) || item.quantity < 1) {
@@ -221,7 +265,27 @@ const createOrderController = (database, sendOrderEmail) => ({
 
       // ─── Pricing & Coupon calculations (Phase 5F) ──────────────────────
       const { calculateOrderSummary } = require('../services/pricingService');
-      const summaryResult = await calculateOrderSummary(database, request.userId, coupon_code);
+      const deliveryInput = {
+        fulfillment_method,
+        delivery_area_id,
+        pincode: delivery_pincode,
+        delivery_run: { delivery_run_id, date: delivery_run_date },
+      };
+      const summaryResult = await calculateOrderSummary(database, request.userId, coupon_code, deliveryInput);
+      if (fulfillment_method === 'delivery' && String(delivery_pincode) !== String(summaryResult.delivery_pincode)) {
+        return response.status(400).json({ message: 'Pincode does not match the selected delivery village.' });
+      }
+      if (fulfillment_method === 'delivery' && summaryResult.run_shifted) {
+        return response.status(409).json({
+          message: 'That delivery run has closed. Review and confirm the next available run.',
+          code: 'DELIVERY_RUN_SHIFTED',
+          delivery_run: {
+            delivery_run_id: summaryResult.delivery_run_id,
+            date: summaryResult.delivery_run_date,
+            time: summaryResult.delivery_run_time,
+          },
+        });
+      }
       if (coupon_code && !summaryResult.coupon_valid) {
         return response.status(400).json({ message: summaryResult.coupon_message });
       }
@@ -241,37 +305,70 @@ const createOrderController = (database, sendOrderEmail) => ({
       const seq = String(Math.floor(Math.random() * 1000000)).padStart(6, '0');
       const orderNumber = `ORD-${dateStr}-${seq}`;
       const dbMethod = ['UPI', 'CARD'].includes(paymentMethod) ? paymentMethod : 'COD';
+      const paymentMode = paymentMethod === 'UDHARI' ? 'udhari' : 'standard';
 
+      await withDbContext(database, async () => {
       await database.run('BEGIN TRANSACTION');
       try {
         const consumed = await database.run("UPDATE cart SET status = 'converted' WHERE cart_id = ? AND user_id = ? AND status = 'active'", [activeCart.cart_id, request.userId]);
         if (consumed.changes !== 1) throw new Error('This cart has already been ordered.');
         const createOrderQuery = `
           INSERT INTO orders
-            (user_id, order_number, status, payment_method, payment_status,
+            (user_id, order_number, status, payment_method, payment_status, payment_mode,
              subtotal_amount, shipping_amount, tax_amount, total_amount,
              customer_name, customer_email, address_line_1, customer_phone,
-             coupon_id, discount_amount, coupon_code_snapshot, notes)
-          VALUES (?, ?, 'pending', ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             coupon_id, discount_amount, coupon_code_snapshot, notes,
+             fulfillment_method, delivery_area_id, delivery_village, delivery_landmark, delivery_pincode,
+             delivery_distance_km, delivery_extra_km_rate, delivery_base_fee, delivery_extra_km,
+             delivery_extra_fee, delivery_discount_amount, delivery_discount_tier_id,
+             delivery_fee_before_discount, delivery_run_id, delivery_run_date, delivery_run_time,
+             substitution_preference)
+          VALUES (?, ?, 'pending', ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `;
+        const savedAddress = fulfillment_method === 'pickup'
+          ? null
+          : (address || [summaryResult.delivery_village, delivery_landmark, summaryResult.delivery_pincode].filter(Boolean).join(', '));
         const result = await database.run(createOrderQuery, [
           request.userId,
           orderNumber,
           dbMethod,
+          paymentMode,
           subtotal,
           shipping,
           tax,
           total,
           name,
-          email,
-          address,
+          customerEmail,
+          savedAddress,
           phone || '',
           appliedCouponId,
           discountAmount,
           couponCodeSnapshot,
-          typeof notes === 'string' ? notes.trim().slice(0, 2000) : null
+          typeof notes === 'string' ? notes.trim().slice(0, 2000) : null,
+          fulfillment_method,
+          summaryResult.delivery_area_id,
+          summaryResult.delivery_village,
+          fulfillment_method === 'delivery' ? String(delivery_landmark || '').trim().slice(0, 200) : null,
+          summaryResult.delivery_pincode,
+          summaryResult.delivery_distance_km,
+          summaryResult.delivery_extra_km_rate,
+          summaryResult.delivery_base_fee,
+          summaryResult.delivery_extra_km,
+          summaryResult.delivery_extra_fee,
+          summaryResult.delivery_discount_amount,
+          summaryResult.delivery_discount_tier_id,
+          summaryResult.delivery_fee_before_discount,
+          summaryResult.delivery_run_id,
+          summaryResult.delivery_run_date,
+          summaryResult.delivery_run_time,
+          substitution_preference,
         ]);
         const order_id = result.lastID;
+
+        if (paymentMode === 'udhari') {
+          await database.run(`INSERT INTO udhari_entries (store_customer_id,entry_type,amount,entry_date,due_date,note,reference,created_by)
+            VALUES (?,'debit',?,?,?,?,?,?)`, [udhariCustomer.store_customer_id, total, indiaDateOffset(), indiaDateOffset(30), `Order ${orderNumber}`, orderNumber, request.userId]);
+        }
 
         // Insert event record
         await database.run(
@@ -312,7 +409,7 @@ const createOrderController = (database, sendOrderEmail) => ({
 
           const invResult = await database.run(
             `UPDATE inventory
-             SET available_stock = available_stock - ?, updated_at = datetime('now')
+             SET available_stock = available_stock - ?, updated_at = CURRENT_TIMESTAMP
              WHERE variant_id = ? AND available_stock >= ?`,
             [item.quantity, item.variant_id, item.quantity]
           );
@@ -323,7 +420,7 @@ const createOrderController = (database, sendOrderEmail) => ({
           // Log Inventory Movement
           await database.run(
             `INSERT INTO inventory_movements (variant_id, actor_user_id, movement_type, quantity_change, previous_quantity, new_quantity, notes, created_at)
-             VALUES (?, ?, 'ORDER_SALE', ?, ?, ?, ?, datetime('now'))`,
+             VALUES (?, ?, 'ORDER_SALE', ?, ?, ?, ?, CURRENT_TIMESTAMP)`,
             [item.variant_id, request.userId || 1, -item.quantity, previous_quantity, new_quantity, `Order placed: ${orderNumber}`]
           );
 
@@ -384,17 +481,23 @@ const createOrderController = (database, sendOrderEmail) => ({
         }
 
         await database.run('DELETE FROM cart_items WHERE cart_id = ?', [activeCart.cart_id]);
-        await database.run("UPDATE cart SET status = 'converted', updated_at = datetime('now') WHERE cart_id = ?", [activeCart.cart_id]);
+        await database.run("UPDATE cart SET status = 'converted', updated_at = CURRENT_TIMESTAMP WHERE cart_id = ?", [activeCart.cart_id]);
 
         await database.run('COMMIT');
 
         try {
-          await sendOrderEmail(orderNumber, name, email, address, dbMethod, emailItems, total, phone || '');
+          await sendOrderEmail(orderNumber, name, customerEmail, address, dbMethod, emailItems, total, phone || '');
         } catch (emailErr) {
           console.error('Email notification failed (order preserved):', emailErr.message);
         }
+        await sendExpoPush(database,request.userId,{title:'तुमची ऑर्डर मिळाली आहे',body:`ऑर्डर ${orderNumber} दुकानाला मिळाली आहे.`,data:{order_id,screen:'orders'}});
 
-        const orderResponse = { message: 'Order placed successfully', order_id, order_number: orderNumber };
+        const orderResponse = {
+          message: 'Order placed successfully', order_id, order_number: orderNumber,
+          fulfillment_method,
+          delivery_run_date: summaryResult.delivery_run_date,
+          delivery_run_time: summaryResult.delivery_run_time,
+        };
         if (appliedCouponId) {
           orderResponse.discount_amount = discountAmount;
         }
@@ -403,7 +506,12 @@ const createOrderController = (database, sendOrderEmail) => ({
         await database.run('ROLLBACK');
         throw txErr;
       }
+      });
     } catch (err) {
+      if (err.code) {
+        const status = err.code === 'DELIVERY_NOT_CONFIGURED' ? 409 : 400;
+        return response.status(status).json({ message: err.message, code: err.code });
+      }
       response.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
@@ -423,13 +531,13 @@ const createOrderController = (database, sendOrderEmail) => ({
         return res.status(403).json({ message: 'Unauthorized access to order' });
       }
       
-      if (request_type === 'cancel' && !['pending', 'processing'].includes(order.status)) {
+      if (request_type === 'cancel' && !['pending', 'confirmed', 'processing'].includes(order.status)) {
         return res.status(400).json({ message: 'Order cannot be cancelled at its current status: ' + order.status });
       }
-      if (request_type === 'return' && order.status !== 'delivered') {
+      if (request_type === 'return' && !['completed', 'delivered'].includes(order.status)) {
         return res.status(400).json({ message: 'Only delivered orders can be returned' });
       }
-      if (request_type === 'replacement' && order.status !== 'delivered') {
+      if (request_type === 'replacement' && !['completed', 'delivered'].includes(order.status)) {
         return res.status(400).json({ message: 'Only delivered orders can be replaced' });
       }
 

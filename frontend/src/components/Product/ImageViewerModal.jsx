@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
+import { useLanguage } from '../../context/useLanguage.js';
 import './ImageViewerModal.css';
 
 const ZOOM_LEVELS = [
@@ -16,16 +17,33 @@ const ZOOM_LEVELS = [
  * @param {Function} onClose       Called when viewer should close
  */
 export default function ImageViewerModal({ assets, initialIndex = 0, onClose }) {
+  const { t } = useLanguage();
   const [currentIndex, setCurrentIndex] = useState(initialIndex);
   const [zoomLevel, setZoomLevel] = useState('fit');
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [isDragging, setIsDragging] = useState(false);
   const dragStart = useRef(null);
   const containerRef = useRef(null);
+  const backdropRef = useRef(null);
+  const previousFocusRef = useRef(null);
 
   const currentAsset = assets[currentIndex];
   const scale = zoomLevel === 'fit' ? 1 : zoomLevel;
   const isPanned = zoomLevel !== 'fit' && zoomLevel > 1;
+
+  const goNext = useCallback(() => {
+    if (currentIndex < assets.length - 1) {
+      setCurrentIndex(prev => prev + 1);
+      setZoomLevel('fit');
+    }
+  }, [currentIndex, assets.length]);
+
+  const goPrev = useCallback(() => {
+    if (currentIndex > 0) {
+      setCurrentIndex(prev => prev - 1);
+      setZoomLevel('fit');
+    }
+  }, [currentIndex]);
 
   // Reset pan when zoom or image changes
   useEffect(() => {
@@ -41,27 +59,41 @@ export default function ImageViewerModal({ assets, initialIndex = 0, onClose }) 
     };
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  }, [currentIndex, assets.length]);
+  }, [goNext, goPrev, onClose]);
 
-  // Prevent background scroll
+  // Keep keyboard focus inside the modal and return it to the zoom control on close.
   useEffect(() => {
+    previousFocusRef.current = document.activeElement;
     document.body.style.overflow = 'hidden';
-    return () => { document.body.style.overflow = ''; };
+    backdropRef.current?.querySelector('.ivm-close-btn')?.focus();
+
+    const handleFocusTrap = (event) => {
+      if (event.key !== 'Tab' || !backdropRef.current) return;
+      const focusable = Array.from(backdropRef.current.querySelectorAll(
+        'button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])'
+      ));
+      if (focusable.length === 0) {
+        event.preventDefault();
+        return;
+      }
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && (document.activeElement === first || !backdropRef.current.contains(document.activeElement))) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && (document.activeElement === last || !backdropRef.current.contains(document.activeElement))) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener('keydown', handleFocusTrap);
+
+    return () => {
+      document.removeEventListener('keydown', handleFocusTrap);
+      document.body.style.overflow = '';
+      if (previousFocusRef.current instanceof HTMLElement) previousFocusRef.current.focus();
+    };
   }, []);
-
-  const goNext = useCallback(() => {
-    if (currentIndex < assets.length - 1) {
-      setCurrentIndex(prev => prev + 1);
-      setZoomLevel('fit');
-    }
-  }, [currentIndex, assets.length]);
-
-  const goPrev = useCallback(() => {
-    if (currentIndex > 0) {
-      setCurrentIndex(prev => prev - 1);
-      setZoomLevel('fit');
-    }
-  }, [currentIndex]);
 
   // Mouse wheel zoom
   const handleWheel = (e) => {
@@ -96,7 +128,7 @@ export default function ImageViewerModal({ assets, initialIndex = 0, onClose }) 
 
   // Touch pinch-to-zoom (simplified: double-tap to toggle)
   const lastTap = useRef(0);
-  const handleTouchEnd = (e) => {
+  const handleTouchEnd = () => {
     const now = Date.now();
     if (now - lastTap.current < 300) {
       // Double tap
@@ -117,7 +149,11 @@ export default function ImageViewerModal({ assets, initialIndex = 0, onClose }) 
 
   return (
     <div
+      ref={backdropRef}
       className="ivm-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label={`${currentAsset.alt || t('productImage')} — ${t('imageViewer')}`}
       onClick={handleBackdropClick}
       onMouseMove={handleMouseMove}
       onMouseUp={handleMouseUp}
@@ -132,21 +168,23 @@ export default function ImageViewerModal({ assets, initialIndex = 0, onClose }) 
             <button
               key={z.label}
               className={`ivm-zoom-btn ${zoomLevel === z.value ? 'active' : ''}`}
+              aria-label={t(z.value === 'fit' ? 'zoomToFit' : `zoomTo${z.label.replace('%', '')}`)}
+              aria-pressed={zoomLevel === z.value}
               onClick={() => setZoomLevel(z.value)}
             >
-              {z.label}
+              {z.value === 'fit' ? t('zoomFitShort') : z.label}
             </button>
           ))}
           <button
             className="ivm-zoom-btn ivm-reset-btn"
             onClick={() => { setZoomLevel('fit'); setPan({ x: 0, y: 0 }); }}
-            title="Reset zoom"
+            aria-label={t('resetZoom')}
           >
             ↺
           </button>
         </div>
 
-        <button className="ivm-close-btn" onClick={onClose} aria-label="Close viewer">✕</button>
+        <button className="ivm-close-btn" onClick={onClose} aria-label={t('closeImageViewer')}>✕</button>
       </div>
 
       {/* Main Image */}
@@ -161,6 +199,8 @@ export default function ImageViewerModal({ assets, initialIndex = 0, onClose }) 
           src={currentAsset.url}
           alt={currentAsset.alt}
           className="ivm-main-img"
+          width="800"
+          height="800"
           style={imageStyle}
           draggable={false}
         />
@@ -173,13 +213,13 @@ export default function ImageViewerModal({ assets, initialIndex = 0, onClose }) 
             className="ivm-nav-btn ivm-nav-prev"
             onClick={goPrev}
             disabled={currentIndex === 0}
-            aria-label="Previous image"
+            aria-label={t('previousImage')}
           >‹</button>
           <button
             className="ivm-nav-btn ivm-nav-next"
             onClick={goNext}
             disabled={currentIndex === assets.length - 1}
-            aria-label="Next image"
+            aria-label={t('nextImage')}
           >›</button>
         </>
       )}
@@ -193,7 +233,7 @@ export default function ImageViewerModal({ assets, initialIndex = 0, onClose }) 
               className={`ivm-thumb ${idx === currentIndex ? 'active' : ''}`}
               onClick={() => { setCurrentIndex(idx); setZoomLevel('fit'); }}
             >
-              <img src={asset.url} alt={asset.alt} />
+              <img src={asset.url} alt={asset.alt} width="80" height="80" loading="lazy" />
             </button>
           ))}
         </div>

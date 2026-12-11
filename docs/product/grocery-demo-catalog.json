@@ -1,0 +1,22 @@
+{
+  "mode": "demo",
+  "ordering_enabled": false,
+  "notice": "Illustrative prices and stock only. Not available for purchase.",
+  "products": [
+    {"name":"Whole Wheat Atta","name_mr":"गव्हाचे पीठ","category":"Flours","packs":["1 kg","5 kg"],"demo_prices":[55,250],"demo_stock":[24,12]},
+    {"name":"Everyday Rice","name_mr":"तांदूळ","category":"Rice & Grains","packs":["1 kg","5 kg"],"demo_prices":[65,300],"demo_stock":[30,15]},
+    {"name":"Basmati Rice","name_mr":"बासमती तांदूळ","category":"Rice & Grains","packs":["1 kg","2 kg"],"demo_prices":[120,230],"demo_stock":[18,10]},
+    {"name":"Toor Dal","name_mr":"तूर डाळ","category":"Pulses","packs":["500 g","1 kg"],"demo_prices":[75,145],"demo_stock":[22,16]},
+    {"name":"Moong Dal","name_mr":"मूग डाळ","category":"Pulses","packs":["500 g","1 kg"],"demo_prices":[65,125],"demo_stock":[20,14]},
+    {"name":"Kabuli Chana","name_mr":"काबुली चणे","category":"Pulses","packs":["500 g","1 kg"],"demo_prices":[70,135],"demo_stock":[18,12]},
+    {"name":"Thick Poha","name_mr":"जाड पोहे","category":"Breakfast Staples","packs":["500 g","1 kg"],"demo_prices":[35,65],"demo_stock":[26,16]},
+    {"name":"Fine Rava","name_mr":"बारीक रवा","category":"Breakfast Staples","packs":["500 g","1 kg"],"demo_prices":[30,55],"demo_stock":[22,14]},
+    {"name":"Gram Flour Besan","name_mr":"बेसन","category":"Flours","packs":["500 g","1 kg"],"demo_prices":[50,95],"demo_stock":[20,12]},
+    {"name":"Groundnut Oil","name_mr":"शेंगदाणा तेल","category":"Cooking Essentials","packs":["500 ml","1 litre"],"demo_prices":[95,185],"demo_stock":[16,20]},
+    {"name":"White Sugar","name_mr":"साखर","category":"Cooking Essentials","packs":["500 g","1 kg"],"demo_prices":[25,48],"demo_stock":[24,30]},
+    {"name":"Iodised Salt","name_mr":"आयोडीनयुक्त मीठ","category":"Cooking Essentials","packs":["1 kg"],"demo_prices":[25],"demo_stock":[35]},
+    {"name":"Turmeric Powder","name_mr":"हळद","category":"Spices","packs":["100 g","200 g"],"demo_prices":[30,55],"demo_stock":[20,14]},
+    {"name":"Red Chilli Powder","name_mr":"लाल तिखट","category":"Spices","packs":["100 g","200 g"],"demo_prices":[40,75],"demo_stock":[20,14]},
+    {"name":"CTC Tea","name_mr":"चहा पावडर","category":"Tea & Beverages","packs":["100 g","250 g","500 g"],"demo_prices":[40,95,185],"demo_stock":[24,18,10]}
+  ]
+}

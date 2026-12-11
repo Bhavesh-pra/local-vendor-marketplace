@@ -84,7 +84,7 @@
   height: 8px;
   border-radius: 50%;
   background: var(--color-border-default, #2d3139);
-  transition: all var(--duration-normal) var(--easing-out);
+  transition: color var(--duration-normal) var(--easing-out), background-color var(--duration-normal) var(--easing-out), border-color var(--duration-normal) var(--easing-out), box-shadow var(--duration-normal) var(--easing-out), transform var(--duration-normal) var(--easing-out), opacity var(--duration-normal) var(--easing-out), filter var(--duration-normal) var(--easing-out);
 }
 
 /* State overrides */

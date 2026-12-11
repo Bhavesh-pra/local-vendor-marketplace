@@ -5,6 +5,10 @@
   margin-inline: auto;
 }
 
+.product-details-page--demo {
+  padding-bottom: 24px;
+}
+
 .product-details-page__error {
   padding: 48px 0;
   display: flex;
@@ -82,8 +86,16 @@
   font-size: 1.4rem;
   font-weight: 800;
   line-height: 1.25;
-  color: var(--text-main, #ffffff);
+  color: var(--color-text-heading, #251816);
   margin: 0;
+}
+
+.product-title-text__secondary {
+  display: block;
+  margin-top: 0.15rem;
+  color: var(--color-text-muted, #71635d);
+  font-size: 0.62em;
+  font-weight: 500;
 }
 
 .product-short-desc {
@@ -130,3 +142,4 @@
     gap: 32px;
   }
 }
+.product-pack-size { margin: 6px 0 12px; color: var(--color-text-muted, #6b7280); font-weight: 600; }

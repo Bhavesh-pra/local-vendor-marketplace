@@ -1,13 +1,15 @@
 import './RatingSummary.css';
+import { useLanguage } from '../../context/useLanguage.js';
 
 export default function RatingSummary({ rating = 0, reviewsCount = 0 }) {
+  const { t } = useLanguage();
   const roundedRating = Number(rating || 0).toFixed(1);
   const stars = Math.round(Number(rating || 0));
 
   if (Number(rating || 0) === 0 || Number(reviewsCount || 0) === 0) {
     return (
       <div className="rating-summary-container">
-        <span className="rating-no-ratings">No ratings yet</span>
+        <span className="rating-no-ratings">{t('noRatings')}</span>
       </div>
     );
   }

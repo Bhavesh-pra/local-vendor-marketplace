@@ -1,8 +1,9 @@
-import React from 'react';
 import { MapPin, Phone, Mail } from 'lucide-react';
+import { useLanguage } from '../../../context/useLanguage.js';
 import './OrderAddressCard.css';
 
 export default function OrderAddressCard({ order }) {
+  const { t } = useLanguage();
   const {
     customer_name,
     customer_phone,
@@ -14,7 +15,7 @@ export default function OrderAddressCard({ order }) {
     <div className="order-address-card">
       <div className="order-address-card__title">
         <MapPin size={16} />
-        <span>Shipping Information</span>
+        <span>{order.fulfillment_method === 'pickup' ? t('storePickupLabel') : t('shippingInformation')}</span>
       </div>
       
       <div className="order-address-card__content">
@@ -31,10 +32,12 @@ export default function OrderAddressCard({ order }) {
               <span>{customer_phone}</span>
             </div>
           )}
-          <div className="order-address-card__contact-row">
-            <Mail size={14} className="order-address-card__contact-icon" />
-            <span>{customer_email}</span>
-          </div>
+          {customer_email && (
+            <div className="order-address-card__contact-row">
+              <Mail size={14} className="order-address-card__contact-icon" />
+              <span>{customer_email}</span>
+            </div>
+          )}
         </div>
       </div>
     </div>

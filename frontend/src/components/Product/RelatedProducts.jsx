@@ -1,4 +1,3 @@
-import React from 'react';
 import { ProductCard } from '../home/ProductCard/index.jsx';
 import './RelatedProducts.css';
 

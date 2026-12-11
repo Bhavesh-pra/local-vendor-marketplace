@@ -76,7 +76,10 @@
   cursor: pointer;
   border: none;
   white-space: nowrap;
-  transition: all 0.2s ease;
+  transition:
+    background-color 0.2s ease,
+    color 0.2s ease,
+    transform 0.2s ease;
 }
 
 .sticky-action-btn.primary {

@@ -33,7 +33,6 @@
   transition:
     color 150ms ease,
     background-color 150ms ease;
-  outline: none;
 }
 
 .tab-header-btn:hover {

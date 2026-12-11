@@ -24,7 +24,7 @@
   font-weight: var(--font-weight-bold);
   cursor: pointer;
   white-space: nowrap;
-  transition: all var(--duration-fast) var(--easing-out);
+  transition: color var(--duration-fast) var(--easing-out), background-color var(--duration-fast) var(--easing-out), border-color var(--duration-fast) var(--easing-out), box-shadow var(--duration-fast) var(--easing-out), transform var(--duration-fast) var(--easing-out), opacity var(--duration-fast) var(--easing-out), filter var(--duration-fast) var(--easing-out);
 }
 
 .orders-filter-bar__tab:hover {

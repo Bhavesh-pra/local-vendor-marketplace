@@ -1,19 +1,14 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { 
   FileText, 
   Plus, 
   Trash2, 
   Send, 
-  Check, 
   X, 
   ArrowRight, 
-  Eye, 
-  Clipboard,
   Calendar,
   Layers,
-  ChevronRight,
   User,
-  DollarSign
 } from 'lucide-react';
 import { adminService } from '../../../services/adminService.js';
 import { useToast } from '../../../hooks/useToast.js';
@@ -23,12 +18,12 @@ import { extractErrorMessage } from '../../../utils/extractErrorMessage.js';
 import './index.css';
 
 export default function AdminPurchaseOrders() {
-  useDocumentTitle('Purchase Orders — ShopCart Admin');
+  useDocumentTitle('Purchase Orders — Admin');
   const { showToast } = useToast();
 
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState(null);
+  const [fetchError, setFetchError] = useState(null);
 
   // Data lists
   const [purchaseOrders, setPurchaseOrders] = useState([]);
@@ -51,31 +46,36 @@ export default function AdminPurchaseOrders() {
   const [receiveQuantities, setReceiveQuantities] = useState({}); // { variant_id: quantity }
 
   // Fetch initial POs & metadata
-  const fetchData = async () => {
+  const fetchData = useCallback(async () => {
     try {
       setLoading(true);
-      setError(null);
+      setFetchError(null);
       
-      const { purchaseOrders: pos, suppliers: sups } = await adminService.getPurchaseOrders();
+      const [purchaseOrderData, inv] = await Promise.all([
+        adminService.getPurchaseOrders(),
+        adminService.getInventory(),
+      ]);
+      const { purchaseOrders: pos, suppliers: sups } = purchaseOrderData || {};
+      if (!Array.isArray(pos) || !Array.isArray(sups) || !Array.isArray(inv)) {
+        throw new Error('Purchase order data is incomplete. Check the connection and retry.');
+      }
       setPurchaseOrders(pos);
       setSuppliers(sups);
-
-      const inv = await adminService.getInventory();
       setInventoryVariants(inv);
 
-      if (pos.length > 0 && !selectedPoId) {
-        setSelectedPoId(pos[0].po_id);
-      }
+      setSelectedPoId(currentId => currentId || pos[0]?.po_id || null);
     } catch (err) {
-      setError(extractErrorMessage(err, 'Failed to fetch purchase orders.'));
+      const message = extractErrorMessage(err, 'Failed to fetch purchase orders.');
+      setFetchError(message);
+      showToast('error', message);
     } finally {
       setLoading(false);
     }
-  };
+  }, [showToast]);
 
   useEffect(() => {
     fetchData();
-  }, []);
+  }, [fetchData]);
 
   // Fetch PO detail
   useEffect(() => {
@@ -97,7 +97,7 @@ export default function AdminPurchaseOrders() {
     } else {
       setSelectedPo(null);
     }
-  }, [selectedPoId]);
+  }, [selectedPoId, showToast]);
 
   // Handle new item row addition
   const handleAddItemRow = () => {
@@ -260,9 +260,17 @@ export default function AdminPurchaseOrders() {
 
   if (loading && purchaseOrders.length === 0) {
     return (
-      <div className="po-loader">
-        <Spinner size="lg" />
-        <p>Loading procurement registry...</p>
+      <div className="po-container">
+        <div className="po-header">
+          <div>
+            <h1 className="po-title">Procurement &amp; Purchase Orders</h1>
+            <p className="po-subtitle">Record and audit supplier replenishment operations</p>
+          </div>
+        </div>
+        <div className="po-loader" role="status" aria-busy="true">
+          <Spinner size="lg" />
+          <p>Loading procurement registry…</p>
+        </div>
       </div>
     );
   }
@@ -279,6 +287,9 @@ export default function AdminPurchaseOrders() {
           <button 
             className="po-btn po-btn--primary" 
             onClick={() => setIsCreating(true)}
+            disabled={Boolean(fetchError) || suppliers.length === 0}
+            aria-describedby={suppliers.length === 0 ? 'po-supplier-prerequisite' : undefined}
+            title={suppliers.length === 0 ? 'Add an approved supplier account before creating a purchase order.' : undefined}
             style={{ minHeight: '44px' }}
           >
             <Plus size={18} />
@@ -287,7 +298,29 @@ export default function AdminPurchaseOrders() {
         )}
       </div>
 
-      {isCreating ? (
+      {fetchError && (
+        <div className="po-card" role="alert" style={{ marginBottom: '20px' }}>
+          <h2>Could not load purchase orders</h2>
+          <p>{fetchError}</p>
+          <button
+            type="button"
+            className="po-btn po-btn--secondary"
+            onClick={() => fetchData()}
+            disabled={loading}
+            style={{ minHeight: '44px' }}
+          >
+            {loading ? <Spinner size="sm" /> : 'Retry'}
+          </button>
+        </div>
+      )}
+
+      {!fetchError && suppliers.length === 0 && !isCreating && (
+        <p id="po-supplier-prerequisite" className="po-prerequisite-note" role="status">
+          Add an approved supplier account before creating a purchase order.
+        </p>
+      )}
+
+      {fetchError && purchaseOrders.length === 0 ? null : isCreating ? (
         // ─── CREATE PURCHASE ORDER SCREEN ─────────────────────────────────────
         <div className="po-card po-form-card animate-fade-in">
           <div className="po-card-header">
@@ -346,7 +379,7 @@ export default function AdminPurchaseOrders() {
                         <option value="">Select Product Variant</option>
                         {inventoryVariants.map(v => (
                           <option key={v.variant_id} value={v.variant_id}>
-                            {v.product_name} - {v.color || 'Default'} / {v.size || 'Free'} (SKU: {v.sku})
+                            {v.product_name}{v.size ? ` / ${v.size}` : ''}{v.color && !['DefaultColor', 'Default'].includes(v.color) ? ` / ${v.color}` : ''} (SKU: {v.sku})
                           </option>
                         ))}
                       </select>

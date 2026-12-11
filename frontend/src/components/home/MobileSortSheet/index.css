@@ -29,6 +29,7 @@
   padding: var(--space-4);
   max-height: 80vh;
   overflow-y: auto;
+  overscroll-behavior: contain;
   animation: mobileSortSlideUp var(--duration-normal) var(--easing-out) forwards;
 }
 
@@ -87,7 +88,7 @@
   min-height: 48px; /* Touch target >= 44px */
   border-radius: var(--radius-md);
   cursor: pointer;
-  transition: all var(--duration-fast) var(--easing-out);
+  transition: background-color var(--duration-fast) var(--easing-out);
 }
 
 .mobile-sort-sheet__option-btn:hover {

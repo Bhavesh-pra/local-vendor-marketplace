@@ -1,4 +1,7 @@
 const createAnalyticsController = (database) => {
+  const recentProductViewCutoff = database.isPostgres
+    ? "CURRENT_TIMESTAMP - INTERVAL '30 minutes'"
+    : "datetime('now', '-30 minutes')";
   return {
     logEvent: async (req, res) => {
       try {
@@ -42,7 +45,7 @@ const createAnalyticsController = (database) => {
             WHERE event_name = 'product_view'
               AND session_id = ?
               AND product_id = ?
-              AND created_at >= datetime('now', '-30 minutes')
+              AND created_at >= ${recentProductViewCutoff}
             LIMIT 1
           `, [session_id, product_id]);
           if (recentView) {

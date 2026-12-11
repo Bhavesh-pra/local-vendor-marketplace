@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { PageLayout } from '../../components/layout/PageLayout/index.jsx';
 import { ReviewsSection } from './components/ReviewsSection/index.jsx';
@@ -14,6 +14,8 @@ import { createCart, addCartItem } from '../../services/cartService.js';
 import { ROUTES } from '../../constants/routes.js';
 import { extractErrorMessage } from '../../utils/extractErrorMessage.js';
 import { useTelemetry } from '../../hooks/useTelemetry.js';
+import { useLanguage } from '../../context/useLanguage.js';
+import { getItem, setItem } from '../../utils/storage.js';
 
 // New Experience Components
 import Breadcrumbs from '../../components/Product/Breadcrumbs.jsx';
@@ -40,6 +42,7 @@ export default function ProductDetails() {
   const { cartId, setCartId, incrementCount } = useCart();
   const { showToast } = useToast();
   const { trackEvent } = useTelemetry();
+  const { language, t } = useLanguage();
 
   // Data states
   const [product, setProduct] = useState(null);
@@ -49,33 +52,41 @@ export default function ProductDetails() {
   const [reviewsTotalCount, setReviewsTotalCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [reviewsLoading, setReviewsLoading] = useState(true);
+  const [reviewsError, setReviewsError] = useState('');
+  const fetchRequestRef = useRef(0);
   const [error, setError] = useState(null);
   const [isAdding, setIsAdding] = useState(false);
-  const [addingRelatedProductId, setAddingRelatedProductId] = useState(null);
 
   // Variant & Purchasing states
   const [selectedColor, setSelectedColor] = useState('Default');
   const [selectedSize, setSelectedSize] = useState('');
   const [quantity, setQuantity] = useState(1);
 
-  useDocumentTitle(product ? product.product_name : 'Loading Product...');
+  useDocumentTitle(product
+    ? (language === 'mr' && product.product_name_mr ? product.product_name_mr : product.product_name)
+    : error ? t('productErrorTitle') : t('loadingProduct'));
 
-  // Fetch product and reviews in parallel
+  // Fetch the product and its optional review section independently.
   const fetchData = useCallback(async () => {
+    const requestId = ++fetchRequestRef.current;
     setLoading(true);
     setReviewsLoading(true);
     setError(null);
+    setReviewsError('');
+
+    const reviewsRequest = getReviews(productId, { page: 1, limit: 3 }).then(
+      (response) => ({ response }),
+      (reviewError) => ({ reviewError })
+    );
+
     try {
-      const [productData, reviewsResponse] = await Promise.all([
-        getProduct(productId),
-        getReviews(productId, { page: 1, limit: 3 })
-      ]);
-      
+      const productData = await getProduct(productId, { includeRelated: false });
+      if (!productData || typeof productData !== 'object' || productData.product_id == null) {
+        throw new Error('The product response was incomplete.');
+      }
+      if (requestId !== fetchRequestRef.current) return;
+
       setProduct(productData);
-      setReviews(reviewsResponse?.reviews || []);
-      setVisibleCount(3);
-      setReviewsHasNext(reviewsResponse?.has_next || false);
-      setReviewsTotalCount(reviewsResponse?.total_count || 0);
 
       // Auto-select first/default variant parameters
       const defaultVar = productData.variants?.find(v => v.is_default === 1) || productData.variants?.[0];
@@ -84,27 +95,52 @@ export default function ProductDetails() {
         setSelectedSize(defaultVar.size || '');
       }
       setQuantity(1);
-
     } catch (err) {
-      setError(extractErrorMessage(err, 'Failed to load product details.'));
+      if (requestId === fetchRequestRef.current) {
+        setError(err.response?.status === 404 ? t('productNotFound') : t('productLoadError'));
+      }
     } finally {
-      setLoading(false);
-      setReviewsLoading(false);
+      if (requestId === fetchRequestRef.current) setLoading(false);
     }
-  }, [productId]);
+
+    const reviewResult = await reviewsRequest;
+    if (requestId !== fetchRequestRef.current) return;
+    if (reviewResult.reviewError || !reviewResult.response || !Array.isArray(reviewResult.response.reviews)) {
+      setReviews([]);
+      setVisibleCount(3);
+      setReviewsHasNext(false);
+      setReviewsTotalCount(0);
+      setReviewsError(t('reviewsLoadError'));
+    } else {
+      const reviewsResponse = reviewResult.response;
+      setReviews(reviewsResponse.reviews);
+      setVisibleCount(3);
+      setReviewsHasNext(Boolean(reviewsResponse.has_next));
+      setReviewsTotalCount(Number.isFinite(Number(reviewsResponse.total_count)) ? Number(reviewsResponse.total_count) : reviewsResponse.reviews.length);
+    }
+    setReviewsLoading(false);
+  }, [productId, t]);
 
   useEffect(() => {
     fetchData();
+    return () => { fetchRequestRef.current += 1; };
   }, [fetchData]);
 
   // Log visited product for recently viewed tracking
   useEffect(() => {
     if (product) {
-      const stored = JSON.parse(localStorage.getItem('recentlyViewed') || '[]');
+      const storedValue = getItem('recentlyViewed');
+      const stored = Array.isArray(storedValue)
+        ? storedValue.filter((item) => item && typeof item === 'object'
+          && item.product_id != null
+          && item.product_status === 'active'
+          && item.category_id != null)
+        : [];
       const filtered = stored.filter(p => p.product_id !== product.product_id);
       filtered.unshift({
         product_id: product.product_id,
         product_name: product.product_name,
+        category_id: product.category_id,
         category: product.category_name || product.category || 'Product',
         selling_price: product.selling_price,
         mrp: product.mrp || product.selling_price,
@@ -114,7 +150,7 @@ export default function ProductDetails() {
         product_status: product.product_status
       });
       // Limit to 10 items
-      localStorage.setItem('recentlyViewed', JSON.stringify(filtered.slice(0, 10)));
+      setItem('recentlyViewed', filtered.slice(0, 10));
 
       // Telemetry product view
       trackEvent('product_view', {
@@ -126,18 +162,20 @@ export default function ProductDetails() {
 
   const refreshReviews = useCallback(async () => {
     setReviewsLoading(true);
+    setReviewsError('');
     try {
       const data = await getReviews(productId, { page: 1, limit: 3 });
-      setReviews(data?.reviews || []);
+      if (!data || !Array.isArray(data.reviews)) throw new Error('The review response was incomplete.');
+      setReviews(data.reviews);
       setVisibleCount(3);
-      setReviewsHasNext(data?.has_next || false);
-      setReviewsTotalCount(data?.total_count || 0);
-    } catch (err) {
-      console.error('Failed to reload reviews:', err);
+      setReviewsHasNext(Boolean(data.has_next));
+      setReviewsTotalCount(Number.isFinite(Number(data.total_count)) ? Number(data.total_count) : data.reviews.length);
+    } catch {
+      setReviewsError(t('reviewsLoadError'));
     } finally {
       setReviewsLoading(false);
     }
-  }, [productId]);
+  }, [productId, t]);
 
   const loadMoreReviews = useCallback(async () => {
     if (visibleCount < reviews.length) {
@@ -154,10 +192,11 @@ export default function ProductDetails() {
       setVisibleCount(prev => prev + newReviews.length);
       setReviewsHasNext(data.has_next || false);
       setReviewsTotalCount(data.total_count || 0);
-    } catch (err) {
-      console.error('Failed to load more reviews:', err);
+      setReviewsError('');
+    } catch {
+      setReviewsError(t('reviewsLoadError'));
     }
-  }, [productId, reviews.length, visibleCount]);
+  }, [productId, reviews.length, visibleCount, t]);
 
   const showLessReviews = useCallback(() => {
     setVisibleCount(3);
@@ -206,7 +245,7 @@ export default function ProductDetails() {
     } finally {
       setIsAdding(false);
     }
-  }, [isAuthenticated, product, activeVariant, cartId, setCartId, incrementCount, showToast]);
+  }, [isAuthenticated, product, activeVariant, cartId, setCartId, incrementCount, showToast, trackEvent]);
 
   // Buy Now handler
   const handleBuyNow = useCallback(async (qty) => {
@@ -243,36 +282,6 @@ export default function ProductDetails() {
     }
   }, [isAuthenticated, product, activeVariant, cartId, setCartId, incrementCount, showToast, navigate]);
 
-  // Add related products card to cart
-  const handleRelatedAddToCart = useCallback(async (relatedProd) => {
-    if (!isAuthenticated) {
-      showToast('info', 'Please log in to add items to your cart.');
-      return;
-    }
-    setAddingRelatedProductId(relatedProd.product_id);
-    try {
-      let activeCartId = cartId;
-      if (!activeCartId) {
-        const newCart = await createCart();
-        activeCartId = newCart.cart_id ?? newCart.id;
-        setCartId(activeCartId);
-      }
-
-      await addCartItem({
-        cart_id: activeCartId,
-        product_id: relatedProd.product_id,
-        quantity: 1,
-        variant_id: null
-      });
-      incrementCount(1);
-      showToast('success', `${relatedProd.product_name} added to cart!`);
-    } catch (err) {
-      showToast('error', extractErrorMessage(err, 'Failed to add item to cart.'));
-    } finally {
-      setAddingRelatedProductId(null);
-    }
-  }, [isAuthenticated, cartId, setCartId, incrementCount, showToast]);
-
   if (error) {
     return (
       <PageLayout>
@@ -288,35 +297,48 @@ export default function ProductDetails() {
       <PageLayout>
         <div className="product-details-loading container">
           <div className="loading-spinner"></div>
-          <p>Loading premium experience...</p>
+          <p>{t('loadingProduct')}</p>
         </div>
       </PageLayout>
     );
   }
 
-  const canReview = isAuthenticated && role === 'customer';
+  const purchaseDisabled = String(product.sku || '').startsWith('DEMO-GROCERY-');
+  const primaryName = language === 'mr' && product.product_name_mr ? product.product_name_mr : product.product_name;
+  const secondaryName = product.product_name_mr && product.product_name_mr !== product.product_name
+    ? (language === 'mr' ? product.product_name : product.product_name_mr)
+    : '';
+  const canReview = isAuthenticated && role === 'customer' && !purchaseDisabled;
   const selectedVariantDesc = activeVariant
-    ? `${activeVariant.color !== 'Default' ? `Color: ${activeVariant.color}` : ''} ${activeVariant.size ? `(Size: ${activeVariant.size})` : ''}`.trim()
+    ? [activeVariant.color && activeVariant.color !== 'Default' ? `${t('color')}: ${activeVariant.color}` : '', activeVariant.size ? `${t('size')}: ${activeVariant.size}` : ''].filter(Boolean).join(' · ')
     : '';
 
   return (
     <PageLayout>
-      <div className="product-details-page container">
+      <div className={`product-details-page container${purchaseDisabled ? ' product-details-page--demo' : ''}`}>
         {/* Hierarchical Breadcrumb Navigation */}
-        <Breadcrumbs category={product.category_name || product.category} productName={product.product_name} />
+        <Breadcrumbs category={product.category_name || product.category} categorySlug={product.category_slug} productName={primaryName} />
 
         {/* Two-Column Details Layout */}
         <div className="product-details-grid">
           {/* Left Column: Gallery Section */}
           <div className="product-details-col-left">
-            <ProductGallery media={product.media} badge={product.badge} />
+            <ProductGallery media={product.media} badge={product.badge} productName={primaryName} />
           </div>
 
           {/* Right Column: Information & Buy Box */}
           <div className="product-details-col-right">
             <div className="product-meta-header">
-              <span className="product-brand-tag">{product.brand || 'ShopCart Exclusive'}</span>
-              <h1 className="product-title-text">{product.product_name}</h1>
+              {product.brand && <span className="product-brand-tag">{product.brand}</span>}
+              <h1 className="product-title-text">
+                <span>{primaryName}</span>
+                {secondaryName && <span className="product-title-text__secondary">{secondaryName}</span>}
+              </h1>
+              {(product.pack_size || product.pack_unit) && (
+                <p className="product-pack-size">
+                  {t('packSize').replace('{size}', activeVariant?.size || [product.pack_size, product.pack_unit].filter(Boolean).join(' '))}
+                </p>
+              )}
               
               {/* Star Rating Widget + Share inline */}
               <div className="meta-rating-share">
@@ -325,8 +347,8 @@ export default function ProductDetails() {
               </div>
               
               {/* Product Short Description */}
-              {product.short_description && (
-                <p className="product-short-desc">{product.short_description}</p>
+              {(purchaseDisabled || product.short_description) && (
+                <p className="product-short-desc">{purchaseDisabled ? t('demoCatalogNote') : product.short_description}</p>
               )}
             </div>
 
@@ -355,7 +377,7 @@ export default function ProductDetails() {
                 gap: '8px'
               }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span style={{ fontSize: '12px', fontWeight: '600', color: 'var(--color-text-muted)', letterSpacing: '0.5px' }}>CURRENT STOCK:</span>
+                  <span style={{ fontSize: '12px', fontWeight: '600', color: 'var(--color-text-muted)', letterSpacing: '0.5px' }}>{t('currentStock')}</span>
                   <span style={{ 
                     fontWeight: '700', 
                     fontSize: '15px',
@@ -365,7 +387,7 @@ export default function ProductDetails() {
                   </span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span style={{ fontSize: '12px', fontWeight: '600', color: 'var(--color-text-muted)', letterSpacing: '0.5px' }}>LAST MOVEMENT DATE:</span>
+                  <span style={{ fontSize: '12px', fontWeight: '600', color: 'var(--color-text-muted)', letterSpacing: '0.5px' }}>{t('lastMovementDate')}</span>
                   <span style={{ fontSize: '13px', fontWeight: '500', color: 'var(--color-text)' }}>
                     {activeVariant.last_movement_date 
                       ? new Date(activeVariant.last_movement_date).toLocaleString('en-IN') 
@@ -388,7 +410,7 @@ export default function ProductDetails() {
               isAdding={isAdding}
               shipping={product.shipping}
               warranty={product.warranty}
-              onAddToWishlist={() => trackEvent('wishlist_add', { productId: product.product_id })}
+              purchaseDisabled={purchaseDisabled}
             />
           </div>
         </div>
@@ -398,7 +420,7 @@ export default function ProductDetails() {
           <TrustBadges product={product} />
 
           <ProductTabs
-            description={product.description}
+            description={purchaseDisabled ? t('demoCatalogNote') : product.description}
             specifications={product.specifications}
             warranty={product.warranty}
             shipping={product.shipping}
@@ -410,6 +432,8 @@ export default function ProductDetails() {
           <ReviewsSection
             reviews={reviews}
             loading={reviewsLoading}
+            error={reviewsError}
+            onRetry={refreshReviews}
             visibleCount={visibleCount}
             hasNext={visibleCount < reviews.length || reviewsHasNext}
             totalCount={reviewsTotalCount}
@@ -428,13 +452,14 @@ export default function ProductDetails() {
 
         {/* Mobile Sticky Bottom Purchase Panel */}
         <StickyPurchaseBar
-          productName={product.product_name}
+          productName={primaryName}
           price={activeVariant ? activeVariant.selling_price : product.selling_price}
           selectedVariantDesc={selectedVariantDesc}
           isOutOfStock={activeVariant ? activeVariant.available_stock <= 0 : false}
           onAddToCart={() => handleAddToCart(quantity)}
           onBuyNow={() => handleBuyNow(quantity)}
           loading={isAdding}
+          purchaseDisabled={purchaseDisabled}
         />
       </div>
     </PageLayout>

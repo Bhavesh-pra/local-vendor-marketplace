@@ -1,10 +1,7 @@
 /**
  * Phase 5E — Notification Engine Verification Tests
  */
-const fs = require('fs');
-const path = require('path');
-const { open } = require('sqlite');
-const sqlite3 = require('sqlite3');
+const { initDb } = require('../db');
 const { createNotification } = require('../services/notificationService');
 const { createOrderController } = require('../controllers/orderController');
 const { createAdminController } = require('../controllers/adminController');
@@ -22,19 +19,9 @@ async function runTests() {
     console.error(`Assertion failed: ${message}`, details ?? '');
   };
 
-  const mainDbPath = process.env.TEST_DATABASE_PATH || path.join(__dirname, '../ecommerce.sqlite');
-  const testDbPath = path.join(__dirname, 'test_notifications.sqlite');
-
-  if (fs.existsSync(testDbPath)) {
-    fs.unlinkSync(testDbPath);
-  }
-  fs.copyFileSync(mainDbPath, testDbPath);
-  console.log('Copied database to test file.');
-
-  const db = await open({
-    filename: testDbPath,
-    driver: sqlite3.Database,
-  });
+  process.env.USE_POSTGRES = 'false';
+  process.env.DATABASE_PATH = ':memory:';
+  const db = await initDb();
 
   const orderColumns = await db.all('PRAGMA table_info(orders)');
   if (!orderColumns.some((column) => column.name === 'notes')) {
@@ -115,6 +102,7 @@ async function runTests() {
     userId: TEST_USER_ID,
     body: {
       cart_id: CART_ID,
+      fulfillment_method: 'pickup',
       paymentMethod: 'COD',
       name: 'Test Customer',
       email: 'test@user.com',
@@ -154,10 +142,48 @@ async function runTests() {
   console.log('--- TEST 2: Order Status Transitions ---');
   const adminController = createAdminController(db);
 
+  // Older PostgreSQL constraints may still permit historical order rows with
+  // status "placed". Simulate that row shape while storing the updated status
+  // in the current-schema fixture, which uses "pending" as its initial state.
+  const legacyOrderDb = new Proxy(db, {
+    get(target, property) {
+      if (property === 'get') {
+        return async (sql, ...params) => {
+          const row = await target.get(sql, ...params);
+          if (
+            row &&
+            Number(params[0]) === Number(orderId) &&
+            String(sql).includes('SELECT user_id, order_number, status, fulfillment_method')
+          ) {
+            return { ...row, status: 'placed' };
+          }
+          return row;
+        };
+      }
+      const value = Reflect.get(target, property, target);
+      return typeof value === 'function' ? value.bind(target) : value;
+    }
+  });
+  const legacyOrderController = createAdminController(legacyOrderDb);
+  const legacyOrderResponse = {
+    statusCode: 200,
+    status(code) { this.statusCode = code; return this; },
+    json(data) { this.data = data; return this; }
+  };
+  await legacyOrderController.updateOrderStatus({
+    params: { id: orderId },
+    body: { status: 'confirmed' },
+    userId: 1
+  }, legacyOrderResponse);
+  expect(legacyOrderResponse.statusCode === 200, 'Legacy placed order can be confirmed');
+  expect((await db.get('SELECT status FROM orders WHERE order_id = ?', [orderId]))?.status === 'confirmed', 'Legacy placed order is stored in the current confirmed state');
+  await db.run('UPDATE orders SET status = ? WHERE order_id = ?', ['pending', orderId]);
+
   const transitionStatuses = [
-    { status: 'processing', type: 'ORDER_CONFIRMED' },
-    { status: 'shipped', type: 'ORDER_SHIPPED' },
-    { status: 'delivered', type: 'ORDER_DELIVERED' }
+    { status: 'confirmed', type: 'ORDER_CONFIRMED' },
+    { status: 'packed', type: null },
+    { status: 'ready_for_pickup', type: 'ORDER_SHIPPED' },
+    { status: 'completed', type: 'ORDER_DELIVERED' }
   ];
 
   for (const { status, type } of transitionStatuses) {
@@ -173,9 +199,11 @@ async function runTests() {
     await adminController.updateOrderStatus(reqStatus, resStatus);
     expect(resStatus.statusCode === 200, `Order status updated to ${status}`);
 
-    const notif = await db.get('SELECT * FROM notifications WHERE type = ? AND event_key = ?', [type, `${type}:${orderId}`]);
-    expect(notif !== undefined, `Notification exists for status transition ${status}`);
-    expect(notif?.user_id === TEST_USER_ID, `Notification for ${status} targets the order owner`, notif);
+    if (type) {
+      const notif = await db.get('SELECT * FROM notifications WHERE type = ? AND event_key = ?', [type, `${type}:${orderId}`]);
+      expect(notif !== undefined, `Notification exists for status transition ${status}`);
+      expect(notif?.user_id === TEST_USER_ID, `Notification for ${status} targets the order owner`, notif);
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -311,6 +339,11 @@ async function runTests() {
   console.log('--- TEST 6: Read State Transitions & Ownership ---');
   const notifController = createNotificationController(db);
 
+  const paginationResponse = { statusCode: 200, status(code) { this.statusCode = code; return this; }, json(data) { this.data = data; return this; } };
+  await notifController.getNotifications({ userId: TEST_USER_ID, query: { page: '-4', limit: '1000000' } }, paginationResponse);
+  expect(paginationResponse.statusCode === 200, 'Notification pagination clamps invalid values without failing');
+  expect(paginationResponse.data?.page === 1 && paginationResponse.data?.limit === 50, 'Notification pagination bounds page and limit', paginationResponse.data);
+
   const testNotif = await db.get('SELECT * FROM notifications WHERE user_id = ? AND is_read = 0 LIMIT 1', [TEST_USER_ID]);
   expect(testNotif !== undefined, 'Unread test notification exists');
 
@@ -361,11 +394,7 @@ async function runTests() {
 
   console.log('All tests passed successfully!');
 
-  // Cleanup test database
   await db.close();
-  if (fs.existsSync(testDbPath)) {
-    fs.unlinkSync(testDbPath);
-  }
   if (failures.length > 0) {
     throw new Error(`Phase 5E verification failed with ${failures.length} issue(s): ${failures.join('; ')}`);
   }

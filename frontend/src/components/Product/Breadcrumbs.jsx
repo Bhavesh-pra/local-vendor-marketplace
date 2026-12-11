@@ -1,19 +1,20 @@
-import React from 'react';
 import { Link } from 'react-router-dom';
+import { useLanguage } from '../../context/useLanguage.js';
 import './Breadcrumbs.css';
 
-export default function Breadcrumbs({ category, productName }) {
+export default function Breadcrumbs({ category, categorySlug, productName }) {
+  const { t, tCategory } = useLanguage();
   return (
-    <nav aria-label="Breadcrumb" className="breadcrumbs-container">
+    <nav aria-label={t('breadcrumb')} className="breadcrumbs-container">
       <ol className="breadcrumbs-list">
         <li className="breadcrumbs-item">
-          <Link to="/" className="breadcrumbs-link">Home</Link>
+          <Link to="/" className="breadcrumbs-link">{t('home')}</Link>
         </li>
         <li className="breadcrumbs-separator" aria-hidden="true">&gt;</li>
         {category && (
           <>
             <li className="breadcrumbs-item">
-              <span className="breadcrumbs-text">{category}</span>
+              <span className="breadcrumbs-text">{tCategory(category, categorySlug)}</span>
             </li>
             <li className="breadcrumbs-separator" aria-hidden="true">&gt;</li>
           </>

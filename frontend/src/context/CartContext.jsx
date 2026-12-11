@@ -1,6 +1,5 @@
-import { createContext, useContext, useState, useMemo, useCallback } from 'react';
-
-const CartContext = createContext(null);
+import { useState, useMemo, useCallback } from 'react';
+import { CartContext } from './cartContext.js';
 
 export function CartProvider({ children }) {
   const [cartId, setCartIdState] = useState(null);
@@ -29,10 +28,4 @@ export function CartProvider({ children }) {
   );
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
-}
-
-export function useCartContext() {
-  const ctx = useContext(CartContext);
-  if (!ctx) throw new Error('useCartContext must be used inside <CartProvider>');
-  return ctx;
 }

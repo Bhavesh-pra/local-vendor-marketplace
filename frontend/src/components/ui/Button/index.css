@@ -40,6 +40,12 @@
   min-height: 48px; /* Normalized to 48px target */
 }
 
+@media (max-width: 768px) {
+  .btn--sm {
+    min-height: 44px;
+  }
+}
+
 /* Variants */
 .btn--primary {
   background: var(--color-brand-primary);

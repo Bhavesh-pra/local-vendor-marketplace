@@ -19,22 +19,22 @@ export function formatCurrency(amount) {
   return currencyFormatter.format(amount);
 }
 
-/** Date formatter */
-const dateFormatter = new Intl.DateTimeFormat('en-IN', {
+/** Date formatter defaults to the store's English locale. */
+const DATE_OPTIONS = {
   day: 'numeric',
   month: 'long',
   year: 'numeric',
-});
+};
 
 /**
  * Format an ISO date string or Date object to a readable date.
  * @param {string|Date} dateStr
  * @returns {string}
  */
-export function formatDate(dateStr) {
+export function formatDate(dateStr, locale = 'en-IN') {
   if (!dateStr) return '—';
   try {
-    return dateFormatter.format(new Date(dateStr));
+    return new Intl.DateTimeFormat(locale, DATE_OPTIONS).format(new Date(dateStr));
   } catch {
     return String(dateStr);
   }

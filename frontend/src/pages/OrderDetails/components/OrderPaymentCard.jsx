@@ -1,8 +1,9 @@
-import React from 'react';
 import { CreditCard, FileText } from 'lucide-react';
+import { useLanguage } from '../../../context/useLanguage.js';
 import './OrderPaymentCard.css';
 
 export default function OrderPaymentCard({ order }) {
+  const { t } = useLanguage();
   const {
     payment_method,
     payment_status,
@@ -11,22 +12,23 @@ export default function OrderPaymentCard({ order }) {
 
   // Normalizing Payment Method label
   const getDisplayPaymentMethod = (method) => {
-    if (!method) return 'Cash on Delivery (COD)';
+    if (!method) return order.fulfillment_method === 'pickup' ? t('cashAtPickup') : t('cashOnDelivery');
     const upper = method.toUpperCase();
     if (upper === 'COD' || upper === 'CASH') {
-      return 'Cash on Delivery (COD)';
+      return order.fulfillment_method === 'pickup' ? t('cashAtPickup') : t('cashOnDelivery');
     }
     if (upper === 'UPI') {
-      return 'UPI / Net Banking';
+      return 'UPI';
     }
+    if (upper === 'CARD') return t('paymentCard');
     return method;
   };
 
   const getDisplayPaymentStatus = (status) => {
     const upper = status?.toUpperCase() || 'PENDING';
-    if (upper === 'PAID') return 'Paid';
-    if (upper === 'FAILED') return 'Failed';
-    return 'Pending';
+    if (upper === 'PAID') return t('paid');
+    if (upper === 'FAILED') return t('failed');
+    return t('pending');
   };
 
   const normalizedStatus = payment_status?.toLowerCase() || 'pending';
@@ -36,15 +38,15 @@ export default function OrderPaymentCard({ order }) {
       <div className="order-payment-card__section">
         <div className="order-payment-card__title">
           <CreditCard size={16} />
-          <span>Payment Details</span>
+          <span>{t('paymentDetails')}</span>
         </div>
         <div className="order-payment-card__content">
           <div className="order-payment-card__row">
-            <span className="order-payment-card__label">Method</span>
+            <span className="order-payment-card__label">{t('paymentMethod')}</span>
             <span className="order-payment-card__value">{getDisplayPaymentMethod(payment_method)}</span>
           </div>
           <div className="order-payment-card__row">
-            <span className="order-payment-card__label">Payment Status</span>
+            <span className="order-payment-card__label">{t('paymentStatus')}</span>
             <span className={`payment-status-tag payment-status-tag--${normalizedStatus}`}>
               {getDisplayPaymentStatus(payment_status)}
             </span>
@@ -56,7 +58,7 @@ export default function OrderPaymentCard({ order }) {
         <div className="order-payment-card__section order-payment-card__section--notes">
           <div className="order-payment-card__title">
             <FileText size={16} />
-            <span>Order Notes</span>
+          <span>{t('orderNotes')}</span>
           </div>
           <div className="order-payment-card__notes-content">
             <p className="order-payment-card__notes-text">"{notes.trim()}"</p>

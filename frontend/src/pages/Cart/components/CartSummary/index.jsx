@@ -1,19 +1,24 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ShieldCheck, RotateCcw, Lock, Tag, Truck } from 'lucide-react';
+import { Tag } from 'lucide-react';
 import { formatCurrency } from '../../../../utils/formatters.js';
 import { ROUTES } from '../../../../constants/routes.js';
 import { useToast } from '../../../../hooks/useToast.js';
+import { useLanguage } from '../../../../context/useLanguage.js';
 import './index.css';
 
 export function CartSummary({
   items,
   summary,
   appliedCouponCode,
+  summaryLoading = false,
+  summaryError = null,
+  onRetrySummary,
   onApplyCoupon,
   onRemoveCoupon
 }) {
   const { showToast } = useToast();
+  const { t } = useLanguage();
   const [promoCode, setPromoCode] = useState('');
 
   const sellingSubtotal = summary.subtotal;
@@ -27,13 +32,13 @@ export function CartSummary({
   const handleApplyPromo = async (e) => {
     e.preventDefault();
     if (!promoCode.trim()) {
-      showToast('error', 'Please enter a promo code.');
+      showToast('error', t('invalidCoupon'));
       return;
     }
     try {
       await onApplyCoupon(promoCode.trim());
     } catch (err) {
-      showToast('error', err.message || 'Failed to apply promo code.');
+      showToast('error', err.message || t('couponApplyFailed'));
     }
   };
 
@@ -46,26 +51,19 @@ export function CartSummary({
     <div className="cart-summary-container">
       <div className="cart-summary-card">
         <div className="cart-summary-card__header">
-          <h2 className="cart-summary-card__title">Order summary</h2>
-          <span className="cart-summary-card__qty">{totalQty} {totalQty === 1 ? 'item' : 'items'}</span>
+          <h2 className="cart-summary-card__title">{t('orderSummary')}</h2>
+          <span className="cart-summary-card__qty">{totalQty} {totalQty === 1 ? t('item') : t('items')}</span>
         </div>
 
-        {/* Free Shipping Badge */}
-        <div className="cart-summary-card__shipping-badge-wrap">
-          {shipping === 0 ? (
-            <div className="cart-shipping-badge cart-shipping-badge--free">
-              <Truck size={16} className="cart-shipping-badge__icon" />
-              <span className="cart-shipping-badge__text">You've unlocked free shipping</span>
-            </div>
-          ) : (
-            <div className="cart-shipping-badge cart-shipping-badge--paid">
-              <Truck size={16} className="cart-shipping-badge__icon" />
-              <span className="cart-shipping-badge__text">
-                Add <strong>{formatCurrency(1000 - sellingSubtotal)}</strong> more to get free shipping
-              </span>
-            </div>
-          )}
-        </div>
+        {summaryLoading && <p className="cart-summary-card__status" role="status">Updating totals…</p>}
+        {summaryError && (
+          <div className="cart-summary-card__error" role="alert">
+            <p>{summaryError}</p>
+            <button type="button" onClick={onRetrySummary} disabled={summaryLoading}>
+              {t('retryLoad')}
+            </button>
+          </div>
+        )}
 
         {/* Promo Code Input Form */}
         <form onSubmit={handleApplyPromo} className="cart-summary-card__promo-form">
@@ -73,10 +71,11 @@ export function CartSummary({
             <Tag size={16} className="cart-promo-input-group__icon" />
             <input
               type="text"
-              placeholder="Enter promo code"
+              placeholder={t('enterCouponCode')}
               value={isApplied ? appliedCouponCode : promoCode}
               onChange={(e) => setPromoCode(e.target.value)}
               className="cart-promo-input-group__field"
+              aria-label={t('enterCouponCode')}
               disabled={isApplied}
             />
             {isApplied ? (
@@ -85,14 +84,14 @@ export function CartSummary({
                 className="cart-promo-input-group__btn cart-promo-input-group__btn--remove"
                 onClick={handleRemovePromo}
               >
-                Remove
+                {t('removeCoupon')}
               </button>
             ) : (
               <button
                 type="submit"
                 className="cart-promo-input-group__btn"
               >
-                Apply
+                {t('apply')}
               </button>
             )}
           </div>
@@ -102,14 +101,14 @@ export function CartSummary({
         <div className="cart-summary-card__rows">
           {/* MRP Subtotal */}
           <div className="cart-summary-card__row">
-            <span className="cart-summary-card__label">Original Price (MRP)</span>
+            <span className="cart-summary-card__label">{t('originalPrice')}</span>
             <span className="cart-summary-card__value">{formatCurrency(summary.original_price)}</span>
           </div>
 
           {/* Product markdown discount */}
           {summary.discount_amount > 0 && (
             <div className="cart-summary-card__row cart-summary-card__row--savings">
-              <span className="cart-summary-card__label">Product Discount</span>
+              <span className="cart-summary-card__label">{t('productDiscount')}</span>
               <span className="cart-summary-card__value cart-summary-card__value--savings">
                 -{formatCurrency(summary.discount_amount)}
               </span>
@@ -118,16 +117,18 @@ export function CartSummary({
 
           {/* Selling Price Subtotal */}
           <div className="cart-summary-card__row">
-            <span className="cart-summary-card__label">Subtotal</span>
+            <span className="cart-summary-card__label">{t('subtotal')}</span>
             <span className="cart-summary-card__value">{formatCurrency(sellingSubtotal)}</span>
           </div>
 
           {/* Shipping */}
           <div className="cart-summary-card__row">
-            <span className="cart-summary-card__label">Shipping</span>
+            <span className="cart-summary-card__label">{t('deliveryFee')}</span>
             <span className="cart-summary-card__value">
-              {shipping === 0 ? (
-                <span className="cart-summary-card__value--free">Free</span>
+              {summary.pricing_ready === false ? (
+                <span>{t('atCheckout')}</span>
+              ) : shipping === 0 ? (
+                <span>{t('atCheckout')}</span>
               ) : (
                 formatCurrency(shipping)
               )}
@@ -137,7 +138,7 @@ export function CartSummary({
           {/* Coupon Discount */}
           {discountAmount > 0 && (
             <div className="cart-summary-card__row cart-summary-card__row--coupon">
-              <span className="cart-summary-card__label">Coupon Savings</span>
+            <span className="cart-summary-card__label">{t('couponSavings')}</span>
               <span className="cart-summary-card__value cart-summary-card__value--savings">
                 -{formatCurrency(discountAmount)}
               </span>
@@ -146,7 +147,7 @@ export function CartSummary({
 
           {/* Estimated tax */}
           <div className="cart-summary-card__row">
-            <span className="cart-summary-card__label">Estimated tax</span>
+            <span className="cart-summary-card__label">{t('estimatedTax')}</span>
             <span className="cart-summary-card__value">{formatCurrency(tax)}</span>
           </div>
 
@@ -155,45 +156,24 @@ export function CartSummary({
 
           {/* Grand Total */}
           <div className="cart-summary-card__row cart-summary-card__row--total">
-            <span className="cart-summary-card__label cart-summary-card__label--total">Total</span>
+            <span className="cart-summary-card__label cart-summary-card__label--total">{t('total')}</span>
             <span className="cart-summary-card__value cart-summary-card__value--total">{formatCurrency(total)}</span>
           </div>
         </div>
 
         {/* Checkout CTA */}
-        <Link to={ROUTES.CHECKOUT} className="btn btn--primary btn--lg cart-summary-card__checkout-btn">
-          <span>Proceed to checkout</span>
-          <span className="cart-summary-card__arrow">&rarr;</span>
-        </Link>
+        {summaryError || summaryLoading ? (
+          <button type="button" className="btn btn--primary btn--lg cart-summary-card__checkout-btn" disabled>
+            <span>{t('proceedCheckout')}</span>
+            <span className="cart-summary-card__arrow">&rarr;</span>
+          </button>
+        ) : (
+          <Link to={ROUTES.CHECKOUT} className="btn btn--primary btn--lg cart-summary-card__checkout-btn">
+            <span>{t('proceedCheckout')}</span>
+            <span className="cart-summary-card__arrow">&rarr;</span>
+          </Link>
+        )}
 
-        {/* SSL Badge */}
-        <div className="cart-summary-card__ssl">
-          <Lock size={12} className="cart-summary-card__ssl-icon" />
-          <span className="cart-summary-card__ssl-text">Secure SSL encrypted checkout</span>
-        </div>
-      </div>
-
-      {/* Side-by-side Trust Features */}
-      <div className="cart-summary-features">
-        <div className="cart-feature-card">
-          <div className="cart-feature-card__icon-box">
-            <RotateCcw size={18} className="cart-feature-card__icon" />
-          </div>
-          <div className="cart-feature-card__info">
-            <span className="cart-feature-card__title">Easy returns</span>
-            <span className="cart-feature-card__desc">No questions asked</span>
-          </div>
-        </div>
-
-        <div className="cart-feature-card">
-          <div className="cart-feature-card__icon-box">
-            <ShieldCheck size={18} className="cart-feature-card__icon" />
-          </div>
-          <div className="cart-feature-card__info">
-            <span className="cart-feature-card__title">Buyer protection</span>
-            <span className="cart-feature-card__desc">100% guarantee</span>
-          </div>
-        </div>
       </div>
     </div>
   );

@@ -1,31 +1,69 @@
 import { useEffect, useState, useMemo } from 'react';
 import { getRecommendations } from '../../../services/recommendationService.js';
+import { getStoreCategories } from '../../../services/productService.js';
 import { ProductCard } from '../ProductCard/index.jsx';
 import { useTelemetry } from '../../../hooks/useTelemetry.js';
 import { useCart } from '../../../hooks/useCart.js';
 import { useAuth } from '../../../hooks/useAuth.js';
 import { useToast } from '../../../hooks/useToast.js';
+import { useLanguage } from '../../../context/useLanguage.js';
+import { getItem } from '../../../utils/storage.js';
 import { createCart, addCartItem } from '../../../services/cartService.js';
 import { extractErrorMessage } from '../../../utils/extractErrorMessage.js';
 import './index.css';
 
-const ENGINE_TITLES = {
-  frequently_bought_together: 'Frequently Bought Together',
-  customers_also_viewed: 'Customers Also Viewed',
-  similar_products: 'Similar Products',
-  trending_products: 'Trending Products',
-  recently_viewed: 'Recently Viewed',
+const ENGINE_TITLE_KEYS = {
+  frequently_bought_together: 'frequentlyBoughtTogether',
+  customers_also_viewed: 'customersAlsoViewed',
+  similar_products: 'similarProducts',
+  trending_products: 'trendingProducts',
+  recently_viewed: 'recentlyViewed',
+};
+
+const RECOMMENDATION_LIST_KEYS = [
+  'frequently_bought_together',
+  'customers_also_viewed',
+  'similar_products',
+  'trending_products',
+];
+
+const normalizeRecommendations = (data) => {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return null;
+  return Object.fromEntries(RECOMMENDATION_LIST_KEYS.map((key) => [
+    key,
+    Array.isArray(data[key])
+      ? data[key].filter((product) => product && typeof product === 'object'
+        && product.product_id != null
+        && (typeof product.product_name === 'string' || typeof product.product_name_mr === 'string')
+        && Number.isFinite(Number(product.selling_price)))
+      : [],
+  ]));
 };
 
 export function RecommendationRails({ productId }) {
+  const { t } = useLanguage();
   const { trackEvent } = useTelemetry();
   const { isAuthenticated } = useAuth();
   const { cartId, setCartId, incrementCount } = useCart();
   const { showToast } = useToast();
 
   const [candidates, setCandidates] = useState(null);
+  const [groceryCategoryIds, setGroceryCategoryIds] = useState(null);
   const [loading, setLoading] = useState(true);
   const [addingProductId, setAddingProductId] = useState(null);
+
+  useEffect(() => {
+    let isCurrent = true;
+    getStoreCategories()
+      .then((categories) => {
+        if (!isCurrent) return;
+        setGroceryCategoryIds(new Set(categories.map((category) => String(category.category_id))));
+      })
+      .catch(() => {
+        if (isCurrent) setGroceryCategoryIds(new Set());
+      });
+    return () => { isCurrent = false; };
+  }, []);
 
   // Fetch candidate rails from backend
   useEffect(() => {
@@ -35,7 +73,7 @@ export function RecommendationRails({ productId }) {
     getRecommendations(productId)
       .then((data) => {
         if (active) {
-          setCandidates(data);
+          setCandidates(normalizeRecommendations(data));
           setLoading(false);
         }
       })
@@ -92,28 +130,24 @@ export function RecommendationRails({ productId }) {
     } = candidates;
 
     // Read recently viewed from client storage
-    let recentlyViewedRaw = [];
-    try {
-      recentlyViewedRaw = JSON.parse(localStorage.getItem('recentlyViewed') || '[]');
-    } catch (_) {}
+    const storedRecentlyViewed = getItem('recentlyViewed');
+    const recentlyViewedRaw = Array.isArray(storedRecentlyViewed)
+      ? storedRecentlyViewed.filter((item) => item && typeof item === 'object'
+        && item.product_id != null
+        && item.product_status === 'active'
+        && item.category_id != null
+        && groceryCategoryIds?.has(String(item.category_id)))
+      : [];
 
     const resultRails = [];
     const excludeSet = new Set([parseInt(productId, 10)]);
 
     // ─── 1. Primary Recommendation Rail ───
-    let selectedEngine1 = '';
-    let pool1 = [];
-
-    if (frequently_bought_together.length >= 3) {
-      selectedEngine1 = 'frequently_bought_together';
-      pool1 = frequently_bought_together;
-    } else if (similar_products.length >= 4) {
-      selectedEngine1 = 'similar_products';
-      pool1 = similar_products;
-    } else {
-      selectedEngine1 = 'trending_products';
-      pool1 = trending_products;
-    }
+    const [selectedEngine1, pool1] = frequently_bought_together.length >= 3
+      ? ['frequently_bought_together', frequently_bought_together]
+      : similar_products.length >= 4
+        ? ['similar_products', similar_products]
+        : ['trending_products', trending_products];
 
     // Filter deduplicated visible items for Rail 1
     const items1 = pool1.filter(p => !excludeSet.has(p.product_id));
@@ -122,22 +156,15 @@ export function RecommendationRails({ productId }) {
       selectedItems.forEach(p => excludeSet.add(p.product_id));
       resultRails.push({
         source: selectedEngine1,
-        title: ENGINE_TITLES[selectedEngine1],
+        title: t(ENGINE_TITLE_KEYS[selectedEngine1]),
         items: selectedItems
       });
     }
 
     // ─── 2. Secondary Recommendation Rail ───
-    let selectedEngine2 = '';
-    let pool2 = [];
-
-    if (customers_also_viewed.length >= 5) {
-      selectedEngine2 = 'customers_also_viewed';
-      pool2 = customers_also_viewed;
-    } else {
-      selectedEngine2 = 'trending_products';
-      pool2 = trending_products;
-    }
+    const [selectedEngine2, pool2] = customers_also_viewed.length >= 5
+      ? ['customers_also_viewed', customers_also_viewed]
+      : ['trending_products', trending_products];
 
     // Filter deduplicated visible items for Rail 2
     const items2 = pool2.filter(p => !excludeSet.has(p.product_id));
@@ -146,7 +173,7 @@ export function RecommendationRails({ productId }) {
       selectedItems.forEach(p => excludeSet.add(p.product_id));
       resultRails.push({
         source: selectedEngine2,
-        title: ENGINE_TITLES[selectedEngine2],
+        title: t(ENGINE_TITLE_KEYS[selectedEngine2]),
         items: selectedItems
       });
     }
@@ -157,13 +184,13 @@ export function RecommendationRails({ productId }) {
       const selectedItems = items3.slice(0, 4);
       resultRails.push({
         source: 'recently_viewed',
-        title: ENGINE_TITLES.recently_viewed,
+        title: t(ENGINE_TITLE_KEYS.recently_viewed),
         items: selectedItems
       });
     }
 
     return resultRails;
-  }, [candidates, productId]);
+  }, [candidates, productId, t, groceryCategoryIds]);
 
   if (loading) {
     return (

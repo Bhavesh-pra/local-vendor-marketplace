@@ -84,12 +84,12 @@ async function runTests() {
     await db.run(`
       INSERT INTO orders (order_id, user_id, order_number, status, payment_method, payment_status, total_amount, customer_name, customer_email, placed_at)
       VALUES
-        (1, 1, 'ORD-001', 'delivered', 'UPI', 'paid', 100.0, 'Cust 1', 'cust1@test.com', '${todayStr}'),
-        (2, 1, 'ORD-002', 'delivered', 'UPI', 'paid', 80.0, 'Cust 2', 'cust2@test.com', '${threeDaysAgoStr}'),
+        (1, 1, 'ORD-001', 'completed', 'UPI', 'paid', 100.0, 'Cust 1', 'cust1@test.com', '${todayStr}'),
+        (2, 1, 'ORD-002', 'completed', 'UPI', 'paid', 80.0, 'Cust 2', 'cust2@test.com', '${threeDaysAgoStr}'),
         (3, 1, 'ORD-003', 'cancelled', 'UPI', 'paid', 60.0, 'Cust 3', 'cust3@test.com', '${todayStr}'),
         (4, 1, 'ORD-004', 'returned', 'UPI', 'paid', 60.0, 'Cust 4', 'cust4@test.com', '${todayStr}'),
         (5, 1, 'ORD-005', 'pending', 'UPI', 'pending', 50.0, 'Cust 5', 'cust5@test.com', '${todayStr}'),
-        (6, 1, 'ORD-006', 'shipped', 'UPI', 'paid', 110.0, 'Cust 6', 'cust6@test.com', '${todayStr}')
+        (6, 1, 'ORD-006', 'out_for_delivery', 'UPI', 'paid', 110.0, 'Cust 6', 'cust6@test.com', '${todayStr}')
     `);
 
     // Seed order items

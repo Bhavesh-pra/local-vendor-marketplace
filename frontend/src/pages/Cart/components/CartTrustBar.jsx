@@ -1,4 +1,3 @@
-import React from 'react';
 import { ShieldCheck, ArrowLeftRight, Truck, Award } from 'lucide-react';
 import './CartTrustBar.css';
 

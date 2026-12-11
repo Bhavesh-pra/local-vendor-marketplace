@@ -9,28 +9,35 @@
      -------------------------------------------------------------------------- */
 
   /* Brand */
-  --color-brand-primary:       hsl(243, 75%, 59%);   /* Indigo */
-  --color-brand-primary-hover: hsl(243, 75%, 50%);
-  --color-brand-primary-muted: hsl(243, 75%, 96%);
-  --color-brand-secondary:     hsl(162, 73%, 46%);   /* Emerald accent */
+  --color-brand-primary:       #96220E;
+  --color-brand-primary-hover: #7B1C0D;
+  --color-brand-primary-muted: #FFE9E5;
+  --color-brand-secondary:     #1E463A;
 
   /* Surfaces */
-  --color-surface-base:        hsl(220, 20%, 7%);    /* Deep dark */
-  --color-surface-raised:      hsl(220, 17%, 11%);   /* Cards */
-  --color-surface-elevated:    hsl(220, 15%, 15%);   /* Dropdowns, modals */
-  --color-surface-overlay:     hsla(220, 20%, 7%, 0.8);
+  --color-surface-base:        #FFF8F6;
+  --color-surface-raised:      #FFFFFF;
+  --color-surface-elevated:    #FFF0EE;
+  --color-surface-overlay:     rgba(37, 24, 22, 0.38);
 
   /* Text */
-  --color-text-heading:        hsl(220, 20%, 97%);
-  --color-text-body:           hsl(220, 15%, 78%);
-  --color-text-muted:          hsl(220, 12%, 55%);
-  --color-text-inverted:       hsl(220, 20%, 7%);
-  --color-text-brand:          hsl(243, 80%, 75%);
+  --color-text-heading:        #251816;
+  --color-text-body:           #251816;
+  --color-text-muted:          #59413C;
+  --color-text-inverted:       #FFFFFF;
+  --color-text-brand:          #96220E;
+
+  /* Compatibility aliases for shared product-detail components. */
+  --text-main:                 var(--color-text-heading);
+  --text-muted:                var(--color-text-muted);
+  --accent-color:              var(--color-brand-primary);
+  --accent-color-hover:        var(--color-brand-primary-hover);
+  --bg-card:                   var(--color-surface-raised);
 
   /* Borders */
-  --color-border-subtle:       hsl(220, 15%, 16%);
-  --color-border-default:      hsl(220, 13%, 22%);
-  --color-border-strong:       hsl(220, 12%, 35%);
+  --color-border-subtle:       #E0BFB9;
+  --color-border-default:      #E0BFB9;
+  --color-border-strong:       #96220E;
 
   /* Status */
   --color-status-success:      hsl(142, 71%, 45%);
@@ -61,7 +68,9 @@
   /* --------------------------------------------------------------------------
      Typography
      -------------------------------------------------------------------------- */
-  --font-family-sans: 'Inter', system-ui, -apple-system, sans-serif;
+  --font-family-sans: 'Alata', system-ui, sans-serif;
+  --font-family-heading: 'Instrument Sans', system-ui, sans-serif;
+  --font-family-mono: 'Spline Sans Mono', monospace;
 
   --font-size-xs:   0.75rem;    /* 12px */
   --font-size-sm:   0.875rem;   /* 14px */
@@ -119,7 +128,7 @@
      -------------------------------------------------------------------------- */
   --container-max-width:   1700px;
   --container-padding:     var(--space-6);
-  --header-height:         72px;
+  --header-height:         64px;
 
   /* --------------------------------------------------------------------------
      Touch Targets

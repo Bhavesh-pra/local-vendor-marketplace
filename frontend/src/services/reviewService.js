@@ -1,13 +1,22 @@
 import axiosInstance from '../lib/axios.js';
 
+const reviewRequests = new Map();
+
 /**
  * Fetch reviews for a product
  * @param {number|string} productId
  * @param {object} params
  */
 export async function getReviews(productId, params = {}) {
-  const response = await axiosInstance.get(`/reviews/${productId}`, { params });
-  return response.data;
+  const normalizedParams = Object.fromEntries(Object.entries(params).sort(([a], [b]) => a.localeCompare(b)));
+  const requestKey = `${productId}:${JSON.stringify(normalizedParams)}`;
+  if (!reviewRequests.has(requestKey)) {
+    const request = axiosInstance.get(`/reviews/${productId}`, { params: normalizedParams })
+      .then((response) => response.data)
+      .finally(() => reviewRequests.delete(requestKey));
+    reviewRequests.set(requestKey, request);
+  }
+  return reviewRequests.get(requestKey);
 }
 
 /**

@@ -1,4 +1,5 @@
 import axiosInstance from '../lib/axios.js';
+import { getOnce } from './inFlightGet.js';
 
 export async function getPaymentConfig() {
   const response = await axiosInstance.get('/api/payments/config');
@@ -67,16 +68,14 @@ export async function walletDeposit(amount, idempotencyKey) {
  * Fetch wallet balance
  */
 export async function getWalletBalance() {
-  const response = await axiosInstance.get('/api/payments/wallet/balance');
-  return response.data;
+  return getOnce('wallet:balance', () => axiosInstance.get('/api/payments/wallet/balance').then((response) => response.data));
 }
 
 /**
  * Fetch wallet transaction ledger history
  */
 export async function getWalletHistory() {
-  const response = await axiosInstance.get('/api/payments/wallet/history');
-  return response.data;
+  return getOnce('wallet:history', () => axiosInstance.get('/api/payments/wallet/history').then((response) => response.data));
 }
 
 /**

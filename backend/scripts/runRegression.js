@@ -15,7 +15,7 @@ async function run() {
   process.env.DATABASE_PATH = fixture;
   const db = await require('../db').initDb();
   await db.close();
-  const names = ['returns','returnsWorkflow','reviewTrust','coupons','notifications','trust','dashboard','inventory','purchaseOrders','supplierPerformance','forecasting','operationsMetrics','analytics','operational','supplierAnalytics','payments','hardening','discovery','recommendation','search_quality','telemetry'];
+  const names = ['returns','returnsWorkflow','reviewTrust','coupons','notifications','trust','dashboard','inventory','purchaseOrders','supplierPerformance','forecasting','operationsMetrics','analytics','operational','supplierAnalytics','payments','financeMetrics','hardening','discovery','recommendation','search_quality','telemetry'];
   let failures = 0;
   for (const name of names) {
     const result = spawnSync(process.execPath, [`tests/${name}.test.js`], {

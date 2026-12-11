@@ -53,6 +53,7 @@ export function InputField({
         aria-describedby={describedBy}
         aria-invalid={!!error}
         aria-required={required}
+        required={required}
         autoComplete={autoComplete}
         {...rest}
       >

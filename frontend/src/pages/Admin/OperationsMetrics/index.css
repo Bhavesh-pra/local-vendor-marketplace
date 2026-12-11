@@ -126,7 +126,6 @@
 }
 
 .op-search-input:focus {
-  outline: none;
   border-color: var(--color-brand-primary);
   box-shadow: var(--shadow-brand);
 }
@@ -166,7 +165,6 @@
 }
 
 .op-select-input:focus {
-  outline: none;
   border-color: var(--color-brand-primary);
   box-shadow: var(--shadow-brand);
 }
@@ -187,7 +185,7 @@
   box-sizing: border-box;
   height: var(--touch-target-min, 44px);
   min-height: 44px;
-  transition: all var(--duration-fast) var(--easing-out);
+  transition: color var(--duration-fast) var(--easing-out), background-color var(--duration-fast) var(--easing-out), border-color var(--duration-fast) var(--easing-out), box-shadow var(--duration-fast) var(--easing-out), transform var(--duration-fast) var(--easing-out), opacity var(--duration-fast) var(--easing-out), filter var(--duration-fast) var(--easing-out);
 }
 
 .op-btn--ghost {
@@ -242,6 +240,25 @@
 .op-table th.sortable:hover {
   background-color: var(--color-border-subtle);
 }
+
+.op-sort-button {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  cursor: pointer;
+}
+
+.op-table th.text-center .op-sort-button { justify-content: center; }
+.op-table th.text-right .op-sort-button { justify-content: flex-end; }
+.op-sort-button:focus-visible { outline: 2px solid var(--color-brand-primary); outline-offset: 3px; }
 
 .op-table td {
   padding: var(--space-4);

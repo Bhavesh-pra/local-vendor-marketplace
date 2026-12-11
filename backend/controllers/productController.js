@@ -114,6 +114,7 @@ const createProductController = (database) => ({
   addProduct: async (request, response) => {
     const {
       product_name,
+      product_name_mr,
       brand,
       category,
       supplier_id: bodySupplierId,
@@ -125,6 +126,8 @@ const createProductController = (database) => ({
       mrp,
       badge,
       image_url,
+      pack_size,
+      pack_unit,
       product_status,
       media,
       variants,
@@ -190,8 +193,8 @@ const createProductController = (database) => ({
 
       const productQuery = `
         INSERT INTO products
-          (supplier_id, category_id, product_name, brand, description, short_description, slug, cost_price, selling_price, mrp, image_url, size_or_quantity, product_status, badge)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          (supplier_id, category_id, product_name, product_name_mr, brand, description, short_description, slug, cost_price, selling_price, mrp, image_url, size_or_quantity, product_status, badge, pack_size, pack_unit)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `;
       
       const sizeSpec = variants?.[0]?.size || null;
@@ -200,6 +203,7 @@ const createProductController = (database) => ({
         supplier_id,
         category_id,
         product_name,
+        typeof product_name_mr === 'string' ? product_name_mr.trim().slice(0, 120) || null : null,
         brand || null,
         description,
         short_description || null,
@@ -208,9 +212,11 @@ const createProductController = (database) => ({
         base_selling,
         base_mrp,
         primary_image,
-        sizeSpec,
+        pack_size || sizeSpec,
         status,
-        badge || null
+        badge || null,
+        pack_size || null,
+        pack_unit || null
       ]);
       const product_id = productResult.lastID;
 
@@ -398,6 +404,22 @@ const createProductController = (database) => ({
     }
   },
 
+  getStoreCategories: async (req, res) => {
+    try {
+      const categories = await database.all(`SELECT c.category_id, c.category_name, c.category_slug,
+          (SELECT p.image_url FROM products p WHERE p.category_id=c.category_id
+            AND p.product_status='active' AND p.image_url IS NOT NULL AND p.image_url<>''
+            ORDER BY p.product_id ASC LIMIT 1) AS image_url
+        FROM categories c WHERE c.is_active = 1 AND c.category_slug LIKE 'kirana-%'
+          AND EXISTS (SELECT 1 FROM products active_product WHERE active_product.category_id=c.category_id AND active_product.product_status='active')
+        ORDER BY c.category_name`);
+      res.json(categories.map((category) => ({ ...category, image_url: getFullUrl(req, category.image_url) })));
+    } catch (err) {
+      console.error('[product] getStoreCategories:', err.message);
+      res.status(500).json({ message: 'Unable to load store categories.' });
+    }
+  },
+
   getProducts: async (req, res) => {
     try {
       let {
@@ -419,9 +441,11 @@ const createProductController = (database) => ({
 
       const params = [];
       let matchQuery = '';
+      let searchTerm = '';
 
       // Preserve original query string for telemetry / corrections
       const originalQuery = req.query.q || '';
+      const isMarathiQuery = /[\u0900-\u097F]/.test(String(originalQuery));
 
       // ─── Query Intent Mappings (Hidden Overrides) ───
       let intentOverride = null;
@@ -475,11 +499,23 @@ const createProductController = (database) => ({
           
           cleanQ = tokens.join(' ').replace(/\s+/g, ' ').trim();
           tokens = cleanQ.split(' ');
+          searchTerm = cleanQ;
           
           const ftsTokens = tokens.map(token => `${token}*`);
           matchQuery = ftsTokens.join(' AND ');
         }
       }
+
+      // PostgreSQL's old `%term%` matching treated words inside unrelated
+      // demo copy (for example, "rice" inside "prices") as product matches.
+      // Search for token starts at word boundaries instead. The normalized
+      // searchTerm contains only ASCII letters, digits, and spaces.
+      const postgresSearchPatterns = searchTerm
+        ? searchTerm.split(' ').map((token) => `(^|[^a-zA-Z0-9])${token}`)
+        : [];
+      const postgresPhrasePattern = searchTerm
+        ? `(^|[^a-zA-Z0-9])${searchTerm}`
+        : '';
 
       // Base query
       let query = `
@@ -488,6 +524,7 @@ const createProductController = (database) => ({
           p.supplier_id,
           p.category_id,
           p.product_name,
+          p.product_name_mr,
           p.brand,
           p.short_description,
           p.slug,
@@ -498,6 +535,9 @@ const createProductController = (database) => ({
           p.badge,
           p.image_url,
           p.size_or_quantity,
+          p.pack_size,
+          p.pack_unit,
+          (SELECT pv.variant_id FROM product_variants pv WHERE pv.product_id = p.product_id AND pv.status = 'active' ORDER BY pv.is_default DESC, pv.variant_id ASC LIMIT 1) AS variant_id,
           p.product_status,
           p.created_at,
           p.updated_at,
@@ -512,7 +552,17 @@ const createProductController = (database) => ({
           IFNULL(stock_info.total_stock, 0) as total_stock
       `;
 
-      if (matchQuery) {
+      if (matchQuery && database.isPostgres) {
+        const relevance = 'CASE WHEN p.product_name ~* ? THEN 1.0 WHEN COALESCE(p.brand, \'\') ~* ? THEN 0.7 ELSE 0.3 END';
+        const popularity = 'CASE WHEN COALESCE(sales.quantity_sold, 0) >= 10 THEN 1.0 ELSE CAST(COALESCE(sales.quantity_sold, 0) AS REAL) / 10.0 END';
+        query += `,
+          ${relevance} as relevance_score,
+          ${popularity} as popularity_score,
+          (IFNULL(AVG(r.rating), 0) / 5.0) as rating_score,
+          (0.7 * ${relevance} + 0.2 * ${popularity} + 0.1 * (IFNULL(AVG(r.rating), 0) / 5.0)) as search_score
+        `;
+        params.push(postgresPhrasePattern, postgresPhrasePattern, postgresPhrasePattern, postgresPhrasePattern);
+      } else if (matchQuery) {
         query += `,
           (1.0 - 1.0 / (1.0 + ABS(fts.bm25_score))) as relevance_score,
           CASE WHEN COALESCE(sales.quantity_sold, 0) >= 10 THEN 1.0 ELSE CAST(COALESCE(sales.quantity_sold, 0) AS REAL) / 10.0 END as popularity_score,
@@ -530,7 +580,7 @@ const createProductController = (database) => ({
         `;
       }
 
-      if (matchQuery) {
+      if (matchQuery && !database.isPostgres) {
         query += `
           FROM (
             SELECT product_id, bm25(products_fts) as bm25_score
@@ -566,6 +616,27 @@ const createProductController = (database) => ({
         ) stock_info ON p.product_id = stock_info.product_id
         WHERE p.product_status = 'active'
       `;
+      // Customer Expo app passes storefront=kirana so its catalog can never
+      // surface the legacy electronics/fashion demo inventory.
+      if (String(req.query.storefront || '').toLowerCase() === 'kirana') {
+        query += ` AND c.category_slug LIKE 'kirana-%' `;
+      }
+      if (isMarathiQuery) {
+        query += ` AND (COALESCE(p.product_name_mr,'') LIKE ? OR p.product_name LIKE ?) `;
+        params.push(`%${String(originalQuery).trim()}%`,`%${String(originalQuery).trim()}%`);
+      }
+
+      if (matchQuery && database.isPostgres) {
+        const tokenFilters = postgresSearchPatterns.map(() => `(
+          p.product_name ~* ? OR
+          COALESCE(p.short_description, '') ~* ? OR
+          COALESCE(p.description, '') ~* ? OR
+          COALESCE(p.brand, '') ~* ? OR
+          COALESCE(c.category_name, '') ~* ?
+        )`);
+        query += ` AND (${tokenFilters.join(' AND ')}) `;
+        for (const pattern of postgresSearchPatterns) params.push(...Array(5).fill(pattern));
+      }
 
       // Category filter
       if (category && category !== 'all') {
@@ -594,15 +665,27 @@ const createProductController = (database) => ({
         params.push(parseFloat(maxPrice));
       }
 
-      query += ` GROUP BY p.product_id `;
+      const groupedProductFields = [
+        'p.product_id',
+        'rp.type',
+        'rp.days',
+        'c.category_name',
+        'sales.quantity_sold',
+        'stock_info.total_stock'
+      ];
+      if (matchQuery && !database.isPostgres) groupedProductFields.push('fts.bm25_score');
+      query += ` GROUP BY ${groupedProductFields.join(', ')} `;
 
       const havingClauses = [];
+      const countHavingClauses = [];
       if (rating) {
-        havingClauses.push(` average_rating >= ? `);
+        havingClauses.push(` IFNULL(AVG(r.rating), 0) >= ? `);
+        countHavingClauses.push(` IFNULL(AVG(r.rating), 0) >= ? `);
         params.push(parseFloat(rating));
       }
       if (stock === '1' || stock === 'true') {
-        havingClauses.push(` total_stock > 0 `);
+        havingClauses.push(` COALESCE(stock_info.total_stock, 0) > 0 `);
+        countHavingClauses.push(` MAX(COALESCE(stock_info.total_stock, 0)) > 0 `);
       }
 
       if (havingClauses.length > 0) {
@@ -642,12 +725,13 @@ const createProductController = (database) => ({
       }
 
       // To get total count, wrap the base query (excluding pagination limit/offset) in a SELECT COUNT(*) subquery
+      const countParams = [];
       let countQuery = `
         SELECT COUNT(*) as total FROM (
           SELECT p.product_id
       `;
 
-      if (matchQuery) {
+      if (matchQuery && !database.isPostgres) {
         countQuery += `
           FROM (
             SELECT product_id
@@ -664,7 +748,7 @@ const createProductController = (database) => ({
 
       countQuery += `
         LEFT JOIN categories c ON p.category_id = c.category_id
-        LEFT JOIN reviews r ON p.product_id = r.product_id
+        LEFT JOIN reviews r ON p.product_id = r.product_id AND r.status <> 'hidden'
         LEFT JOIN (
           SELECT pv.product_id, SUM(oi.quantity) as quantity_sold
           FROM order_items oi
@@ -680,11 +764,29 @@ const createProductController = (database) => ({
         ) stock_info ON p.product_id = stock_info.product_id
         WHERE p.product_status = 'active'
       `;
+      if (String(req.query.storefront || '').toLowerCase() === 'kirana') {
+        countQuery += ` AND c.category_slug LIKE 'kirana-%' `;
+      }
+      if (isMarathiQuery) {
+        countQuery += ` AND (COALESCE(p.product_name_mr,'') LIKE ? OR p.product_name LIKE ?) `;
+        countParams.push(`%${String(originalQuery).trim()}%`,`%${String(originalQuery).trim()}%`);
+      }
 
       // Apply same WHERE conditions to countQuery
-      const countParams = [];
       if (matchQuery) {
-        countParams.push(matchQuery);
+        if (database.isPostgres) {
+            const tokenFilters = postgresSearchPatterns.map(() => `(
+              p.product_name ~* ? OR
+              COALESCE(p.short_description, '') ~* ? OR
+              COALESCE(p.description, '') ~* ? OR
+              COALESCE(p.brand, '') ~* ? OR
+              COALESCE(c.category_name, '') ~* ?
+          )`);
+          countQuery += ` AND (${tokenFilters.join(' AND ')}) `;
+            for (const pattern of postgresSearchPatterns) countParams.push(...Array(5).fill(pattern));
+        } else {
+          countParams.push(matchQuery);
+        }
       }
 
       if (category && category !== 'all') {
@@ -713,8 +815,8 @@ const createProductController = (database) => ({
 
       countQuery += ` GROUP BY p.product_id `;
 
-      if (havingClauses.length > 0) {
-        countQuery += ` HAVING ` + havingClauses.join(' AND ');
+      if (countHavingClauses.length > 0) {
+        countQuery += ` HAVING ` + countHavingClauses.join(' AND ');
       }
 
       // Add the HAVING parameters
@@ -741,7 +843,7 @@ const createProductController = (database) => ({
         return_policy: mapReturnPolicy(p.return_policy_type, p.return_policy_days)
       }));
 
-      // Calculate brand facets (always showing all brands, even if count is 0)
+      // Return only facets present in the current result set.
       let brandFacets = [];
       try {
         let facetQuery = `
@@ -758,13 +860,30 @@ const createProductController = (database) => ({
         const facetParams = [];
         const facetConditions = [];
 
+        if (isMarathiQuery) {
+          facetConditions.push("(COALESCE(p.product_name_mr,'') LIKE ? OR p.product_name LIKE ?)");
+          facetParams.push(`%${String(originalQuery).trim()}%`,`%${String(originalQuery).trim()}%`);
+        }
+
         if (matchQuery) {
-          facetConditions.push(` p.product_id IN (
-            SELECT product_id
-            FROM products_fts
-            WHERE products_fts MATCH ?
-          ) `);
-          facetParams.push(matchQuery);
+          if (database.isPostgres) {
+            for (const pattern of postgresSearchPatterns) {
+              facetConditions.push(`(
+                p.product_name ~* ? OR
+                COALESCE(p.short_description, '') ~* ? OR
+                COALESCE(p.description, '') ~* ? OR
+                COALESCE(p.brand, '') ~* ?
+              )`);
+              facetParams.push(...Array(4).fill(pattern));
+            }
+          } else {
+            facetConditions.push(` p.product_id IN (
+              SELECT product_id
+              FROM products_fts
+              WHERE products_fts MATCH ?
+            ) `);
+            facetParams.push(matchQuery);
+          }
         }
 
         if (category && category !== 'all') {
@@ -814,7 +933,7 @@ const createProductController = (database) => ({
         facetQuery += ` GROUP BY b.brand `;
 
         const facetRows = await database.all(facetQuery, facetParams);
-        brandFacets = facetRows.map(row => ({ name: row.name, count: row.count }));
+        brandFacets = facetRows.filter(row=>Number(row.count)>0).map(row => ({ name: row.name, count: row.count }));
       } catch (facetErr) {
         console.error('[productController] brand facets calculation error:', facetErr);
       }
@@ -944,7 +1063,7 @@ const createProductController = (database) => ({
       }
 
       let cleanQ = q.toLowerCase().trim();
-      cleanQ = cleanQ.replace(/[^a-zA-Z0-9\s]/g, '');
+      cleanQ = cleanQ.replace(/[^\p{L}\p{M}\p{N}\s]/gu, '');
       cleanQ = cleanQ.replace(/\s+/g, ' ').trim();
 
       if (cleanQ.length === 0) {
@@ -967,21 +1086,53 @@ const createProductController = (database) => ({
 
       const ftsTokens = tokens.map(token => `${token}*`);
       const matchQuery = ftsTokens.join(' AND ');
+      const hasDevanagari = /\p{Script=Devanagari}/u.test(cleanQ);
 
-      // Query database for all matching products and sales counts
-      const products = await database.all(`
-        SELECT p.product_name, COALESCE(sales.quantity_sold, 0) AS sales_qty
-        FROM products p
-        INNER JOIN products_fts fts ON p.product_id = fts.product_id
-        LEFT JOIN (
-          SELECT pv.product_id, SUM(oi.quantity) as quantity_sold
-          FROM order_items oi
-          JOIN product_variants pv ON oi.variant_id = pv.variant_id
-          GROUP BY pv.product_id
-        ) sales ON p.product_id = sales.product_id
-        WHERE p.product_status = 'active'
-          AND fts.products_fts MATCH ?
-      `, [matchQuery]);
+      // SQLite uses FTS5. Supabase PostgreSQL uses parameterized ILIKE filters.
+      let products;
+      if (database.isPostgres) {
+        const productFilters = tokens.map(() => `(
+          p.product_name ILIKE ? OR
+          COALESCE(p.product_name_mr, '') ILIKE ? OR
+          COALESCE(p.short_description, '') ILIKE ? OR
+          COALESCE(p.description, '') ILIKE ? OR
+          COALESCE(p.brand, '') ILIKE ? OR
+          COALESCE(c.category_name, '') ILIKE ?
+        )`);
+        const productParams = tokens.flatMap(token => Array(6).fill(`%${token}%`));
+        products = await database.all(`
+          SELECT p.product_name, p.product_name_mr, COALESCE(p.brand, '') AS brand, COALESCE(c.category_name, '') AS category_name,
+                 COALESCE(sales.quantity_sold, 0) AS sales_qty
+          FROM products p
+          LEFT JOIN categories c ON p.category_id = c.category_id
+          LEFT JOIN (
+            SELECT pv.product_id, SUM(oi.quantity) as quantity_sold
+            FROM order_items oi
+            JOIN product_variants pv ON oi.variant_id = pv.variant_id
+            GROUP BY pv.product_id
+          ) sales ON p.product_id = sales.product_id
+          WHERE p.product_status = 'active' AND ${productFilters.join(' AND ')}
+        `, productParams);
+      } else {
+        const searchCondition = hasDevanagari
+          ? "COALESCE(p.product_name_mr, '') LIKE ?"
+          : 'fts.products_fts MATCH ?';
+        const searchParameters = hasDevanagari ? [`%${cleanQ}%`] : [matchQuery];
+        products = await database.all(`
+          SELECT p.product_name, p.product_name_mr, COALESCE(p.brand, '') AS brand, COALESCE(c.category_name, '') AS category_name,
+                 COALESCE(sales.quantity_sold, 0) AS sales_qty
+          FROM products p
+          ${hasDevanagari ? '' : 'INNER JOIN products_fts fts ON p.product_id = fts.product_id'}
+          LEFT JOIN categories c ON p.category_id = c.category_id
+          LEFT JOIN (
+            SELECT pv.product_id, SUM(oi.quantity) as quantity_sold
+            FROM order_items oi
+            JOIN product_variants pv ON oi.variant_id = pv.variant_id
+            GROUP BY pv.product_id
+          ) sales ON p.product_id = sales.product_id
+          WHERE p.product_status = 'active' AND ${searchCondition}
+        `, searchParameters);
+      }
 
       // Query database for categories matching prefix
       const categories = await database.all(`
@@ -1009,18 +1160,26 @@ const createProductController = (database) => ({
       const suggestionsSet = new Set();
 
       // ─── Priority 1: Exact prefix product matches ───
-      const exactPrefixProducts = products
-        .filter(p => p.product_name.toLowerCase().startsWith(cleanQ))
+      const suggestionName = (product) => hasDevanagari
+        ? (product.product_name_mr || product.product_name)
+        : product.product_name;
+      const matchingProducts = products.filter((product) => {
+        const searchableFields = `${product.product_name || ''} ${product.product_name_mr || ''} ${product.brand || ''} ${product.category_name || ''}`.toLowerCase();
+        return tokens.every((token) => searchableFields.includes(token));
+      });
+
+      const exactPrefixProducts = matchingProducts
+        .filter(p => suggestionName(p).toLowerCase().startsWith(cleanQ))
         .sort((a, b) => b.sales_qty - a.sales_qty);
 
-      exactPrefixProducts.forEach(p => suggestionsSet.add(p.product_name));
+      exactPrefixProducts.forEach(p => suggestionsSet.add(suggestionName(p)));
 
       // ─── Priority 2: Popular matching product names ───
-      const popularProducts = products
-        .filter(p => !p.product_name.toLowerCase().startsWith(cleanQ))
+      const popularProducts = matchingProducts
+        .filter(p => !suggestionName(p).toLowerCase().startsWith(cleanQ))
         .sort((a, b) => b.sales_qty - a.sales_qty);
 
-      popularProducts.forEach(p => suggestionsSet.add(p.product_name));
+      popularProducts.forEach(p => suggestionsSet.add(suggestionName(p)));
 
       // ─── Priority 3: Popular matching categories ───
       categories.forEach(c => suggestionsSet.add(c.category_name));
@@ -1038,6 +1197,44 @@ const createProductController = (database) => ({
 
   getProduct: async (req, res) => {
     const { product_id } = req.params;
+    const includeRelated = req.query?.include_related !== 'false';
+    const loadProductSections = (id) => Promise.all([
+      database.all(
+        `SELECT pv.*,
+                IFNULL(i.available_stock, 0) AS available_stock,
+                IFNULL(i.reorder_level, 10) AS reorder_level,
+                i.last_restock_date,
+                (SELECT MAX(created_at) FROM inventory_movements WHERE variant_id = pv.variant_id) AS last_movement_date
+         FROM product_variants pv
+         LEFT JOIN inventory i ON pv.variant_id = i.variant_id
+         WHERE pv.product_id = ? AND pv.status <> 'archived'`,
+        [id]
+      ),
+      database.all(
+        `SELECT media_id, variant_id, media_type, file_path, alt_text, position, is_primary FROM product_media WHERE product_id = ? ORDER BY position`,
+        [id]
+      ),
+      database.all(
+        `SELECT attribute_id, attribute_name as name, attribute_value as value, is_highlight FROM product_attributes WHERE product_id = ?`,
+        [id]
+      ),
+      database.get(
+        `SELECT warranty_period, warranty_type, replacement_days, return_days, description FROM product_warranty WHERE product_id = ?`,
+        [id]
+      ),
+      database.get(
+        `SELECT weight, length, width, height, shipping_class, cod_available, free_shipping FROM product_shipping WHERE product_id = ?`,
+        [id]
+      ),
+    ]);
+    // Storefront routes use numeric IDs, so detail sections can be read in
+    // parallel with the product row instead of adding another DB round-trip.
+    const productSectionsPromise = /^\d+$/.test(String(product_id))
+      ? loadProductSections(Number(product_id)).then(
+        (sections) => ({ sections }),
+        (error) => ({ error })
+      )
+      : null;
     try {
       const product = await database.get(
         `SELECT
@@ -1045,6 +1242,7 @@ const createProductController = (database) => ({
            p.supplier_id,
            p.category_id,
            p.product_name,
+           p.product_name_mr,
            p.brand,
            p.short_description,
            p.slug,
@@ -1057,6 +1255,8 @@ const createProductController = (database) => ({
            p.badge,
            p.image_url,
            p.size_or_quantity,
+           p.pack_size,
+           p.pack_unit,
            p.product_status,
            p.created_at,
            p.updated_at,
@@ -1064,6 +1264,7 @@ const createProductController = (database) => ({
            rp.type as return_policy_type,
            rp.days as return_policy_days,
            c.category_name,
+           c.category_slug,
            IFNULL(AVG(r.rating), 0) as average_rating,
            COUNT(r.review_id) as reviews_count
          FROM products p
@@ -1071,7 +1272,7 @@ const createProductController = (database) => ({
          LEFT JOIN reviews r ON p.product_id = r.product_id AND r.status <> 'hidden'
          LEFT JOIN return_policies rp ON p.return_policy_id = rp.policy_id
          WHERE (p.product_id = ? OR p.slug = ?) AND p.product_status <> 'archived'
-         GROUP BY p.product_id`,
+         GROUP BY p.product_id, c.category_name, c.category_slug, rp.type, rp.days`,
         [product_id, product_id]
       );
       if (product) {
@@ -1086,61 +1287,67 @@ const createProductController = (database) => ({
           delete baseProduct.cost_price;
         }
 
-        const variants = await database.all(
-          `SELECT pv.*, 
-                  IFNULL(i.available_stock, 0) AS available_stock, 
-                  IFNULL(i.reorder_level, 10) AS reorder_level,
-                  i.last_restock_date,
-                  (SELECT MAX(created_at) FROM inventory_movements WHERE variant_id = pv.variant_id) AS last_movement_date
-           FROM product_variants pv 
-           LEFT JOIN inventory i ON pv.variant_id = i.variant_id
-           WHERE pv.product_id = ? AND pv.status <> 'archived'`,
-          [product.product_id]
-        );
-        const media = await database.all(
-          `SELECT media_id, variant_id, media_type, file_path, alt_text, position, is_primary FROM product_media WHERE product_id = ? ORDER BY position`,
-          [product.product_id]
-        );
-        const specifications = await database.all(
-          `SELECT attribute_id, attribute_name as name, attribute_value as value, is_highlight FROM product_attributes WHERE product_id = ?`,
-          [product.product_id]
-        );
-        const warranty = await database.get(
-          `SELECT warranty_period, warranty_type, replacement_days, return_days, description FROM product_warranty WHERE product_id = ?`,
-          [product.product_id]
-        );
-        const shipping = await database.get(
-          `SELECT weight, length, width, height, shipping_class, cod_available, free_shipping FROM product_shipping WHERE product_id = ?`,
-          [product.product_id]
-        );
+        let productSections;
+        if (productSectionsPromise) {
+          const prefetched = await productSectionsPromise;
+          if (prefetched.error) throw prefetched.error;
+          productSections = prefetched.sections;
+        } else {
+          productSections = await loadProductSections(product.product_id);
+        }
+        const [variants, media, specifications, warranty, shipping] = productSections;
 
-        // Related Products queries
-        const similarList = await database.all(
-          `SELECT p.product_id, p.product_name, p.brand, p.selling_price, p.mrp, p.image_url, p.product_status, p.badge, IFNULL(AVG(r.rating), 0) as average_rating
-           FROM products p
-           LEFT JOIN reviews r ON p.product_id = r.product_id AND r.status <> 'hidden'
-           WHERE p.category_id = ? AND p.product_id <> ? AND p.product_status = 'active'
-           GROUP BY p.product_id LIMIT 8`,
-          [product.category_id, product.product_id]
-        );
-        
-        const brandList = product.brand ? await database.all(
-          `SELECT p.product_id, p.product_name, p.brand, p.selling_price, p.mrp, p.image_url, p.product_status, p.badge, IFNULL(AVG(r.rating), 0) as average_rating
-           FROM products p
-           LEFT JOIN reviews r ON p.product_id = r.product_id AND r.status <> 'hidden'
-           WHERE lower(p.brand) = lower(?) AND p.product_id <> ? AND p.product_status = 'active'
-           GROUP BY p.product_id LIMIT 8`,
-          [product.brand, product.product_id]
-        ) : [];
-
-        const freqBoughtList = await database.all(
-          `SELECT p.product_id, p.product_name, p.brand, p.selling_price, p.mrp, p.image_url, p.product_status, p.badge, IFNULL(AVG(r.rating), 0) as average_rating
-           FROM products p
-           LEFT JOIN reviews r ON p.product_id = r.product_id AND r.status <> 'hidden'
-           WHERE p.category_id = ? AND p.product_id <> ? AND p.product_status = 'active'
-           GROUP BY p.product_id ORDER BY p.product_id DESC LIMIT 4`,
-          [product.category_id, product.product_id]
-        );
+        const relatedProductQueries = includeRelated ? [
+          database.all(
+            `SELECT p.product_id, p.product_name, p.product_name_mr, p.brand, p.selling_price, p.mrp, p.image_url, p.product_status, p.badge, IFNULL(AVG(r.rating), 0) as average_rating
+             FROM products p
+             LEFT JOIN reviews r ON p.product_id = r.product_id AND r.status <> 'hidden'
+             WHERE p.category_id = ? AND p.product_id <> ? AND p.product_status = 'active'
+             GROUP BY p.product_id LIMIT 8`,
+            [product.category_id, product.product_id]
+          ),
+          includeRelated && product.brand
+            ? database.all(
+              `SELECT p.product_id, p.product_name, p.product_name_mr, p.brand, p.selling_price, p.mrp, p.image_url, p.product_status, p.badge, IFNULL(AVG(r.rating), 0) as average_rating
+               FROM products p
+               LEFT JOIN reviews r ON p.product_id = r.product_id AND r.status <> 'hidden'
+               WHERE lower(p.brand) = lower(?) AND p.product_id <> ? AND p.product_status = 'active'
+               GROUP BY p.product_id LIMIT 8`,
+              [product.brand, product.product_id]
+            )
+            : Promise.resolve([]),
+          database.all(
+            `SELECT p.product_id, p.product_name, p.product_name_mr, p.brand, p.selling_price, p.mrp, p.image_url, p.product_status, p.badge, IFNULL(AVG(r.rating), 0) as average_rating
+             FROM products p
+             LEFT JOIN reviews r ON p.product_id = r.product_id AND r.status <> 'hidden'
+             WHERE p.category_id = ? AND p.product_id <> ? AND p.product_status = 'active'
+             GROUP BY p.product_id ORDER BY p.product_id DESC LIMIT 4`,
+            [product.category_id, product.product_id]
+          ),
+        ] : [];
+        // These counters are independent of related-product lookup. Fetch them
+        // in the same batch to avoid two extra serial database round trips.
+        const trustMetricQueries = [
+          database.get(
+            `SELECT IFNULL(SUM(oi.quantity), 0) AS count
+             FROM order_items oi
+             JOIN orders o ON oi.order_id = o.order_id
+             WHERE oi.variant_id IN (SELECT variant_id FROM product_variants WHERE product_id = ?)
+               AND o.status IN ('completed', 'delivered')`,
+            [product.product_id]
+          ),
+          database.get(
+            `SELECT COUNT(*) AS count
+             FROM reviews
+             WHERE product_id = ? AND status <> 'hidden' AND is_verified_purchase = 1`,
+            [product.product_id]
+          ),
+        ];
+        const [relatedResults, purchaseStats, verifiedStats] = await Promise.all([
+          Promise.all(relatedProductQueries),
+          ...trustMetricQueries,
+        ]);
+        const [similarList = [], brandList = [], freqBoughtList = []] = relatedResults;
 
         const mapRelated = (list) => list.map(item => ({
           ...item,
@@ -1186,28 +1393,15 @@ const createProductController = (database) => ({
           selling_price: defaultVar ? (defaultVar.price_override ?? product.selling_price) : product.selling_price,
           mrp: defaultVar ? (defaultVar.mrp_override ?? product.mrp) : product.mrp,
           image_url: getFullUrl(req, primaryImage),
-          size_or_quantity: defaultVar ? defaultVar.size : product.size_or_quantity
+          size_or_quantity: defaultVar ? defaultVar.size : product.size_or_quantity,
+          pack_size: product.pack_size,
+          pack_unit: product.pack_unit
         };
         if (isPrivileged) {
           legacy.cost_price = defaultVar ? (defaultVar.cost_override ?? product.cost_price) : product.cost_price;
         }
 
-        const purchaseStats = await database.get(
-          `SELECT IFNULL(SUM(oi.quantity), 0) AS count
-           FROM order_items oi
-           JOIN orders o ON oi.order_id = o.order_id
-           WHERE oi.variant_id IN (SELECT variant_id FROM product_variants WHERE product_id = ?)
-             AND o.status = 'delivered'`,
-          [product.product_id]
-        );
         const purchasesCount = purchaseStats?.count || 0;
-
-        const verifiedStats = await database.get(
-          `SELECT COUNT(*) AS count
-           FROM reviews
-           WHERE product_id = ? AND status <> 'hidden' AND is_verified_purchase = 1`,
-          [product.product_id]
-        );
         const verifiedReviewsCount = verifiedStats?.count || 0;
 
         const trustMetrics = {
@@ -1255,238 +1449,50 @@ const createProductController = (database) => ({
 
   getRecommendations: async (req, res) => {
     try {
-      const { product_id } = req.params;
-      const targetId = parseInt(product_id, 10);
+      const targetId = Number.parseInt(req.params.product_id, 10);
+      if (!Number.isInteger(targetId)) return res.status(400).json({ message: 'Invalid product_id' });
 
-      if (isNaN(targetId)) {
-        return res.status(400).json({ message: 'Invalid product_id' });
-      }
-
-      // Fetch current product details to use in similarity queries
       const currentProduct = await database.get(
-        'SELECT category_id, selling_price, brand FROM products WHERE product_id = ? AND product_status = "active"',
+        "SELECT category_id FROM products WHERE product_id = ? AND product_status = 'active'",
         [targetId]
       );
+      if (!currentProduct) return res.status(404).json({ message: 'Product not found' });
 
-      if (!currentProduct) {
-        return res.status(404).json({ message: 'Product not found' });
-      }
+      // Keep this query portable across the supported database adapters.
+      const similar = await database.all(
+        `SELECT p.product_id, p.product_name, p.product_name_mr, p.brand, p.sku, p.selling_price, p.mrp, p.image_url,
+                p.category_id, c.category_name, p.badge, p.product_status,
+                COALESCE((SELECT SUM(i.available_stock)
+                          FROM product_variants pv
+                          JOIN inventory i ON i.variant_id = pv.variant_id
+                          WHERE pv.product_id = p.product_id AND pv.status = 'active'), 0) AS total_stock
+         FROM products p
+         LEFT JOIN categories c ON c.category_id = p.category_id
+         WHERE p.category_id = ? AND p.product_id <> ? AND p.product_status = 'active'
+         ORDER BY total_stock DESC, p.product_name ASC
+         LIMIT 12`,
+        [currentProduct.category_id, targetId]
+      );
+      const products = similar.map((product) => ({
+        ...product,
+        average_rating: 0,
+        return_policy: null,
+        image_url: !product.image_url
+          ? ''
+          : (product.image_url.startsWith('http://') || product.image_url.startsWith('https://'))
+            ? product.image_url
+            : `${req.protocol}://${req.get('host')}/${String(product.image_url).replace(/^\//, '')}`
+      }));
 
-      const getFullUrl = (request, filepath) => {
-        if (!filepath) return '';
-        if (filepath.startsWith('http://') || filepath.startsWith('https://')) return filepath;
-        return `${request.protocol}://${request.get('host')}/${filepath.replace(/\\/g, '/')}`;
-      };
-
-      // Map products to include legacy fields and full URLs
-      const mapProductDetails = async (rows) => {
-        if (!rows || rows.length === 0) return [];
-        const productIds = rows.map(r => r.product_id);
-        const placeholders = productIds.map(() => '?').join(',');
-        const policies = await database.all(
-          `SELECT p.product_id, rp.type as return_policy_type, rp.days as return_policy_days
-           FROM products p
-           LEFT JOIN return_policies rp ON p.return_policy_id = rp.policy_id
-           WHERE p.product_id IN (${placeholders})`,
-          productIds
-        );
-        const policyMap = new Map(policies.map(item => [item.product_id, item]));
-
-        return rows.map(p => {
-          const pol = policyMap.get(p.product_id);
-          return {
-            product_id: p.product_id,
-            product_name: p.product_name,
-            selling_price: p.selling_price,
-            mrp: p.mrp,
-            image_url: getFullUrl(req, p.image_url),
-            brand: p.brand,
-            category_id: p.category_id,
-            category_name: p.category_name,
-            average_rating: p.average_rating || 0.0,
-            badge: p.badge || null,
-            product_status: p.product_status,
-            total_stock: p.total_stock,
-            return_policy: mapReturnPolicy(pol?.return_policy_type, pol?.return_policy_days)
-          };
-        });
-      };
-
-      // ─── 1. Frequently Bought Together (FBT) ───
-      const fbtRows = await database.all(`
-        SELECT p.product_id, p.product_name, p.selling_price, p.mrp, p.image_url, p.brand, p.category_id,
-               c.category_name, p.badge, p.product_status, IFNULL(stock_info.total_stock, 0) AS total_stock,
-               IFNULL(r.avg_rating, 0.0) AS average_rating,
-               COUNT(DISTINCT oi2.order_id) AS co_purchase_count
-        FROM order_items oi1
-        JOIN product_variants pv1 ON oi1.variant_id = pv1.variant_id
-        JOIN order_items oi2 ON oi1.order_id = oi2.order_id
-        JOIN product_variants pv2 ON oi2.variant_id = pv2.variant_id
-        JOIN products p ON pv2.product_id = p.product_id
-        LEFT JOIN categories c ON p.category_id = c.category_id
-        LEFT JOIN (
-          SELECT pv.product_id, SUM(i.available_stock) as total_stock
-          FROM product_variants pv
-          JOIN inventory i ON pv.variant_id = i.variant_id
-          WHERE pv.status <> 'archived'
-          GROUP BY pv.product_id
-        ) stock_info ON p.product_id = stock_info.product_id
-        LEFT JOIN (
-          SELECT product_id, AVG(rating) as avg_rating
-          FROM reviews
-          GROUP BY product_id
-        ) r ON p.product_id = r.product_id
-        WHERE pv1.product_id = ?
-          AND p.product_id != ?
-          AND p.product_status = 'active'
-        GROUP BY p.product_id
-        HAVING co_purchase_count >= 3
-        ORDER BY co_purchase_count DESC, (IFNULL(stock_info.total_stock, 0) > 0) DESC
-        LIMIT 20
-      `, [targetId, targetId]);
-
-      // ─── 2. Customers Also Viewed (CAV) ───
-      const cavRows = await database.all(`
-        SELECT p.product_id, p.product_name, p.selling_price, p.mrp, p.image_url, p.brand, p.category_id,
-               c.category_name, p.badge, p.product_status, IFNULL(stock_info.total_stock, 0) AS total_stock,
-               IFNULL(r.avg_rating, 0.0) AS average_rating,
-               COUNT(DISTINCT ae2.session_id) AS co_view_count
-        FROM analytics_events ae1
-        JOIN analytics_events ae2 ON ae1.session_id = ae2.session_id
-        JOIN products p ON ae2.product_id = p.product_id
-        LEFT JOIN categories c ON p.category_id = c.category_id
-        LEFT JOIN (
-          SELECT pv.product_id, SUM(i.available_stock) as total_stock
-          FROM product_variants pv
-          JOIN inventory i ON pv.variant_id = i.variant_id
-          WHERE pv.status <> 'archived'
-          GROUP BY pv.product_id
-        ) stock_info ON p.product_id = stock_info.product_id
-        LEFT JOIN (
-          SELECT product_id, AVG(rating) as avg_rating
-          FROM reviews
-          GROUP BY product_id
-        ) r ON p.product_id = r.product_id
-        WHERE ae1.event_name = 'product_view'
-          AND ae2.event_name = 'product_view'
-          AND ae1.product_id = ?
-          AND p.product_id != ?
-          AND p.product_status = 'active'
-        GROUP BY p.product_id
-        HAVING co_view_count >= 5
-        ORDER BY co_view_count DESC, (IFNULL(stock_info.total_stock, 0) > 0) DESC
-        LIMIT 20
-      `, [targetId, targetId]);
-
-      // ─── 3. Similar Products ───
-      const similarRows = await database.all(`
-        SELECT p.product_id, p.product_name, p.selling_price, p.mrp, p.image_url, p.brand, p.category_id,
-               c.category_name, p.badge, p.product_status, IFNULL(stock_info.total_stock, 0) AS total_stock,
-               IFNULL(r.avg_rating, 0.0) AS average_rating,
-               IFNULL(sales.quantity_sold, 0) AS quantity_sold
-        FROM products p
-        LEFT JOIN categories c ON p.category_id = c.category_id
-        LEFT JOIN (
-          SELECT pv.product_id, SUM(i.available_stock) as total_stock
-          FROM product_variants pv
-          JOIN inventory i ON pv.variant_id = i.variant_id
-          WHERE pv.status <> 'archived'
-          GROUP BY pv.product_id
-        ) stock_info ON p.product_id = stock_info.product_id
-        LEFT JOIN (
-          SELECT pv.product_id, SUM(oi.quantity) as quantity_sold
-          FROM order_items oi
-          JOIN product_variants pv ON oi.variant_id = pv.variant_id
-          GROUP BY pv.product_id
-        ) sales ON p.product_id = sales.product_id
-        LEFT JOIN (
-          SELECT product_id, AVG(rating) as avg_rating
-          FROM reviews
-          GROUP BY product_id
-        ) r ON p.product_id = r.product_id
-        WHERE p.category_id = ?
-          AND p.product_id != ?
-          AND p.product_status = 'active'
-        ORDER BY 
-          (IFNULL(stock_info.total_stock, 0) > 0) DESC,
-          ABS(p.selling_price - ?) ASC,
-          (CASE WHEN p.brand = ? THEN 0 ELSE 1 END) ASC,
-          average_rating DESC,
-          quantity_sold DESC
-        LIMIT 20
-      `, [currentProduct.category_id, targetId, currentProduct.selling_price, currentProduct.brand]);
-
-      // ─── 4. Trending Products ───
-      const trendingRows = await database.all(`
-        SELECT p.product_id, p.product_name, p.selling_price, p.mrp, p.image_url, p.brand, p.category_id,
-               c.category_name, p.badge, p.product_status, IFNULL(stock_info.total_stock, 0) AS total_stock,
-               IFNULL(r.avg_rating, 0.0) AS average_rating,
-               (IFNULL(v.views_count, 0) * 1 +
-                IFNULL(rc.click_count, 0) * 2 +
-                IFNULL(atc.cart_count, 0) * 4 +
-                IFNULL(pur.purchase_count, 0) * 8) AS trending_score
-        FROM products p
-        LEFT JOIN categories c ON p.category_id = c.category_id
-        LEFT JOIN (
-          SELECT pv.product_id, SUM(i.available_stock) as total_stock
-          FROM product_variants pv
-          JOIN inventory i ON pv.variant_id = i.variant_id
-          WHERE pv.status <> 'archived'
-          GROUP BY pv.product_id
-        ) stock_info ON p.product_id = stock_info.product_id
-        LEFT JOIN (
-          SELECT product_id, AVG(rating) as avg_rating
-          FROM reviews
-          GROUP BY product_id
-        ) r ON p.product_id = r.product_id
-        LEFT JOIN (
-          SELECT product_id, COUNT(*) AS views_count 
-          FROM analytics_events 
-          WHERE event_name = 'product_view' 
-          GROUP BY product_id
-        ) v ON p.product_id = v.product_id
-        LEFT JOIN (
-          SELECT product_id, COUNT(*) AS click_count 
-          FROM analytics_events 
-          WHERE event_name = 'recommendation_click' 
-          GROUP BY product_id
-        ) rc ON p.product_id = rc.product_id
-        LEFT JOIN (
-          SELECT product_id, COUNT(*) AS cart_count 
-          FROM analytics_events 
-          WHERE event_name = 'add_to_cart' 
-          GROUP BY product_id
-        ) atc ON p.product_id = atc.product_id
-        LEFT JOIN (
-          SELECT pv.product_id, COUNT(*) AS purchase_count 
-          FROM order_items oi
-          JOIN product_variants pv ON oi.variant_id = pv.variant_id
-          GROUP BY pv.product_id
-        ) pur ON p.product_id = pur.product_id
-        WHERE p.product_status = 'active'
-          AND p.product_id != ?
-        ORDER BY 
-          (IFNULL(stock_info.total_stock, 0) > 0) DESC,
-          trending_score DESC
-        LIMIT 20
-      `, [targetId]);
-
-      const [fbt, cav, similar, trending] = await Promise.all([
-        mapProductDetails(fbtRows),
-        mapProductDetails(cavRows),
-        mapProductDetails(similarRows),
-        mapProductDetails(trendingRows)
-      ]);
-
-      res.json({
-        frequently_bought_together: fbt,
-        customers_also_viewed: cav,
-        similar_products: similar,
-        trending_products: trending
+      return res.json({
+        frequently_bought_together: [],
+        customers_also_viewed: [],
+        similar_products: products,
+        trending_products: products
       });
     } catch (err) {
       console.error('[productController] getRecommendations error:', err.message);
-      res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
+      return res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
 });

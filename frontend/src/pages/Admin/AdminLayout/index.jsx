@@ -1,5 +1,5 @@
-import { useState, useEffect } from 'react';
-import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { useState, useEffect, useRef } from 'react';
+import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard,
   Package,
@@ -17,10 +17,10 @@ import {
   UserCheck,
   Activity,
   Landmark,
+  Truck,
 } from 'lucide-react';
 import { useAuth } from '../../../hooks/useAuth.js';
 import { useToast } from '../../../hooks/useToast.js';
-import { adminService } from '../../../services/adminService.js';
 import { ROUTES } from '../../../constants/routes.js';
 import './index.css';
 
@@ -38,6 +38,7 @@ const NAV_GROUPS = [
       { label: 'Orders',    icon: ShoppingBag,  path: ROUTES.ADMIN_ORDERS    },
       { label: 'Returns',   icon: RefreshCw,    path: ROUTES.ADMIN_RETURNS   },
       { label: 'Customers', icon: Users,         path: ROUTES.ADMIN_CUSTOMERS },
+      { label: 'Udhari Ledger', icon: Landmark, path: ROUTES.ADMIN_UDHARI },
       { label: 'Coupons',   icon: Tag,           path: ROUTES.ADMIN_COUPONS  },
     ],
   },
@@ -63,6 +64,7 @@ const NAV_GROUPS = [
     group: 'System',
     items: [
       { label: 'Settings', icon: Settings, path: ROUTES.ADMIN_SETTINGS },
+      { label: 'Delivery Setup', icon: Truck, path: ROUTES.ADMIN_DELIVERY },
     ],
   },
 ];
@@ -76,16 +78,65 @@ export default function AdminLayout() {
   const { user, clearUser } = useAuth();
   const { showToast }       = useToast();
   const navigate             = useNavigate();
-  const [pendingCount, setPendingCount] = useState(0);
   const [sidebarOpen, setSidebarOpen]   = useState(false);
+  const menuButtonRef = useRef(null);
+  const sidebarRef = useRef(null);
+  const previousSidebarOpenRef = useRef(false);
 
   useEffect(() => {
-    if (user?.role === 'admin') {
-      adminService.getDashboardStats()
-        .then((data) => setPendingCount(data.stats?.pendingRequests ?? 0))
-        .catch(() => {/* non-critical — badge stays at 0 */});
+    const desktopQuery = window.matchMedia('(min-width: 993px)');
+    const handleBreakpointChange = (event) => {
+      if (event.matches) setSidebarOpen(false);
+    };
+    desktopQuery.addEventListener('change', handleBreakpointChange);
+    return () => desktopQuery.removeEventListener('change', handleBreakpointChange);
+  }, []);
+
+  useEffect(() => {
+    let focusTimer;
+    if (sidebarOpen) {
+      focusTimer = window.setTimeout(() => sidebarRef.current?.querySelector('.al-nav a')?.focus(), 0);
+    } else if (previousSidebarOpenRef.current) {
+      focusTimer = window.setTimeout(() => {
+        const trigger = menuButtonRef.current;
+        if (trigger && getComputedStyle(trigger).display !== 'none') trigger.focus();
+        else sidebarRef.current?.querySelector('.al-nav a[aria-current="page"]')?.focus();
+      }, 0);
     }
-  }, [user]);
+    previousSidebarOpenRef.current = sidebarOpen;
+    if (!sidebarOpen) return () => window.clearTimeout(focusTimer);
+
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setSidebarOpen(false);
+        return;
+      }
+      if (event.key !== 'Tab') return;
+
+      const focusable = Array.from(sidebarRef.current?.querySelectorAll(
+        'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])'
+      ) || []).filter((element) => element.getClientRects().length > 0);
+      if (focusable.length === 0) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (!sidebarRef.current?.contains(document.activeElement)) {
+        event.preventDefault();
+        first.focus();
+      } else if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.clearTimeout(focusTimer);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [sidebarOpen]);
 
   const handleLogout = () => {
     clearUser();
@@ -118,6 +169,7 @@ export default function AdminLayout() {
 
   return (
     <div className="al-root">
+      <a href="#admin-main-content" className="al-skip-link">Skip to main content</a>
       {/* ── Mobile overlay ── */}
       {sidebarOpen && (
         <div
@@ -128,17 +180,21 @@ export default function AdminLayout() {
       )}
 
       {/* ── Sidebar ── */}
-      <aside className={`al-sidebar ${sidebarOpen ? 'al-sidebar--open' : ''}`}>
+      <aside
+        id="admin-navigation-sidebar"
+        ref={sidebarRef}
+        className={`al-sidebar ${sidebarOpen ? 'al-sidebar--open' : ''}`}
+      >
         {/* Brand */}
-        <div className="al-brand">
+        <Link to="/" className="al-brand" aria-label="Return to HariOm Kirana shop">
           <div className="al-brand__icon">
             <Store size={18} />
           </div>
           <div className="al-brand__text">
-            <span className="al-brand__name">ShopCart</span>
-            <span className="al-brand__role">Admin Console</span>
+            <span className="al-brand__name">HariOm Kirana</span>
+            <span className="al-brand__role">Store operations</span>
           </div>
-        </div>
+        </Link>
 
         {/* Grouped Navigation */}
         <nav className="al-nav" aria-label="Admin navigation">
@@ -147,7 +203,7 @@ export default function AdminLayout() {
               {group.group && (
                 <div className="al-nav__group-label">{group.group}</div>
               )}
-              {group.items.map(({ label, icon: Icon, path, end, badge }) => (
+              {group.items.map(({ label, icon: Icon, path, end }) => (
                 <NavLink
                   key={path}
                   to={path}
@@ -159,11 +215,6 @@ export default function AdminLayout() {
                 >
                   <Icon size={17} className="al-nav__icon" />
                   <span className="al-nav__label">{label}</span>
-                  {badge && pendingCount > 0 && (
-                    <span className="al-nav__badge" aria-label={`${pendingCount} pending`}>
-                      {pendingCount > 99 ? '99+' : pendingCount}
-                    </span>
-                  )}
                 </NavLink>
               ))}
             </div>
@@ -190,14 +241,18 @@ export default function AdminLayout() {
         {/* Top Header */}
         <header className="al-header">
           <button
-            className="al-header__hamburger"
-            onClick={() => setSidebarOpen(true)}
-            aria-label="Open menu"
+            ref={menuButtonRef}
+            className="al-header__menu-btn"
+            onClick={() => setSidebarOpen((open) => !open)}
+            aria-label={sidebarOpen ? 'Close menu' : 'Open menu'}
+            aria-expanded={sidebarOpen}
+            aria-controls="admin-navigation-sidebar"
             type="button"
           >
             <Menu size={22} />
           </button>
           <div className="al-header__right">
+            <Link to="/" className="al-shop-link"><Store size={16}/><span>Open shop</span></Link>
             <div className="al-header__user">
               <div className="al-header__avatar" aria-hidden="true">
                 {user?.username?.charAt(0)?.toUpperCase() ?? 'A'}
@@ -211,7 +266,7 @@ export default function AdminLayout() {
         </header>
 
         {/* Page Content */}
-        <main className="al-content">
+        <main id="admin-main-content" className="al-content" tabIndex={-1}>
           <Outlet />
         </main>
       </div>
