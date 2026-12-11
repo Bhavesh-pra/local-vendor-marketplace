@@ -57,14 +57,14 @@ async function runTests() {
     // Order 1: Supplier A sale (total 100)
     await db.run(`
       INSERT INTO orders (order_id, user_id, order_number, status, payment_method, payment_status, subtotal_amount, shipping_amount, tax_amount, total_amount, customer_name, customer_email, address_line_1, customer_phone, placed_at)
-      VALUES (1, 100, 'ORD-001', 'delivered', 'COD', 'paid', 100, 0, 0, 100, 'Customer A', 'custa@test.com', 'Addr A', '1234', '2026-07-10 12:00:00')
+      VALUES (1, 100, 'ORD-001', 'completed', 'COD', 'paid', 100, 0, 0, 100, 'Customer A', 'custa@test.com', 'Addr A', '1234', '2026-07-10 12:00:00')
     `);
     await db.run("INSERT INTO order_items (order_item_id, order_id, variant_id, supplier_id, quantity, unit_price, line_total) VALUES (1, 1, 1, 10, 1, 100, 100)");
 
     // Order 2: Supplier B sale (total 120)
     await db.run(`
       INSERT INTO orders (order_id, user_id, order_number, status, payment_method, payment_status, subtotal_amount, shipping_amount, tax_amount, total_amount, customer_name, customer_email, address_line_1, customer_phone, placed_at)
-      VALUES (2, 100, 'ORD-002', 'delivered', 'COD', 'paid', 120, 0, 0, 120, 'Customer A', 'custa@test.com', 'Addr A', '1234', '2026-07-12 12:00:00')
+      VALUES (2, 100, 'ORD-002', 'completed', 'COD', 'paid', 120, 0, 0, 120, 'Customer A', 'custa@test.com', 'Addr A', '1234', '2026-07-12 12:00:00')
     `);
     await db.run("INSERT INTO order_items (order_item_id, order_id, variant_id, supplier_id, quantity, unit_price, line_total) VALUES (2, 2, 2, 20, 1, 120, 120)");
 

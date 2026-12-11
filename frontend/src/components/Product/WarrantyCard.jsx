@@ -1,4 +1,3 @@
-import React from 'react';
 import './WarrantyCard.css';
 
 export default function WarrantyCard({ warranty }) {

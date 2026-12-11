@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { PageLayout } from '../../../components/layout/PageLayout/index.jsx';
-import { getOrder } from '../../../services/orderService.js';
+import { getOrder, isUsableCustomerOrder } from '../../../services/orderService.js';
 import { getPaymentConfig, initiatePayment, verifyRazorpayPayment } from '../../../services/paymentService.js';
 import { formatCurrency } from '../../../utils/formatters.js';
+import { useLanguage } from '../../../context/useLanguage.js';
+import { useDocumentTitle } from '../../../hooks/useDocumentTitle.js';
 import './PaymentPage.css';
 
 const loadRazorpayCheckout = () => new Promise((resolve, reject) => {
@@ -30,38 +32,57 @@ const loadRazorpayCheckout = () => new Promise((resolve, reject) => {
 export function PaymentPage() {
   const { orderId } = useParams();
   const navigate = useNavigate();
+  const { t } = useLanguage();
+  useDocumentTitle(t('completePayment'));
   const [order, setOrder] = useState(null);
   const [paymentConfig, setPaymentConfig] = useState(null);
   const [loading, setLoading] = useState(true);
   const [paying, setPaying] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [reloadCount, setReloadCount] = useState(0);
+  const supportsOnlineMethod = ['UPI', 'CARD'].includes(String(order?.payment_method || '').toUpperCase());
+  const cashMethodLabel = order?.fulfillment_method === 'pickup' ? t('cashAtPickup') : t('cashOnDelivery');
+  const gatewayConfigured = Boolean(paymentConfig?.enabled && paymentConfig?.key_id);
+  const canPayOnline = Boolean(order && supportsOnlineMethod && Number(order.total_amount) > 0 && gatewayConfigured && !['cancelled', 'returned'].includes(String(order.status || '').toLowerCase()) && order.payment_status !== 'paid');
+  const onlineUnavailable = !canPayOnline;
+  const paymentStatusLabel = ({ paid: t('paid'), failed: t('failed'), pending: t('pending') })[String(order?.payment_status || 'pending').toLowerCase()] || order?.payment_status;
 
   const refreshOrder = useCallback(async () => {
     const nextOrder = await getOrder(orderId);
+    if (!isUsableCustomerOrder(nextOrder, orderId)) {
+      throw new Error(t('orderNotFound'));
+    }
     setOrder(nextOrder);
     if (nextOrder.payment_status === 'paid') navigate(`/order-success/${orderId}`, { replace: true });
     return nextOrder;
-  }, [navigate, orderId]);
+  }, [navigate, orderId, t]);
 
   useEffect(() => {
     let active = true;
-    Promise.all([getOrder(orderId), getPaymentConfig()])
-      .then(([orderData, config]) => {
+    Promise.allSettled([getOrder(orderId), getPaymentConfig()])
+      .then(([orderResult, configResult]) => {
         if (!active) return;
+        if (orderResult.status === 'rejected') throw orderResult.reason;
+        const orderData = orderResult.value;
+        if (!isUsableCustomerOrder(orderData, orderId)) {
+          const missingOrder = new Error(t('orderNotFound'));
+          missingOrder.response = { status: 404 };
+          throw missingOrder;
+        }
         setOrder(orderData);
-        setPaymentConfig(config);
+        setPaymentConfig(configResult.status === 'fulfilled' && configResult.value && typeof configResult.value === 'object' ? configResult.value : {});
         if (orderData.payment_status === 'paid') navigate(`/order-success/${orderId}`, { replace: true });
       })
       .catch((loadError) => {
-        if (active) setError(loadError.response?.data?.message || 'Unable to load this order for payment.');
+        if (active) setError(loadError.response?.status === 404 ? t('orderNotFound') : (loadError.response?.data?.message || t('paymentOrderLoadError')));
       })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [navigate, orderId]);
+  }, [navigate, orderId, reloadCount, t]);
 
   const handlePay = async () => {
-    if (!order || paying) return;
+    if (!order || paying || !canPayOnline) return;
     setPaying(true);
     setError('');
     setNotice('');
@@ -124,39 +145,47 @@ export function PaymentPage() {
   };
 
   if (loading) {
-    return <PageLayout><div className="payment-container"><div className="payment-card"><p>Loading order…</p></div></div></PageLayout>;
+    return <PageLayout><div className="payment-container"><div className="payment-card"><p role="status">{t('loadingOrderDetails')}</p></div></div></PageLayout>;
   }
 
-  const onlineUnavailable = !paymentConfig?.enabled;
   return (
     <PageLayout>
       <div className="payment-container">
         <section className="payment-card" aria-labelledby="payment-title">
           <div className="payment-card__header">
-            <h1 id="payment-title" className="payment-title">Complete your payment</h1>
-            <p className="payment-subtitle">Order {order?.order_number || orderId}</p>
+            <h1 id="payment-title" className="payment-title">{t('completePayment')}</h1>
+            {order && <p className="payment-subtitle">{t('orderSingular')} {order.order_number || orderId}</p>}
           </div>
 
           {error && <div className="payment-message payment-message--error" role="alert">{error}</div>}
           {notice && <div className="payment-message" role="status">{notice}</div>}
           {order && (
             <div className="payment-details">
-              <div className="detail-row"><span className="detail-label">Payment method</span><span className="detail-value">Online via Razorpay</span></div>
-              <div className="detail-row"><span className="detail-label">Order status</span><span className="detail-value">{order.payment_status || 'pending'}</span></div>
-              <div className="detail-row"><span className="detail-label">Total</span><span className="detail-value total-amount">{formatCurrency(Number(order.total_amount || 0))}</span></div>
+              <div className="detail-row"><span className="detail-label">{t('paymentMethod')}</span><span className="detail-value">{supportsOnlineMethod ? t('onlineViaRazorpay') : cashMethodLabel}</span></div>
+              <div className="detail-row"><span className="detail-label">{t('paymentStatus')}</span><span className="detail-value">{paymentStatusLabel}</span></div>
+              <div className="detail-row"><span className="detail-label">{t('grandTotal')}</span><span className="detail-value total-amount">{formatCurrency(Number(order.total_amount || 0))}</span></div>
             </div>
           )}
 
-          {onlineUnavailable && <p className="payment-subtitle">Online payments are not configured yet. Your COD option remains available for a new order.</p>}
-          {error === '' && order?.payment_status === 'paid' && <p role="status">Payment confirmed.</p>}
+          {order && !supportsOnlineMethod && <p className="payment-subtitle">{order.fulfillment_method === 'pickup' ? t('payWhenCollect') : t('payWhenDelivered')}</p>}
+          {order && supportsOnlineMethod && !gatewayConfigured && <p className="payment-subtitle">{t('paymentOnlineUnavailable')}</p>}
+          {error === '' && order?.payment_status === 'paid' && <p role="status">{t('paymentConfirmed')}</p>}
 
-          <button type="button" className="payment-action" onClick={handlePay} disabled={paying || onlineUnavailable || !order || ['cancelled', 'returned'].includes(order.status) || order.payment_status === 'paid'}>
-            {paying ? 'Preparing secure checkout…' : 'Pay securely with Razorpay'}
-          </button>
+          {error && !order && (
+            <button type="button" className="payment-action" onClick={() => { setLoading(true); setError(''); setReloadCount((count) => count + 1); }}>
+              {t('retryLoad')}
+            </button>
+          )}
+
+          {order && supportsOnlineMethod && (
+            <button type="button" className="payment-action" onClick={handlePay} disabled={paying || onlineUnavailable || ['cancelled', 'returned'].includes(order.status) || order.payment_status === 'paid'}>
+              {paying ? t('preparingSecureCheckout') : t('paySecurely')}
+            </button>
+          )}
           <div className="payment-links">
-            <Link to="/orders">View your orders</Link>
+            <Link to="/orders">{t('viewOrders')}</Link>
           </div>
-          {!onlineUnavailable && <p className="payment-subtitle">UPI, cards, net banking and supported wallets are handled by Razorpay Checkout.</p>}
+          {canPayOnline && <p className="payment-subtitle">UPI and cards are handled by Razorpay Checkout.</p>}
         </section>
       </div>
     </PageLayout>

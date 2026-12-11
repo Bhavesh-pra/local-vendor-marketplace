@@ -1,16 +1,18 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import ShippingCard from './ShippingCard.jsx';
 import WarrantyCard from './WarrantyCard.jsx';
 import './ProductTabs.css';
+import { useLanguage } from '../../context/useLanguage.js';
 
 export default function ProductTabs({ description, specifications = [], warranty, shipping }) {
+  const { t } = useLanguage();
   const [activeTab, setActiveTab] = useState('description');
 
   const tabs = [
-    { id: 'description', label: 'Description' },
-    { id: 'specifications', label: 'Specifications' },
-    { id: 'warranty', label: 'Warranty & Policy' },
-    { id: 'shipping', label: 'Shipping & Delivery' }
+    { id: 'description', label: t('description') },
+    ...(specifications.length > 0 ? [{ id: 'specifications', label: t('productDetails') }] : []),
+    ...(warranty ? [{ id: 'warranty', label: t('warrantyPolicy') }] : []),
+    ...(shipping ? [{ id: 'shipping', label: t('delivery') }] : [])
   ];
 
   return (
@@ -29,7 +31,7 @@ export default function ProductTabs({ description, specifications = [], warranty
       <div className="tab-content-viewport">
         {activeTab === 'description' && (
           <div className="tab-pane-description fade-in">
-            <p className="tab-description-text">{description || 'No description available for this product.'}</p>
+            <p className="tab-description-text">{description || t('noDescription')}</p>
           </div>
         )}
 
@@ -47,7 +49,7 @@ export default function ProductTabs({ description, specifications = [], warranty
                 </tbody>
               </table>
             ) : (
-              <p className="specs-empty">No specifications defined for this product.</p>
+              <p className="specs-empty">{t('noSpecifications')}</p>
             )}
           </div>
         )}

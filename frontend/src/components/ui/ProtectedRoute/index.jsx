@@ -22,7 +22,7 @@ export function ProtectedRoute({ allowedRoles }) {
   }
 
   if (allowedRoles && !allowedRoles.includes(role)) {
-    return <Navigate to={ROUTES.HOME} replace />;
+    return <Navigate to={role === 'admin' ? ROUTES.ADMIN : ROUTES.HOME} replace />;
   }
 
   return <Outlet />;

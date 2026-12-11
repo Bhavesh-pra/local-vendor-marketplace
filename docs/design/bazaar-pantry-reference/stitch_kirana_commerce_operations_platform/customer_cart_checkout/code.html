@@ -1,0 +1,402 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Customer Cart &amp; Checkout — Bazaar &amp; Pantry</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'deep-pine': '#1E463A',
+        'success': '#1E6B47',
+        'on-success': '#FFFFFF',
+        'warning': '#B85D00',
+        'on-warning': '#FFFFFF',
+        'light-primary': '#96220E',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#B83A24',
+        'light-on-primary-container': '#FFDED8',
+        'light-secondary': '#3E6659',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#BEE9D8',
+        'light-on-secondary-container': '#1E463A',
+        'light-tertiary': '#005478',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#006D9B',
+        'light-on-tertiary-container': '#CDE9FF',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#FFF8F6',
+        'light-on-background': '#251816',
+        'light-surface': '#FFF8F6',
+        'light-surface-dim': '#EDD5D0',
+        'light-surface-bright': '#FFF8F6',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#FFF0EE',
+        'light-surface-container': '#FFE9E5',
+        'light-surface-container-high': '#FCE3DE',
+        'light-surface-container-highest': '#F6DDD8',
+        'light-on-surface': '#251816',
+        'light-surface-variant': '#FEDBD4',
+        'light-on-surface-variant': '#59413C',
+        'light-outline': '#8D716B',
+        'light-outline-variant': '#E0BFB9',
+        'light-inverse-surface': '#3C2D2A',
+        'light-inverse-on-surface': '#FFEDE9',
+        'light-inverse-primary': '#FFB4A5',
+        'dark-primary': '#FFB4A5',
+        'dark-on-primary': '#650A00',
+        'dark-primary-container': '#B83A24',
+        'dark-on-primary-container': '#FFDED8',
+        'dark-secondary': '#A5D0BF',
+        'dark-on-secondary': '#0D372C',
+        'dark-secondary-container': '#264E42',
+        'dark-on-secondary-container': '#94BEAE',
+        'dark-tertiary': '#87CEFF',
+        'dark-on-tertiary': '#00344D',
+        'dark-tertiary-container': '#006D9B',
+        'dark-on-tertiary-container': '#CDE9FF',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#1C100E',
+        'dark-on-background': '#F6DDD8',
+        'dark-surface': '#1C100E',
+        'dark-surface-dim': '#1C100E',
+        'dark-surface-bright': '#453633',
+        'dark-surface-container-lowest': '#170B09',
+        'dark-surface-container-low': '#251816',
+        'dark-surface-container': '#2A1C1A',
+        'dark-surface-container-high': '#352724',
+        'dark-surface-container-highest': '#40312E',
+        'dark-on-surface': '#F6DDD8',
+        'dark-surface-variant': '#59413C',
+        'dark-on-surface-variant': '#E0BFB9',
+        'dark-outline': '#A88A84',
+        'dark-outline-variant': '#59413C',
+        'dark-inverse-surface': '#F6DDD8',
+        'dark-inverse-on-surface': '#3C2D2A',
+        'dark-inverse-primary': '#AD321D',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Instrument Sans"', 'sans-serif'],
+        'headline': ['"Instrument Sans"', 'sans-serif'],
+        'title': ['"Instrument Sans"', 'sans-serif'],
+        'body': ['"Alata"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '26px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-sm': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '21px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'mono-md': ['14px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '600' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&amp;family=Alata&amp;family=Spline+Sans+Mono:wght@500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+  <div class="min-h-[884px] max-w-md mx-auto bg-light-surface flex flex-col pb-28" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Contextual Task Flow Header (Back button, no bottom tabs) -->
+    <header class="sticky top-0 z-20 bg-light-surface border-b border-light-outline-variant px-page-margin py-gutter-md flex items-center justify-between gap-gutter-md">
+      <div class="flex items-center gap-gutter-md">
+        <a href="../customer-storefront/CustomerStorefront.html" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" aria-label="Back to store" class="inline-flex items-center justify-center w-10 h-10 rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface hover:bg-light-surface-container-low transition-colors duration-state-change ease-state-change shrink-0">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">arrow_back</span>
+        </a>
+        <div>
+          <h1 class="font-headline text-headline-md text-light-on-surface leading-tight" data-design-text-token="headline-md">Cart &amp; Checkout</h1>
+          <p class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Bazaar &amp; Pantry • 2 items</p>
+        </div>
+      </div>
+
+      <span data-component-id="badge-success" data-component-type="badge" data-component-variant="success" role="status" class="inline-flex items-center px-gutter-sm py-0.5 rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm whitespace-nowrap">
+        <span data-design-text-token="label-sm">Signed in</span>
+      </span>
+    </header>
+
+    <!-- Main Checkout Flow -->
+    <main class="flex-1 px-page-margin pt-gutter-lg flex flex-col gap-gutter-xl">
+
+      <!-- 1. Basket Items -->
+      <section aria-label="Basket items" class="flex flex-col gap-gutter-md">
+        <div class="flex items-baseline justify-between">
+          <h2 class="font-headline text-title-md text-light-on-surface" data-design-text-token="title-md">Your basket</h2>
+          <span class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Adjust qty or save</span>
+        </div>
+
+        <div class="flex flex-col gap-gutter-sm">
+          <!-- Cart Item 1 -->
+          <article class="rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-gutter-md flex flex-col gap-gutter-sm">
+            <div class="flex items-start gap-gutter-md">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrDNy37vjf-3KPhLveoMKAylklHMcNPw_YS56wHdO-JUti92E2nAOXgOBnWFz1g2yLPoEDNh9qimeAYE0w45A-87BCxf8_K1xhDhgfJUy9HsZ3i36wc_fr-h7Ndad_Y6VMiCDTgERbQ1HA5_AueBXnCi4w6RTXCMLGiV_LuQWuwKdIFpBhtz_eznijok7bJbRzwuP2rqbBRN6XU4uLQiatF78TXb-mnG5DSGg36loERf1PJ21OU" alt="Aged Basmati Rice 5kg" class="w-14 h-14 rounded object-cover border border-light-outline-variant shrink-0">
+              <div class="flex-1 min-w-0">
+                <div class="flex items-start justify-between gap-gutter-sm">
+                  <h3 class="font-title text-title-sm text-light-on-surface" data-design-text-token="title-sm">Aged Basmati Rice</h3>
+                  <span class="font-mono text-mono-md text-light-on-surface tabular-nums shrink-0" data-design-text-token="mono-md">₹520</span>
+                </div>
+                <p class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">India Gate • 5 kg</p>
+              </div>
+            </div>
+            <div class="flex items-center justify-between pt-gutter-xs border-t border-light-outline-variant">
+              <div class="flex items-center gap-gutter-md">
+                <button type="button" class="font-label text-label-sm text-deep-pine hover:underline" data-design-text-token="label-sm">Save for later</button>
+                <button type="button" class="font-label text-label-sm text-light-primary hover:underline" data-design-text-token="label-sm">Remove</button>
+              </div>
+              <div class="inline-flex items-center rounded bg-light-surface-container-low border border-light-outline-variant">
+                <button type="button" aria-label="Decrease quantity" class="w-7 h-7 flex items-center justify-center text-light-on-surface hover:bg-light-surface-container">
+                  <span class="material-symbols-outlined text-[16px]" aria-hidden="true">remove</span>
+                </button>
+                <span class="px-gutter-sm font-mono text-mono-sm tabular-nums" data-design-text-token="mono-sm">1</span>
+                <button type="button" aria-label="Increase quantity" class="w-7 h-7 flex items-center justify-center text-light-on-surface hover:bg-light-surface-container">
+                  <span class="material-symbols-outlined text-[16px]" aria-hidden="true">add</span>
+                </button>
+              </div>
+            </div>
+          </article>
+
+          <!-- Cart Item 2 -->
+          <article class="rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-gutter-md flex flex-col gap-gutter-sm">
+            <div class="flex items-start gap-gutter-md">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrBDMyPXD3rtLyzzDSWBfasValAcWm1unFnmWVeQlhZSKHQ3rGna8KfPMHJRkXwNYmDFumgUxXj2fvW3sCY2AGp3rfWXVxmA-XDN0pS7UNiQBOg8miG2OLIhHzcDw07Xla24mpt_7nfsTOAeXYDrYflR20eToS5wdte-1D5OaHLRS3C3XWLpdDYPd84lY6Yly7-DU8KhAaWw6YNzNsQfEf7PdMlATzQFKYXPvacCykh1x7vJMg" alt="Whole Green Moong 1kg" class="w-14 h-14 rounded object-cover border border-light-outline-variant shrink-0">
+              <div class="flex-1 min-w-0">
+                <div class="flex items-start justify-between gap-gutter-sm">
+                  <h3 class="font-title text-title-sm text-light-on-surface" data-design-text-token="title-sm">Whole Green Moong</h3>
+                  <span class="font-mono text-mono-md text-light-on-surface tabular-nums shrink-0" data-design-text-token="mono-md">₹145</span>
+                </div>
+                <p class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Tata Sampann • 1 kg</p>
+              </div>
+            </div>
+            <div class="flex items-center justify-between pt-gutter-xs border-t border-light-outline-variant">
+              <div class="flex items-center gap-gutter-md">
+                <button type="button" class="font-label text-label-sm text-deep-pine hover:underline" data-design-text-token="label-sm">Save for later</button>
+                <button type="button" class="font-label text-label-sm text-light-primary hover:underline" data-design-text-token="label-sm">Remove</button>
+              </div>
+              <div class="inline-flex items-center rounded bg-light-surface-container-low border border-light-outline-variant">
+                <button type="button" aria-label="Decrease quantity" class="w-7 h-7 flex items-center justify-center text-light-on-surface hover:bg-light-surface-container">
+                  <span class="material-symbols-outlined text-[16px]" aria-hidden="true">remove</span>
+                </button>
+                <span class="px-gutter-sm font-mono text-mono-sm tabular-nums" data-design-text-token="mono-sm">1</span>
+                <button type="button" aria-label="Increase quantity" class="w-7 h-7 flex items-center justify-center text-light-on-surface hover:bg-light-surface-container">
+                  <span class="material-symbols-outlined text-[16px]" aria-hidden="true">add</span>
+                </button>
+              </div>
+            </div>
+          </article>
+        </div>
+
+        <!-- Saved for later compact row -->
+        <div class="rounded-md bg-light-surface-container-low border border-light-outline-variant px-gutter-md py-gutter-sm flex items-center justify-between gap-gutter-sm">
+          <div class="flex items-center gap-gutter-sm">
+            <span class="material-symbols-outlined text-[18px] text-light-on-surface-variant" aria-hidden="true">bookmark</span>
+            <span class="font-body text-body-sm text-light-on-surface" data-design-text-token="body-sm">Saved for later: Malabar Filter Coffee (200g)</span>
+          </div>
+          <button type="button" class="font-label text-label-sm text-light-primary whitespace-nowrap shrink-0" data-design-text-token="label-sm">Move to cart</button>
+        </div>
+      </section>
+
+      <!-- 2. Coupon Code -->
+      <section aria-label="Coupons" class="flex flex-col gap-gutter-sm">
+        <h2 class="font-headline text-title-md text-light-on-surface" data-design-text-token="title-md">Apply coupon</h2>
+        <div class="flex items-center gap-gutter-sm">
+          <input id="coupon-input" type="text" value="KIRANA50" placeholder="Enter coupon code" class="flex-1 rounded bg-light-surface-container-lowest border border-light-outline-variant px-gutter-md py-gutter-sm font-mono text-mono-sm text-light-on-surface uppercase focus:border-light-primary focus:ring-1 focus:ring-light-primary">
+          <button id="apply-coupon-btn" data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="inline-flex items-center justify-center px-gutter-lg py-gutter-sm min-h-[40px] rounded bg-light-secondary-container text-light-on-secondary-container border border-light-outline-variant hover:bg-light-surface-container-high transition-colors duration-state-change">
+            <span class="font-label text-label-lg" data-design-text-token="label-lg">Applied</span>
+          </button>
+        </div>
+        <p id="coupon-msg" class="font-body text-body-sm text-deep-pine flex items-center gap-1" data-design-text-token="body-sm">
+          <span class="material-symbols-outlined text-[16px]" aria-hidden="true">check_circle</span>
+          <span>KIRANA50 applied — ₹50 off orders above ₹500</span>
+        </p>
+      </section>
+
+      <!-- 3. Delivery or Store Pickup -->
+      <section aria-label="Fulfillment choice" class="flex flex-col gap-gutter-md">
+        <h2 class="font-headline text-title-md text-light-on-surface" data-design-text-token="title-md">Delivery or pickup</h2>
+        <div class="grid grid-cols-2 gap-gutter-sm">
+          <button type="button" data-fulfill="delivery" data-component-id="card-interactive-2" data-component-type="card" data-component-variant="interactive" class="fulfill-card text-left rounded-md bg-light-surface-container-low border border-light-primary p-gutter-md flex flex-col gap-gutter-xs">
+            <span class="font-title text-title-sm text-light-on-surface" data-design-text-token="title-sm">Home Delivery</span>
+            <span class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Indiranagar Sec 2 • ₹0</span>
+          </button>
+
+          <button type="button" data-fulfill="pickup" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="fulfill-card text-left rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-gutter-md flex flex-col gap-gutter-xs hover:bg-light-surface-container-low">
+            <span class="font-title text-title-sm text-light-on-surface" data-design-text-token="title-sm">Store Pickup</span>
+            <span class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Ready in 25 mins • ₹0</span>
+          </button>
+        </div>
+
+        <!-- Delivery Run Slot -->
+        <div id="delivery-run-box" class="rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-gutter-md flex flex-col gap-gutter-sm">
+          <p class="font-label text-label-sm text-light-on-surface-variant" data-design-text-token="label-sm">Select delivery run</p>
+          <div class="flex flex-wrap gap-gutter-sm">
+            <button type="button" class="px-gutter-md py-1.5 rounded-full bg-deep-pine text-light-on-secondary font-label text-label-sm" data-design-text-token="label-sm">Evening Run (5:30–7:00 PM)</button>
+            <button type="button" class="px-gutter-md py-1.5 rounded-full bg-light-surface-container-low border border-light-outline-variant text-light-on-surface font-label text-label-sm" data-design-text-token="label-sm">Morning Run (8:00–10:00 AM)</button>
+          </div>
+          <div class="pt-gutter-xs border-t border-light-outline-variant flex items-start justify-between gap-gutter-sm">
+            <div>
+              <p class="font-title text-title-sm text-light-on-surface" data-design-text-token="title-sm">Ananya Deshmukh • +91 98450 22190</p>
+              <p class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">14B, 12th Main, Indiranagar Sector 2</p>
+            </div>
+            <button type="button" class="font-label text-label-sm text-light-primary shrink-0" data-design-text-token="label-sm">Edit</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. Substitution Preference -->
+      <section aria-label="If an item is unavailable" class="flex flex-col gap-gutter-sm">
+        <h2 class="font-headline text-title-md text-light-on-surface" data-design-text-token="title-md">If an item is unavailable</h2>
+        <div class="grid grid-cols-1 gap-gutter-sm">
+          <label class="flex items-center justify-between gap-gutter-md rounded-md bg-light-surface-container-low border border-light-primary p-gutter-md cursor-pointer">
+            <div>
+              <p class="font-title text-title-sm text-light-on-surface" data-design-text-token="title-sm">Contact me first</p>
+              <p class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Store staff will call before substituting</p>
+            </div>
+            <input type="radio" name="sub-pref" value="contact" checked class="text-light-primary focus:ring-light-primary">
+          </label>
+          <label class="flex items-center justify-between gap-gutter-md rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-gutter-md cursor-pointer">
+            <div>
+              <p class="font-title text-title-sm text-light-on-surface" data-design-text-token="title-sm">Make no substitutions</p>
+              <p class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Remove unavailable items and refund</p>
+            </div>
+            <input type="radio" name="sub-pref" value="none" class="text-light-primary focus:ring-light-primary">
+          </label>
+        </div>
+      </section>
+
+      <!-- 5. Payment Method -->
+      <section aria-label="Payment method" class="flex flex-col gap-gutter-sm">
+        <h2 class="font-headline text-title-md text-light-on-surface" data-design-text-token="title-md">Payment method</h2>
+        <div class="grid grid-cols-2 gap-gutter-sm">
+          <label class="flex items-center gap-gutter-sm rounded-md bg-light-surface-container-low border border-light-primary p-gutter-md cursor-pointer">
+            <input type="radio" name="pay-method" value="razorpay" checked class="text-light-primary focus:ring-light-primary">
+            <div>
+              <p class="font-title text-title-sm text-light-on-surface" data-design-text-token="title-sm">Razorpay</p>
+              <p class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">UPI, Card, Net</p>
+            </div>
+          </label>
+          <label class="flex items-center gap-gutter-sm rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-gutter-md cursor-pointer">
+            <input type="radio" name="pay-method" value="cod" class="text-light-primary focus:ring-light-primary">
+            <div>
+              <p class="font-title text-title-sm text-light-on-surface" data-design-text-token="title-sm">Cash (COD)</p>
+              <p class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Pay at doorstep</p>
+            </div>
+          </label>
+        </div>
+      </section>
+
+      <!-- 6. Order Summary -->
+      <section aria-label="Order summary" data-component-id="card-elevated" data-component-type="card" data-component-variant="outlined" class="rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-gutter-lg flex flex-col gap-gutter-sm">
+        <h2 class="font-headline text-title-md text-light-on-surface" data-design-text-token="title-md">Bill summary</h2>
+        <div class="flex items-center justify-between font-body text-body-md text-light-on-surface-variant">
+          <span data-design-text-token="body-md">Item total</span>
+          <span class="font-mono text-mono-md text-light-on-surface tabular-nums" data-design-text-token="mono-md">₹665</span>
+        </div>
+        <div class="flex items-center justify-between font-body text-body-md text-deep-pine">
+          <span data-design-text-token="body-md">Coupon discount (KIRANA50)</span>
+          <span class="font-mono text-mono-md tabular-nums" data-design-text-token="mono-md">-₹50</span>
+        </div>
+        <div class="flex items-center justify-between font-body text-body-md text-light-on-surface-variant">
+          <span data-design-text-token="body-md">Delivery charge</span>
+          <span class="font-mono text-mono-md text-deep-pine tabular-nums" data-design-text-token="mono-md">₹0</span>
+        </div>
+        <div class="pt-gutter-sm border-t border-light-outline-variant flex items-center justify-between">
+          <span class="font-headline text-title-md text-light-on-surface" data-design-text-token="title-md">To pay</span>
+          <span class="font-mono text-headline-md text-light-on-surface tabular-nums" data-design-text-token="headline-md">₹615</span>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- Sticky Place Order Bar -->
+    <div class="fixed bottom-0 inset-x-0 z-30 max-w-md mx-auto bg-light-surface-container-lowest border-t border-light-outline-variant px-page-margin py-gutter-md flex items-center justify-between gap-gutter-md">
+      <div>
+        <p class="font-label text-label-sm text-light-on-surface-variant" data-design-text-token="label-sm">Total payable</p>
+        <p class="font-mono text-headline-md text-light-on-surface tabular-nums leading-tight" data-design-text-token="headline-md">₹615</p>
+      </div>
+      <button id="place-order-btn" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="flex-1 inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-md min-h-[48px] rounded bg-light-primary text-light-on-primary hover:bg-light-primary-container transition-colors duration-state-change ease-state-change">
+        <span class="font-label text-label-lg" data-design-text-token="label-lg">Place order • ₹615</span>
+      </button>
+    </div>
+
+  </div>
+
+  <script>
+    (function () {
+      const fulfillCards = Array.from(document.querySelectorAll('.fulfill-card'));
+      const deliveryRunBox = document.getElementById('delivery-run-box');
+      fulfillCards.forEach((card) => {
+        card.addEventListener('click', () => {
+          fulfillCards.forEach((c) => {
+            c.classList.remove('bg-light-surface-container-low', 'border-light-primary');
+            c.classList.add('bg-light-surface-container-lowest', 'border-light-outline-variant');
+          });
+          card.classList.add('bg-light-surface-container-low', 'border-light-primary');
+          card.classList.remove('bg-light-surface-container-lowest', 'border-light-outline-variant');
+          deliveryRunBox.style.display = card.dataset.fulfill === 'delivery' ? '' : 'none';
+        });
+      });
+
+      const placeOrderBtn = document.getElementById('place-order-btn');
+      placeOrderBtn.addEventListener('click', () => {
+        const label = placeOrderBtn.querySelector('span');
+        label.textContent = 'Order placed! Preparing...';
+        placeOrderBtn.classList.remove('bg-light-primary');
+        placeOrderBtn.classList.add('bg-deep-pine');
+      });
+    })();
+  </script>
+
+
+</body></html>

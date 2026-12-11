@@ -3,9 +3,31 @@
  */
 
 const createNotificationController = (database) => ({
+  registerPushToken: async (req, res) => {
+    const token = typeof req.body?.expo_push_token === 'string' ? req.body.expo_push_token.trim() : '';
+    const deviceName = typeof req.body?.device_name === 'string' ? req.body.device_name.trim().slice(0, 100) : null;
+    if (!/^Expo(nent)?PushToken\[[A-Za-z0-9_-]{8,}\]$/.test(token)) return res.status(400).json({ message: 'A valid Expo push token is required.' });
+    try {
+      await database.run(`INSERT INTO expo_push_tokens (user_id,expo_push_token,device_name) VALUES (?,?,?)
+        ON CONFLICT(expo_push_token) DO UPDATE SET user_id=excluded.user_id,device_name=excluded.device_name,updated_at=CURRENT_TIMESTAMP`, [req.userId,token,deviceName]);
+      return res.status(200).json({ registered: true });
+    } catch (err) { console.error('[push] register token:', err.message); return res.status(500).json({ message: 'Unable to register push notifications.' }); }
+  },
+
+  removePushToken: async (req, res) => {
+    const token = typeof req.body?.expo_push_token === 'string' ? req.body.expo_push_token.trim() : '';
+    if (!token) return res.status(400).json({ message: 'Push token is required.' });
+    try {
+      await database.run('DELETE FROM expo_push_tokens WHERE user_id=? AND expo_push_token=?', [req.userId,token]);
+      return res.json({ removed: true });
+    } catch { return res.status(500).json({ message: 'Unable to remove push token.' }); }
+  },
+
   getNotifications: async (req, res) => {
-    const page = parseInt(req.query.page, 10) || 1;
-    const limit = parseInt(req.query.limit, 10) || 10;
+    const requestedPage = Number.parseInt(req.query.page, 10);
+    const requestedLimit = Number.parseInt(req.query.limit, 10);
+    const page = Number.isFinite(requestedPage) ? Math.max(1, requestedPage) : 1;
+    const limit = Number.isFinite(requestedLimit) ? Math.min(50, Math.max(1, requestedLimit)) : 10;
     const offset = (page - 1) * limit;
 
     try {

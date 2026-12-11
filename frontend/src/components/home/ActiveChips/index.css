@@ -30,7 +30,9 @@
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-medium);
   color: var(--color-text-body);
-  transition: all var(--duration-fast) var(--easing-out);
+  transition:
+    border-color var(--duration-fast) var(--easing-out),
+    color var(--duration-fast) var(--easing-out);
 }
 
 .active-chips__chip:hover {
@@ -48,7 +50,9 @@
   align-items: center;
   justify-content: center;
   border-radius: var(--radius-full);
-  transition: all var(--duration-fast) var(--easing-out);
+  transition:
+    background-color var(--duration-fast) var(--easing-out),
+    color var(--duration-fast) var(--easing-out);
 }
 
 .active-chips__chip-remove-btn:hover {

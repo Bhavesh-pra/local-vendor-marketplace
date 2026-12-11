@@ -1,67 +1,115 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { Save, Building, DollarSign, CreditCard } from 'lucide-react';
 import { useToast } from '../../../hooks/useToast.js';
 import { useDocumentTitle } from '../../../hooks/useDocumentTitle.js';
 import { Spinner } from '../../../components/ui/Spinner/index.jsx';
+import { adminService } from '../../../services/adminService.js';
+import { useStoreProfile } from '../../../context/useStoreProfile.js';
+import { STORE } from '../../../config/store.js';
 import './index.css';
 
-const STORAGE_KEY = 'shopcart_admin_settings';
-
 const DEFAULT_SETTINGS = {
-  storeName: 'ShopCart E-Commerce',
-  supportEmail: 'support@shopcart.com',
-  currency: 'INR',
-  reorderThreshold: 10,
   codEnabled: true,
-  upiEnabled: true,
+  onlinePaymentsEnabled: false,
+  onlineGatewayConfigured: false,
 };
 
 export default function SettingsPage() {
-  useDocumentTitle('Settings — ShopCart Admin');
+  useDocumentTitle('Settings — Admin');
   const { showToast } = useToast();
+  const { setProfile } = useStoreProfile();
+  const [storeProfile, setStoreProfile] = useState(STORE);
+  const [profileLoading, setProfileLoading] = useState(true);
+  const [profileLoadError, setProfileLoadError] = useState('');
+  const [profileLoaded, setProfileLoaded] = useState(false);
+  const [profileSaving, setProfileSaving] = useState(false);
 
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
   const [saving, setSaving] = useState(false);
-  const [lastSaved, setLastSaved] = useState(() => {
-    return localStorage.getItem(STORAGE_KEY + '_last_saved') || '26 Jun 2026';
-  });
+  const [settingsLoading, setSettingsLoading] = useState(true);
+  const [settingsError, setSettingsError] = useState('');
+  const [settingsLoaded, setSettingsLoaded] = useState(false);
+  const [lastSaved, setLastSaved] = useState('');
 
-  useEffect(() => {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    if (saved) {
-      try {
-        setSettings({ ...DEFAULT_SETTINGS, ...JSON.parse(saved) });
-      } catch (err) {
-        console.error('Failed to parse settings', err);
+  const loadStoreProfile = useCallback(async () => {
+    setProfileLoading(true);
+    setProfileLoadError('');
+    try {
+      const profile = await adminService.getStoreProfile();
+      if (!profile || typeof profile !== 'object' || typeof profile.storeName !== 'string' || typeof profile.address !== 'string') {
+        throw new Error('Invalid store profile response.');
       }
+      setStoreProfile(profile);
+      setProfile((current) => ({ ...current, ...profile }));
+      setProfileLoaded(true);
+    } catch {
+      setProfileLoaded(false);
+      setProfileLoadError('Could not load the saved store profile. Retry before editing or saving it.');
+    } finally {
+      setProfileLoading(false);
+    }
+  }, [setProfile]);
+
+  const loadCheckoutSettings = useCallback(async () => {
+    setSettingsLoading(true);
+    setSettingsLoaded(false);
+    setSettingsError('');
+    try {
+      const saved = await adminService.getCheckoutSettings();
+      if (!saved || typeof saved.codEnabled !== 'boolean' || typeof saved.onlinePaymentsEnabled !== 'boolean') {
+        throw new Error('Invalid checkout settings response.');
+      }
+      setSettings({ ...DEFAULT_SETTINGS, ...saved });
+      setSettingsLoaded(true);
+    } catch (err) {
+      setSettingsError(err.response?.data?.message || 'Could not load payment settings. Retry before changing or saving them.');
+    } finally {
+      setSettingsLoading(false);
     }
   }, []);
 
-  const handleChange = (e) => {
-    const { name, value, type, checked } = e.target;
-    setSettings((prev) => ({
-      ...prev,
-      [name]: type === 'checkbox' ? checked : value,
-    }));
+  useEffect(() => {
+    loadStoreProfile();
+    loadCheckoutSettings();
+  }, [loadStoreProfile, loadCheckoutSettings]);
+
+  const handleProfileChange = (event) => {
+    setStoreProfile((current) => ({ ...current, [event.target.name]: event.target.value }));
   };
 
-  const handleSave = (e) => {
+  const handleSaveProfile = async () => {
+    setProfileSaving(true);
+    try {
+      const result = await adminService.updateStoreProfile(storeProfile);
+      setStoreProfile(result.profile);
+      setProfile((current) => ({ ...current, ...result.profile }));
+      showToast('success', 'Public store details saved.');
+    } catch (err) {
+      showToast('error', err.response?.data?.message || 'Could not save public store details.');
+    } finally {
+      setProfileSaving(false);
+    }
+  };
+
+  const handleSave = async (e) => {
     e.preventDefault();
     setSaving(true);
-
-    // Simulate save duration for premium feel
-    setTimeout(() => {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
-      const savedDate = new Date().toLocaleDateString('en-IN', {
-        day: '2-digit',
-        month: 'short',
-        year: 'numeric'
+    setSettingsError('');
+    try {
+      const saved = await adminService.updateCheckoutSettings({
+        codEnabled: settings.codEnabled,
+        onlinePaymentsEnabled: settings.onlinePaymentsEnabled,
       });
-      localStorage.setItem(STORAGE_KEY + '_last_saved', savedDate);
-      setLastSaved(savedDate);
+      setSettings({ ...DEFAULT_SETTINGS, ...saved });
+      setLastSaved(new Date().toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }));
+      showToast('success', 'Checkout payment settings saved.');
+    } catch (err) {
+      const message = err.response?.data?.message || 'Could not save checkout payment settings.';
+      setSettingsError(message);
+      showToast('error', message);
+    } finally {
       setSaving(false);
-      showToast('success', 'Store configuration saved successfully!');
-    }, 800);
+    }
   };
 
   return (
@@ -76,13 +124,19 @@ export default function SettingsPage() {
       <form onSubmit={handleSave} className="settings-grid">
         {/* Left column: main configurations */}
         <div className="settings-column">
-          {/* Card 1: Store Identity */}
+          {/* Public store identity and contact information */}
           <div className="ap-card settings-card">
             <div className="settings-card__header">
               <Building size={18} className="settings-card__icon" />
-              <h3>Store Identity</h3>
+              <h3>Public Store Profile</h3>
             </div>
-            
+            {profileLoading && <p role="status">Loading saved store profile…</p>}
+            {profileLoadError && (
+              <div className="settings-load-error" role="alert">
+                <p>{profileLoadError}</p>
+                <button type="button" className="ap-btn ap-btn--ghost" onClick={loadStoreProfile}>Retry</button>
+              </div>
+            )}
             <div className="ap-field">
               <label className="ap-label" htmlFor="storeName">Store Name *</label>
               <input
@@ -91,25 +145,59 @@ export default function SettingsPage() {
                 type="text"
                 className="ap-input"
                 required
-                value={settings.storeName}
-                onChange={handleChange}
-                placeholder="e.g. ShopCart Prime"
+                maxLength={100}
+                value={storeProfile.storeName || ''}
+                onChange={handleProfileChange}
               />
             </div>
-
             <div className="ap-field">
-              <label className="ap-label" htmlFor="supportEmail">Support Email Address *</label>
+              <label className="ap-label" htmlFor="storeAddress">Store Address *</label>
               <input
-                id="supportEmail"
-                name="supportEmail"
-                type="email"
+                id="storeAddress"
+                name="address"
+                type="text"
                 className="ap-input"
                 required
-                value={settings.supportEmail}
-                onChange={handleChange}
-                placeholder="e.g. contact@mystore.com"
+                maxLength={200}
+                value={storeProfile.address || ''}
+                onChange={handleProfileChange}
               />
             </div>
+            <div className="ap-field">
+              <label className="ap-label" htmlFor="storePhone">Phone number</label>
+              <input id="storePhone" name="phone" type="tel" className="ap-input" value={storeProfile.phone || ''} onChange={handleProfileChange} placeholder="+91..." />
+            </div>
+            <div className="ap-field">
+              <label className="ap-label" htmlFor="storeWhatsapp">WhatsApp number</label>
+              <input id="storeWhatsapp" name="whatsapp" type="tel" className="ap-input" value={storeProfile.whatsapp || ''} onChange={handleProfileChange} placeholder="Country code and number, e.g. 919876543210" />
+            </div>
+            <div className="ap-field">
+              <label className="ap-label" htmlFor="storeHours">Store hours</label>
+              <input id="storeHours" name="hours" type="text" className="ap-input" maxLength={120} value={storeProfile.hours || ''} onChange={handleProfileChange} placeholder="e.g. Every day, 8 am–10 pm" />
+            </div>
+            <div className="ap-field">
+              <label className="ap-label" htmlFor="storeInstagram">Instagram profile URL</label>
+              <input id="storeInstagram" name="instagram" type="url" className="ap-input" value={storeProfile.instagram || ''} onChange={handleProfileChange} placeholder="https://www.instagram.com/..." />
+            </div>
+            <div className="ap-field">
+              <label className="ap-label" htmlFor="storeLinkedIn">LinkedIn profile URL</label>
+              <input id="storeLinkedIn" name="linkedIn" type="url" className="ap-input" value={storeProfile.linkedIn || ''} onChange={handleProfileChange} placeholder="https://www.linkedin.com/..." />
+            </div>
+            <div className="ap-field">
+              <label className="ap-label" htmlFor="deliveryPolicy">Delivery area policy</label>
+              <textarea id="deliveryPolicy" name="deliveryPolicy" className="ap-input" rows={3} maxLength={3000} value={storeProfile.deliveryPolicy || ''} onChange={handleProfileChange} placeholder="Explain which villages are served and how delivery works." />
+            </div>
+            <div className="ap-field">
+              <label className="ap-label" htmlFor="returnsPolicy">Returns and missing items</label>
+              <textarea id="returnsPolicy" name="returnsPolicy" className="ap-input" rows={3} maxLength={3000} value={storeProfile.returnsPolicy || ''} onChange={handleProfileChange} placeholder="Enter the store's confirmed process for returns, damaged, or missing items." />
+            </div>
+            <div className="ap-field">
+              <label className="ap-label" htmlFor="supportPolicy">Contact and support</label>
+              <textarea id="supportPolicy" name="supportPolicy" className="ap-input" rows={3} maxLength={3000} value={storeProfile.supportPolicy || ''} onChange={handleProfileChange} placeholder="Add the best way and hours to contact the store." />
+            </div>
+            <button type="button" className="ap-btn ap-btn--primary" onClick={handleSaveProfile} disabled={profileLoading || !profileLoaded || profileSaving}>
+              {profileSaving ? <Spinner size="sm" /> : <Save size={16} />} Save public profile
+            </button>
           </div>
 
           {/* Card 2: Operations parameters */}
@@ -119,39 +207,7 @@ export default function SettingsPage() {
               <h3>Parameters & Valuation</h3>
             </div>
 
-            <div className="ap-field">
-              <label className="ap-label" htmlFor="currency">Base Currency</label>
-              <select
-                id="currency"
-                name="currency"
-                className="ap-select"
-                value={settings.currency}
-                onChange={handleChange}
-              >
-                <option value="INR">INR (₹) - Indian Rupee</option>
-                <option value="USD">USD ($) - US Dollar</option>
-                <option value="EUR">EUR (€) - Euro</option>
-                <option value="GBP">GBP (£) - British Pound</option>
-              </select>
-            </div>
-
-            <div className="ap-field">
-              <label className="ap-label" htmlFor="reorderThreshold">Default Reorder Threshold *</label>
-              <input
-                id="reorderThreshold"
-                name="reorderThreshold"
-                type="number"
-                min="0"
-                className="ap-input"
-                required
-                value={settings.reorderThreshold}
-                onChange={handleChange}
-                placeholder="e.g. 10"
-              />
-              <span className="settings-form__hint">
-                Variants falling below this stock level will trigger a Low Stock alert.
-              </span>
-            </div>
+            <p className="settings-card__desc">This storefront uses Indian Rupees (₹). Stock alerts are configured per product variant in Catalog.</p>
           </div>
         </div>
 
@@ -168,34 +224,40 @@ export default function SettingsPage() {
 
             <div className="settings-toggle-field">
               <div className="settings-toggle-info">
-                <span className="settings-toggle-label">Cash on Delivery (COD)</span>
-                <span className="settings-toggle-desc">Allow customers to pay physical cash upon package receipt</span>
+                <label className="settings-toggle-label" htmlFor="codEnabled">Cash on Delivery (COD)</label>
+                <span className="settings-toggle-desc" id="codEnabledDescription">Accept cash when a delivery arrives or when the customer collects a pickup order.</span>
               </div>
-              <label className="settings-switch">
+              <span className="settings-switch">
                 <input
+                  id="codEnabled"
                   name="codEnabled"
                   type="checkbox"
+                  aria-describedby="codEnabledDescription"
                   checked={settings.codEnabled}
-                  onChange={handleChange}
+                  onChange={(e) => setSettings((prev) => ({ ...prev, codEnabled: e.target.checked }))}
+                  disabled={settingsLoading || !settingsLoaded || saving}
                 />
                 <span className="settings-slider"></span>
-              </label>
+              </span>
             </div>
 
             <div className="settings-toggle-field" style={{ marginTop: '20px' }}>
               <div className="settings-toggle-info">
-                <span className="settings-toggle-label">UPI / Instant Transfer</span>
-                <span className="settings-toggle-desc">Allow customers to scan UPI QR or input VPA handles</span>
+                <label className="settings-toggle-label" htmlFor="onlinePaymentsEnabled">Online payments (UPI / cards)</label>
+                <span className="settings-toggle-desc" id="onlinePaymentsEnabledDescription">{settings.onlineGatewayConfigured ? 'Allow online payment at checkout.' : 'Unavailable until Razorpay credentials are configured on the server.'}</span>
               </div>
-              <label className="settings-switch">
+              <span className="settings-switch">
                 <input
-                  name="upiEnabled"
+                  id="onlinePaymentsEnabled"
+                  name="onlinePaymentsEnabled"
                   type="checkbox"
-                  checked={settings.upiEnabled}
-                  onChange={handleChange}
+                  aria-describedby="onlinePaymentsEnabledDescription"
+                  checked={settings.onlinePaymentsEnabled}
+                  onChange={(e) => setSettings((prev) => ({ ...prev, onlinePaymentsEnabled: e.target.checked }))}
+                  disabled={settingsLoading || !settingsLoaded || saving || !settings.onlineGatewayConfigured}
                 />
                 <span className="settings-slider"></span>
-              </label>
+              </span>
             </div>
           </div>
 
@@ -204,7 +266,7 @@ export default function SettingsPage() {
             <button
               type="submit"
               className="ap-btn ap-btn--primary settings-save-btn"
-              disabled={saving}
+              disabled={saving || settingsLoading || !settingsLoaded}
             >
               {saving ? (
                 <>
@@ -218,6 +280,13 @@ export default function SettingsPage() {
                 </>
               )}
             </button>
+            {settingsLoading && <span className="settings-last-saved">Loading payment settings…</span>}
+            {settingsError && (
+              <div className="settings-load-error" role="alert">
+                <p>{settingsError}</p>
+                <button type="button" className="ap-btn ap-btn--ghost" onClick={loadCheckoutSettings}>Retry payment settings</button>
+              </div>
+            )}
             {lastSaved && (
               <span className="settings-last-saved" style={{ fontSize: '12px', color: 'var(--color-text-muted)', marginTop: '8px', display: 'block', textAlign: 'right' }}>
                 Last Saved: {lastSaved}

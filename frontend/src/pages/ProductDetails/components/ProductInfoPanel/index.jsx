@@ -5,6 +5,7 @@ import { Badge } from '../../../../components/ui/Badge/index.jsx';
 import { Button } from '../../../../components/ui/Button/index.jsx';
 import { Skeleton } from '../../../../components/ui/Skeleton/index.jsx';
 import { formatCurrency } from '../../../../utils/formatters.js';
+import { useLanguage } from '../../../../context/useLanguage.js';
 import './index.css';
 
 /**
@@ -19,6 +20,7 @@ import './index.css';
 export function ProductInfoPanel({ product, loading, isAdding, onAddToCart, onBuyNow }) {
   const [quantity, setQuantity] = useState(1);
   const [isDescExpanded, setIsDescExpanded] = useState(false);
+  const { language } = useLanguage();
 
   if (loading) {
     return (
@@ -39,6 +41,7 @@ export function ProductInfoPanel({ product, loading, isAdding, onAddToCart, onBu
 
   const {
     product_name,
+    product_name_mr,
     selling_price,
     average_rating,
     size_or_quantity,
@@ -69,6 +72,10 @@ export function ProductInfoPanel({ product, loading, isAdding, onAddToCart, onBu
   const displayDescription = isLongDescription && !isDescExpanded
     ? `${description.slice(0, 280)}...`
     : description;
+  const primaryName = language === 'mr' && product_name_mr ? product_name_mr : product_name;
+  const secondaryName = product_name_mr && product_name_mr !== product_name
+    ? (language === 'mr' ? product_name : product_name_mr)
+    : '';
 
   return (
     <div className="product-info-panel">
@@ -82,7 +89,10 @@ export function ProductInfoPanel({ product, loading, isAdding, onAddToCart, onBu
       </div>
 
       {/* 2. Product Name / Title */}
-      <h1 className="product-info-panel__name">{product_name}</h1>
+      <h1 className="product-info-panel__name">
+        <span>{primaryName}</span>
+        {secondaryName && <span className="product-info-panel__name-secondary">{secondaryName}</span>}
+      </h1>
 
       {/* 3. Rating (directly below name) */}
       <div className="product-info-panel__rating">

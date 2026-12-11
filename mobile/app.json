@@ -1,0 +1,18 @@
+{
+  "expo": {
+    "name": "HariOm Kirana",
+    "slug": "hariom-kirana-customer",
+    "scheme": "hariomkirana",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      ["expo-speech-recognition", {"microphonePermission": "खोजण्यासाठी आवाज वापरण्याची परवानगी द्या.", "speechRecognitionPermission": "तुमचा आवाज ओळखण्यासाठी परवानगी द्या."}],
+      "expo-notifications"
+    ],
+    "android": {"package": "in.hariomkirana.customer", "permissions": ["RECORD_AUDIO"]},
+    "extra": {"router": {"origin": false}, "eas": {"projectId": ""}}
+  }
+}

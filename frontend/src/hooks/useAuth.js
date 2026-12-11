@@ -1,4 +1,4 @@
-import { useAuthContext } from '../context/AuthContext.jsx';
+import { useAuthContext } from '../context/useAuthContext.js';
 
 /**
  * Convenience hook — subscribes to AuthContext.

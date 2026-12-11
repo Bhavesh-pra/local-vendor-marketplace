@@ -1,13 +1,14 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { ArrowLeft, RefreshCw, XCircle, ShoppingBag, Copy, Check, FileDown } from 'lucide-react';
+import { ArrowLeft, XCircle, ShoppingBag, Copy, Check } from 'lucide-react';
 import { PageLayout } from '../../components/layout/PageLayout/index.jsx';
 import { Spinner } from '../../components/ui/Spinner/index.jsx';
-import { getOrder, cancelOrder, getOrderEvents } from '../../services/orderService.js';
+import { getOrder, cancelOrder, getOrderEvents, isUsableCustomerOrder } from '../../services/orderService.js';
 import { formatDate } from '../../utils/formatters.js';
 import { useToast } from '../../hooks/useToast.js';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle.js';
 import { ROUTES } from '../../constants/routes.js';
+import { useLanguage } from '../../context/useLanguage.js';
 
 // Order Components
 import OrderTimeline from './components/OrderTimeline.jsx';
@@ -22,55 +23,63 @@ import OrderStatusBadge from '../Orders/components/OrderStatusBadge.jsx';
 import OrderStatusMessage from './components/OrderStatusMessage.jsx';
 import OrderNotesCard from './components/OrderNotesCard.jsx';
 import OrderSupportCard from './components/OrderSupportCard.jsx';
-import InvoiceCard from './components/InvoiceCard.jsx';
 import CancelOrderModal from './components/CancelOrderModal.jsx';
 import OrderActivityCard from './components/OrderActivityCard.jsx';
-import OrderUpdatesCard from './components/OrderUpdatesCard.jsx';
 
 import './index.css';
 
 export default function OrderDetails() {
   const { id } = useParams();
+  const { t } = useLanguage();
   const { showToast } = useToast();
-  useDocumentTitle(`Order Details #${id}`);
+  useDocumentTitle(`${t('orders')} #${id}`);
 
   // Page level states
   const [order, setOrder] = useState(null);
   const [events, setEvents] = useState([]);
+  const [eventsError, setEventsError] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [cancelling, setCancelling] = useState(false);
   const [isCancelModalOpen, setIsCancelModalOpen] = useState(false);
   const [copiedOrderId, setCopiedOrderId] = useState(false);
+  const [referenceNow] = useState(() => Date.now());
+  const orderRequestSequence = useRef(0);
+  const eventsRequestSequence = useRef(0);
 
-  const fetchOrderDetails = useCallback(async (orderId, currentAttempt = 0) => {
+  const fetchOrderDetails = useCallback(async (orderId) => {
+    const requestId = ++orderRequestSequence.current;
+    setLoading(true);
+    setError(null);
     try {
       const data = await getOrder(orderId);
-      if (!data) {
-        throw new Error('Order not found');
+      if (requestId !== orderRequestSequence.current) return;
+      if (!isUsableCustomerOrder(data, orderId)) {
+        const notFound = new Error(t('orderNotFound'));
+        notFound.response = { status: 404 };
+        throw notFound;
       }
       setOrder(data);
-      setError(null);
-      setLoading(false);
     } catch (err) {
-      if (currentAttempt < 2) {
-        // Retry after 500ms
-        setTimeout(() => {
-          fetchOrderDetails(orderId, currentAttempt + 1);
-        }, 500);
-      } else {
-        setError('Order not found.');
-        setLoading(false);
-      }
+      if (requestId !== orderRequestSequence.current) return;
+      setError(err.response?.status === 404 ? t('orderNotFound') : t('orderLoadError'));
+    } finally {
+      if (requestId === orderRequestSequence.current) setLoading(false);
     }
-  }, []);
+  }, [t]);
 
   const fetchEvents = useCallback(async (orderId) => {
+    const requestId = ++eventsRequestSequence.current;
+    setEventsError(false);
     try {
       const data = await getOrderEvents(orderId);
-      setEvents(data || []);
-    } catch (err) {
-      console.error('Failed to load order events:', err.message);
+      if (requestId !== eventsRequestSequence.current) return;
+      if (!Array.isArray(data) || data.some((event) => !event || typeof event !== 'object')) throw new Error('Order events response was invalid.');
+      setEvents(data);
+    } catch {
+      if (requestId !== eventsRequestSequence.current) return;
+      setEvents([]);
+      setEventsError(true);
     }
   }, []);
 
@@ -78,18 +87,26 @@ export default function OrderDetails() {
     if (id) {
       setLoading(true);
       setError(null);
-      fetchOrderDetails(id, 0);
+      fetchOrderDetails(id);
       fetchEvents(id);
     }
+    return () => {
+      orderRequestSequence.current += 1;
+      eventsRequestSequence.current += 1;
+    };
   }, [id, fetchOrderDetails, fetchEvents]);
 
   // Handle Copy Order Number
-  const handleCopyOrderNumber = () => {
+  const handleCopyOrderNumber = async () => {
     if (!order?.order_number) return;
-    navigator.clipboard.writeText(order.order_number);
-    setCopiedOrderId(true);
-    showToast('success', 'Order number copied to clipboard!');
-    setTimeout(() => setCopiedOrderId(false), 2000);
+    try {
+      await navigator.clipboard.writeText(order.order_number);
+      setCopiedOrderId(true);
+      showToast('success', t('orderNumberCopied'));
+      setTimeout(() => setCopiedOrderId(false), 2000);
+    } catch {
+      showToast('error', t('orderCopyFailed'));
+    }
   };
 
   // Handle Cancellation confirm from modal
@@ -121,7 +138,7 @@ export default function OrderDetails() {
     if (id) {
       setLoading(true);
       setError(null);
-      fetchOrderDetails(id, 0);
+      fetchOrderDetails(id);
       fetchEvents(id);
     }
   };
@@ -130,15 +147,16 @@ export default function OrderDetails() {
   const formatOrderAge = (placedAt) => {
     if (!placedAt) return '';
     try {
-      const diffMs = new Date() - new Date(placedAt);
+      const diffMs = referenceNow - new Date(placedAt).getTime();
+      if (!Number.isFinite(diffMs) || diffMs < 0) return '';
       const diffMins = Math.floor(diffMs / 60000);
       const diffHours = Math.floor(diffMins / 60);
       const diffDays = Math.floor(diffHours / 24);
 
-      if (diffMins < 1) return 'Placed just now';
-      if (diffMins < 60) return `Placed ${diffMins} ${diffMins === 1 ? 'minute' : 'minutes'} ago`;
-      if (diffHours < 24) return `Placed ${diffHours} ${diffHours === 1 ? 'hour' : 'hours'} ago`;
-      return `Placed ${diffDays} ${diffDays === 1 ? 'day' : 'days'} ago`;
+      if (diffMins < 1) return t('placedJustNow');
+      if (diffMins < 60) return t(diffMins === 1 ? 'placedMinuteAgo' : 'placedMinutesAgo').replace('{count}', String(diffMins));
+      if (diffHours < 24) return t(diffHours === 1 ? 'placedHourAgo' : 'placedHoursAgo').replace('{count}', String(diffHours));
+      return t(diffDays === 1 ? 'placedDayAgo' : 'placedDaysAgo').replace('{count}', String(diffDays));
     } catch {
       return '';
     }
@@ -149,7 +167,7 @@ export default function OrderDetails() {
       <PageLayout>
         <div className="order-details-page__loading">
           <Spinner size="lg" />
-          <p className="order-details-page__loading-text">Loading order details...</p>
+          <p className="order-details-page__loading-text">{t('loadingOrderDetails')}</p>
         </div>
       </PageLayout>
     );
@@ -161,16 +179,18 @@ export default function OrderDetails() {
         <div className="order-details-page container">
           <div className="order-details-error-card fade-in">
             <div className="order-details-error-card__badge">✕</div>
-            <h1 className="order-details-error-card__title">Order Not Found</h1>
+            <h1 className="order-details-error-card__title">{error === t('orderNotFound') ? t('orderNotFound') : t('orderDetailsUnavailable')}</h1>
             <p className="order-details-error-card__desc">
-              We couldn't retrieve the details for order SC-{String(id).padStart(6, '0')}. Please verify the URL or return to your orders dashboard.
+              {error === t('orderNotFound')
+                ? `SC-${String(id).padStart(6, '0')}`
+                : error}
             </p>
             <div className="order-details-error-card__actions">
               <button onClick={handleManualRetry} className="btn btn--primary order-details-error-card__btn" type="button">
-                Retry Load
+                {t('tryAgain')}
               </button>
               <Link to={ROUTES.ORDERS} className="btn btn--outline order-details-error-card__btn">
-                Back to Orders
+                {t('orders')}
               </Link>
             </div>
           </div>
@@ -190,7 +210,7 @@ export default function OrderDetails() {
         <div className="order-details-page__header">
           <Link to={ROUTES.ORDERS} className="order-details-page__back-link">
             <ArrowLeft size={16} />
-            <span>Back to Orders</span>
+            <span>{t('backToOrders')}</span>
           </Link>
           
           <div className="order-details-page__title-row">
@@ -199,7 +219,8 @@ export default function OrderDetails() {
               <button 
                 onClick={handleCopyOrderNumber} 
                 className="order-details-page__copy-btn"
-                title="Copy order number"
+                title={t('copyOrderNumber')}
+                aria-label={t('copyOrderNumber')}
                 type="button"
               >
                 {copiedOrderId ? <Check size={14} className="order-details-page__copy-icon--success" /> : <Copy size={14} />}
@@ -208,7 +229,7 @@ export default function OrderDetails() {
             </div>
             <div className="order-details-page__meta-info">
               <p className="order-details-page__subtitle">
-                Placed on {formatDate(placedDate)}
+                {t('orderPlacedOn').replace('{date}', formatDate(placedDate))}
               </p>
               <p className="order-details-page__age">
                 {formatOrderAge(placedDate)}
@@ -220,11 +241,11 @@ export default function OrderDetails() {
         <div className="order-details-page__content">
           {/* Left Column: Timeline, Status Message Card, Items List */}
           <div className="order-details-page__main-col">
-            <OrderTimeline status={order.status} />
+            <OrderTimeline status={order.status} fulfillmentMethod={order.fulfillment_method} />
             
             <OrderStatusMessage status={order.status} />
             
-            <OrderItemsList items={order.items} orderId={id} onRefresh={() => fetchOrderDetails(id, 0)} />
+            <OrderItemsList items={order.items} orderId={id} onRefresh={() => fetchOrderDetails(id)} />
           </div>
 
           {/* Right Column: Sidebar ordered layout */}
@@ -234,6 +255,7 @@ export default function OrderDetails() {
               status={order.status}
               placedAt={placedDate}
               updatedAt={order.updated_at}
+              order={order}
             />
 
             {/* 2. Shipping Information */}
@@ -249,15 +271,9 @@ export default function OrderDetails() {
             <OrderSummaryCard order={order} />
 
             {/* 5. Activity Feed */}
-            <OrderActivityCard events={events} />
+            <OrderActivityCard events={events} error={eventsError} onRetry={() => fetchEvents(id)} />
 
-            {/* Order Updates Notification Info */}
-            <OrderUpdatesCard />
-
-            {/* 6. Invoice Card */}
-            <InvoiceCard />
-
-            {/* 7. Action Bar & Support Card */}
+            {/* 6. Action Bar & Support Card */}
             <div className="order-details-actions">
               {/* Cancel option for pending orders only */}
               {lowerStatus === 'pending' && (
@@ -269,7 +285,7 @@ export default function OrderDetails() {
                     disabled={cancelling}
                   >
                     <XCircle size={16} />
-                    <span>Cancel Order</span>
+                    <span>{t('cancelOrder')}</span>
                   </button>
                 </div>
               )}
@@ -278,30 +294,16 @@ export default function OrderDetails() {
               {lowerStatus === 'cancelled' && (
                 <Link to={ROUTES.HOME} className="btn btn--primary order-details-actions__btn-shop">
                   <ShoppingBag size={16} />
-                  <span>Continue Shopping</span>
+                  <span>{t('browseGroceries')}</span>
                 </Link>
               )}
 
-              {/* Action layout for delivered orders */}
-              {lowerStatus === 'delivered' && (
-                <div className="order-details-actions__delivered-wrap">
-                  <button
-                    type="button"
-                    className="btn btn--primary order-details-actions__btn-reorder-placeholder"
-                    disabled
-                  >
-                    <RefreshCw size={14} />
-                    <span>Reorder (Coming Soon)</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn--outline order-details-actions__btn-invoice-placeholder"
-                    disabled
-                  >
-                    <FileDown size={14} />
-                    <span>Download Invoice (Coming Soon)</span>
-                  </button>
-                </div>
+              {/* A simple route back to the grocery catalog for completed orders. */}
+              {['completed', 'delivered'].includes(lowerStatus) && (
+                <Link to={ROUTES.HOME} className="btn btn--primary order-details-actions__btn-shop">
+                  <ShoppingBag size={16} />
+                  <span>{t('browseGroceries')}</span>
+                </Link>
               )}
             </div>
 

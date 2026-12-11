@@ -142,7 +142,7 @@
   border-radius: var(--radius-md, 6px);
   color: var(--color-text-body, #d1d5db);
   cursor: pointer;
-  transition: all var(--duration-fast) var(--easing-out);
+  transition: color var(--duration-fast) var(--easing-out), background-color var(--duration-fast) var(--easing-out), border-color var(--duration-fast) var(--easing-out), box-shadow var(--duration-fast) var(--easing-out), transform var(--duration-fast) var(--easing-out), opacity var(--duration-fast) var(--easing-out), filter var(--duration-fast) var(--easing-out);
 }
 
 .order-items-list-card__action-btn:hover {

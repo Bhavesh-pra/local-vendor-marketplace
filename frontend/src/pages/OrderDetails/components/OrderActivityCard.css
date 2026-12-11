@@ -29,6 +29,19 @@
   padding: var(--space-2) 0;
 }
 
+.order-activity-card__retry {
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  margin-top: var(--space-2);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-raised);
+  color: var(--color-text-primary);
+  font: inherit;
+  font-style: normal;
+  cursor: pointer;
+}
+
 .order-activity-card__timeline {
   display: flex;
   flex-direction: column;
@@ -58,7 +71,7 @@
   align-items: center;
   justify-content: center;
   z-index: 2;
-  transition: all var(--duration-fast);
+  transition: color var(--duration-fast), background-color var(--duration-fast), border-color var(--duration-fast), box-shadow var(--duration-fast), transform var(--duration-fast), opacity var(--duration-fast), filter var(--duration-fast);
 }
 
 .order-activity-card__event-connector {

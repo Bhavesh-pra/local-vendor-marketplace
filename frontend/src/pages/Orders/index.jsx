@@ -8,12 +8,14 @@ import { getMyOrders } from '../../services/orderService.js';
 import { extractErrorMessage } from '../../utils/extractErrorMessage.js';
 import OrdersFilterBar from './components/OrdersFilterBar.jsx';
 import OrdersEmpty from './components/OrdersEmpty.jsx';
+import { useLanguage } from '../../context/useLanguage.js';
 import './index.css';
 
-const ACTIVE_STATUSES = ['pending', 'confirmed', 'processing', 'shipped'];
+const ACTIVE_STATUSES = ['placed', 'pending', 'confirmed', 'packed', 'ready_for_pickup', 'out_for_delivery', 'processing', 'shipped'];
 
 export default function Orders() {
-  useDocumentTitle('My Orders');
+  const { t } = useLanguage();
+  useDocumentTitle(t('myOrdersTitle'));
 
   // Page level states
   const [orders, setOrders] = useState([]);
@@ -41,14 +43,16 @@ export default function Orders() {
 
   // Compute counts for all filter chips based on full orders list
   const filterCounts = useMemo(() => {
-    const counts = { all: 0, active: 0, delivered: 0, cancelled: 0 };
+    const counts = { all: 0, active: 0, delivered: 0, returned: 0, cancelled: 0 };
     orders.forEach((order) => {
       const status = order.status?.toLowerCase();
       counts.all += 1;
       if (ACTIVE_STATUSES.includes(status)) {
         counts.active += 1;
-      } else if (status === 'delivered') {
+      } else if (['completed', 'delivered'].includes(status)) {
         counts.delivered += 1;
+      } else if (status === 'returned') {
+        counts.returned += 1;
       } else if (status === 'cancelled') {
         counts.cancelled += 1;
       }
@@ -64,7 +68,10 @@ export default function Orders() {
         return ACTIVE_STATUSES.includes(status);
       }
       if (activeFilter === 'delivered') {
-        return status === 'delivered';
+        return ['completed', 'delivered'].includes(status);
+      }
+      if (activeFilter === 'returned') {
+        return status === 'returned';
       }
       if (activeFilter === 'cancelled') {
         return status === 'cancelled';
@@ -75,30 +82,42 @@ export default function Orders() {
 
   // Generate header text and counts
   const getHeaderInfo = () => {
-    let label = 'All Orders';
+    let label = t('allOrders');
     let count = filterCounts.all;
     if (activeFilter === 'active') {
-      label = 'Active Orders';
+      label = t('activeOrders');
       count = filterCounts.active;
     } else if (activeFilter === 'delivered') {
-      label = 'Delivered Orders';
+      label = t('deliveredOrders');
       count = filterCounts.delivered;
+    } else if (activeFilter === 'returned') {
+      label = t('returnedOrders');
+      count = filterCounts.returned;
     } else if (activeFilter === 'cancelled') {
-      label = 'Cancelled Orders';
+      label = t('cancelledOrders');
       count = filterCounts.cancelled;
     }
-    const suffix = count === 1 ? 'Order' : 'Orders';
+    const suffix = count === 1 ? t('order') : t('ordersPlural');
     return { label, countString: `${count} ${suffix}` };
   };
 
   const { label: headerLabel, countString: headerCount } = getHeaderInfo();
+  const renderHeader = (showCount = false) => (
+    <div className="orders-page__header">
+      <h1 className="orders-page__title">{t('myOrdersTitle')}</h1>
+      {showCount && <p className="orders-page__count-badge">{headerLabel} &bull; {headerCount}</p>}
+    </div>
+  );
 
   if (loading) {
     return (
       <PageLayout>
-        <div className="orders-page__loading">
-          <Spinner size="lg" />
-          <p className="orders-page__loading-text">Loading your orders...</p>
+        <div className="orders-page container">
+          {renderHeader()}
+          <div className="orders-page__loading" role="status" aria-live="polite">
+            <Spinner size="lg" />
+            <p className="orders-page__loading-text">{t('loadingOrders')}</p>
+          </div>
         </div>
       </PageLayout>
     );
@@ -107,8 +126,11 @@ export default function Orders() {
   if (error) {
     return (
       <PageLayout>
-        <div className="orders-page__error">
-          <ErrorState message={error} onRetry={fetchOrders} />
+        <div className="orders-page container">
+          {renderHeader()}
+          <div className="orders-page__error">
+            <ErrorState message={error} onRetry={fetchOrders} />
+          </div>
         </div>
       </PageLayout>
     );
@@ -119,6 +141,7 @@ export default function Orders() {
     return (
       <PageLayout>
         <div className="orders-page container">
+          {renderHeader()}
           <OrdersEmpty />
         </div>
       </PageLayout>
@@ -129,10 +152,7 @@ export default function Orders() {
     <PageLayout>
       <div className="orders-page container">
         {/* Page Title & Count */}
-        <div className="orders-page__header">
-          <h1 className="orders-page__title">My Orders</h1>
-          <p className="orders-page__count-badge">{headerLabel} &bull; {headerCount}</p>
-        </div>
+        {renderHeader(true)}
 
         {/* Dynamic filter tab bar */}
         <OrdersFilterBar
@@ -146,26 +166,32 @@ export default function Orders() {
           <div className="orders-page__no-match">
             {activeFilter === 'cancelled' && (
               <>
-                <h4 className="orders-page__no-match-title">No cancelled orders</h4>
-                <p className="orders-page__no-match-desc">Cancelled orders will appear here.</p>
+                <h4 className="orders-page__no-match-title">{t('noCancelledOrders')}</h4>
+                <p className="orders-page__no-match-desc">{t('cancelledOrdersEmptyHint')}</p>
               </>
             )}
             {activeFilter === 'delivered' && (
               <>
-                <h4 className="orders-page__no-match-title">No delivered orders yet</h4>
-                <p className="orders-page__no-match-desc">Completed purchases will appear here.</p>
+                <h4 className="orders-page__no-match-title">{t('noDeliveredOrders')}</h4>
+                <p className="orders-page__no-match-desc">{t('deliveredOrdersEmptyHint')}</p>
+              </>
+            )}
+            {activeFilter === 'returned' && (
+              <>
+                <h4 className="orders-page__no-match-title">{t('noReturnedOrders')}</h4>
+                <p className="orders-page__no-match-desc">{t('returnedOrdersEmptyHint')}</p>
               </>
             )}
             {activeFilter === 'active' && (
               <>
-                <h4 className="orders-page__no-match-title">No active orders yet</h4>
-                <p className="orders-page__no-match-desc">Ongoing purchases will appear here.</p>
+                <h4 className="orders-page__no-match-title">{t('noActiveOrders')}</h4>
+                <p className="orders-page__no-match-desc">{t('activeOrdersEmptyHint')}</p>
               </>
             )}
             {activeFilter === 'all' && (
               <>
-                <h4 className="orders-page__no-match-title">No orders found</h4>
-                <p className="orders-page__no-match-desc">Any purchases you place will appear here.</p>
+                <h4 className="orders-page__no-match-title">{t('noMatchingOrders')}</h4>
+                <p className="orders-page__no-match-desc">{t('matchingOrdersEmptyHint')}</p>
               </>
             )}
           </div>

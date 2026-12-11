@@ -2,7 +2,8 @@
  * Phase 5F — Pricing Service
  * Centralized, backend-driven order summary calculator.
  */
-const { calculateShippingFee } = require('./couponService');
+const { calculateShippingFee, validateCouponAndCalculateDiscount } = require('./couponService');
+const { calculateDeliveryCharge } = require('./deliveryService');
 
 /**
  * Calculates the complete order pricing summary for an active cart.
@@ -12,7 +13,7 @@ const { calculateShippingFee } = require('./couponService');
  * @param {string|null} couponCode optional coupon code to apply and validate
  * @returns {Promise<object>} pricing summary object
  */
-const calculateOrderSummary = async (database, userId, couponCode = null) => {
+const calculateOrderSummary = async (database, userId, couponCode = null, delivery = {}) => {
   // 1. Get active cart for user
   const cart = await database.get(
     "SELECT cart_id FROM cart WHERE user_id = ? AND status = 'active' ORDER BY created_at DESC LIMIT 1",
@@ -65,7 +66,19 @@ const calculateOrderSummary = async (database, userId, couponCode = null) => {
   const originalPrice = cartItems.reduce((sum, item) => sum + item.mrp * item.quantity, 0);
   const subtotal = cartItems.reduce((sum, item) => sum + item.unit_price * item.quantity, 0);
   const markdownDiscount = Math.max(originalPrice - subtotal, 0);
-  const standardShipping = calculateShippingFee(subtotal, cartItems);
+  let deliveryCharge;
+  if (delivery.fulfillment_method) {
+    deliveryCharge = await calculateDeliveryCharge(database, { ...delivery, subtotal });
+  } else {
+    // Cart view has no delivery address yet; present merchandise totals only.
+    deliveryCharge = {
+      fulfillment_method: null,
+      shipping_fee: 0,
+      pricing_ready: false,
+      delivery_discount_amount: 0,
+    };
+  }
+  const standardShipping = deliveryCharge.shipping_fee ?? calculateShippingFee(subtotal, cartItems);
 
   let discount = 0;
   let finalShipping = standardShipping;
@@ -75,8 +88,7 @@ const calculateOrderSummary = async (database, userId, couponCode = null) => {
   let couponId = null;
 
   if (couponCode) {
-    const { validateCouponAndCalculateDiscount } = require('./couponService');
-    const couponResult = await validateCouponAndCalculateDiscount(database, userId, cartId, couponCode);
+    const couponResult = await validateCouponAndCalculateDiscount(database, userId, cartId, couponCode, delivery.fulfillment_method ? standardShipping : 0);
     if (couponResult.valid) {
       discount = couponResult.discount_amount;
       finalShipping = couponResult.shipping_fee;
@@ -99,7 +111,11 @@ const calculateOrderSummary = async (database, userId, couponCode = null) => {
     final_total: total,
     coupon_valid: couponValid,
     coupon_message: couponMessage,
-    coupon_id: couponId
+    coupon_id: couponId,
+    pricing_ready: delivery.fulfillment_method ? true : false,
+    ...deliveryCharge,
+    shipping_fee: finalShipping,
+    final_total: total,
   };
 };
 

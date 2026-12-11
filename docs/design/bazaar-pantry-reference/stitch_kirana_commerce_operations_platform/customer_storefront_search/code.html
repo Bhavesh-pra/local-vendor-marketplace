@@ -1,0 +1,518 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Customer Storefront &amp; Search — Bazaar &amp; Pantry</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'deep-pine': '#1E463A',
+        'success': '#1E6B47',
+        'on-success': '#FFFFFF',
+        'warning': '#B85D00',
+        'on-warning': '#FFFFFF',
+        'light-primary': '#96220E',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#B83A24',
+        'light-on-primary-container': '#FFDED8',
+        'light-secondary': '#3E6659',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#BEE9D8',
+        'light-on-secondary-container': '#1E463A',
+        'light-tertiary': '#005478',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#006D9B',
+        'light-on-tertiary-container': '#CDE9FF',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#FFF8F6',
+        'light-on-background': '#251816',
+        'light-surface': '#FFF8F6',
+        'light-surface-dim': '#EDD5D0',
+        'light-surface-bright': '#FFF8F6',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#FFF0EE',
+        'light-surface-container': '#FFE9E5',
+        'light-surface-container-high': '#FCE3DE',
+        'light-surface-container-highest': '#F6DDD8',
+        'light-on-surface': '#251816',
+        'light-surface-variant': '#FEDBD4',
+        'light-on-surface-variant': '#59413C',
+        'light-outline': '#8D716B',
+        'light-outline-variant': '#E0BFB9',
+        'light-inverse-surface': '#3C2D2A',
+        'light-inverse-on-surface': '#FFEDE9',
+        'light-inverse-primary': '#FFB4A5',
+        'dark-primary': '#FFB4A5',
+        'dark-on-primary': '#650A00',
+        'dark-primary-container': '#B83A24',
+        'dark-on-primary-container': '#FFDED8',
+        'dark-secondary': '#A5D0BF',
+        'dark-on-secondary': '#0D372C',
+        'dark-secondary-container': '#264E42',
+        'dark-on-secondary-container': '#94BEAE',
+        'dark-tertiary': '#87CEFF',
+        'dark-on-tertiary': '#00344D',
+        'dark-tertiary-container': '#006D9B',
+        'dark-on-tertiary-container': '#CDE9FF',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#1C100E',
+        'dark-on-background': '#F6DDD8',
+        'dark-surface': '#1C100E',
+        'dark-surface-dim': '#1C100E',
+        'dark-surface-bright': '#453633',
+        'dark-surface-container-lowest': '#170B09',
+        'dark-surface-container-low': '#251816',
+        'dark-surface-container': '#2A1C1A',
+        'dark-surface-container-high': '#352724',
+        'dark-surface-container-highest': '#40312E',
+        'dark-on-surface': '#F6DDD8',
+        'dark-surface-variant': '#59413C',
+        'dark-on-surface-variant': '#E0BFB9',
+        'dark-outline': '#A88A84',
+        'dark-outline-variant': '#59413C',
+        'dark-inverse-surface': '#F6DDD8',
+        'dark-inverse-on-surface': '#3C2D2A',
+        'dark-inverse-primary': '#AD321D',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Instrument Sans"', 'sans-serif'],
+        'headline': ['"Instrument Sans"', 'sans-serif'],
+        'title': ['"Instrument Sans"', 'sans-serif'],
+        'body': ['"Alata"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '26px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-sm': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '21px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'mono-md': ['14px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '600' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&amp;family=Alata&amp;family=Spline+Sans+Mono:wght@500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+  <div class="min-h-[884px] max-w-md mx-auto bg-light-surface flex flex-col pb-36" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Top App Header -->
+    <header class="sticky top-0 z-20 bg-light-surface border-b border-light-outline-variant px-page-margin py-gutter-md flex flex-col gap-gutter-md">
+      <div class="flex items-center justify-between gap-gutter-sm">
+        <div class="flex items-center gap-gutter-sm">
+          <div class="w-9 h-9 rounded bg-light-primary text-light-on-primary flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">storefront</span>
+          </div>
+          <div>
+            <h1 class="font-headline text-title-md text-light-on-surface leading-tight" data-design-text-token="title-md">Bazaar &amp; Pantry</h1>
+            <p class="font-body text-body-sm text-deep-pine flex items-center gap-1" data-design-text-token="body-sm">
+              <span class="material-symbols-outlined text-[14px]" aria-hidden="true">local_shipping</span>
+              <span>Evening Run • 5:30–7:00 PM</span>
+            </p>
+          </div>
+        </div>
+
+        <a href="#account" class="inline-flex items-center gap-1.5 px-gutter-sm py-1.5 rounded-full bg-light-surface-container-low border border-light-outline-variant text-light-on-surface hover:bg-light-surface-container transition-colors duration-state-change ease-state-change">
+          <span class="material-symbols-outlined text-[16px] text-light-primary" aria-hidden="true">person</span>
+          <span class="font-label text-label-sm" data-design-text-token="label-sm">Ananya</span>
+        </a>
+      </div>
+
+      <!-- Search Input -->
+      <label data-component-id="input-field-icon" data-component-type="input-field" data-component-variant="search" class="relative flex items-center w-full">
+        <span class="sr-only font-label text-label-lg" data-design-text-token="label-lg">Search products</span>
+        <span class="material-symbols-outlined text-[20px] text-light-on-surface-variant absolute left-3 pointer-events-none" aria-hidden="true">search</span>
+        <input id="search-input" type="search" placeholder="Search rice, dal, ghee, filter coffee..." class="w-full rounded bg-light-surface-container-lowest border border-light-outline-variant pl-10 pr-gutter-md py-gutter-sm font-body text-body-md text-light-on-surface placeholder:text-light-outline focus:border-light-primary focus:ring-1 focus:ring-light-primary">
+      </label>
+
+      <!-- Filter & Sort Strip -->
+      <div class="flex items-center gap-gutter-sm overflow-x-auto pb-1">
+        <button id="filter-btn" data-component-id="chip-with-icon" data-component-type="chip" data-component-variant="with-icon" type="button" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface hover:bg-light-surface-container-low transition-colors duration-state-change ease-state-change whitespace-nowrap shrink-0">
+          <span class="material-symbols-outlined text-[16px]" aria-hidden="true">tune</span>
+          <span class="font-label text-label-sm" data-design-text-token="label-sm">Brand &amp; Price</span>
+        </button>
+
+        <button id="chip-instock" data-component-id="chip-filter-selected" data-component-type="chip" data-component-variant="filter" aria-pressed="true" type="button" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-deep-pine text-light-on-secondary border border-deep-pine transition-colors duration-state-change ease-state-change whitespace-nowrap shrink-0">
+          <span class="font-label text-label-sm" data-design-text-token="label-sm">In Stock Only</span>
+        </button>
+
+        <button id="chip-rating" data-component-id="chip-action" data-component-type="chip" data-component-variant="filter" aria-pressed="false" type="button" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface hover:bg-light-surface-container-low transition-colors duration-state-change ease-state-change whitespace-nowrap shrink-0">
+          <span class="font-label text-label-sm" data-design-text-token="label-sm">Rated 4.5+</span>
+        </button>
+
+        <button id="chip-sort" data-component-id="chip-action" data-component-type="chip" data-component-variant="action" type="button" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface hover:bg-light-surface-container-low transition-colors duration-state-change ease-state-change whitespace-nowrap shrink-0">
+          <span class="font-label text-label-sm" data-design-text-token="label-sm">Sort: Price Low</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Catalog Content -->
+    <main class="flex-1 px-page-margin pt-gutter-lg flex flex-col gap-gutter-xl">
+
+      <!-- Category Pills -->
+      <section aria-label="Product categories" class="flex flex-col gap-gutter-sm">
+        <div class="flex items-center justify-between">
+          <h2 class="font-headline text-title-md text-light-on-surface" data-design-text-token="title-md">Browse aisles</h2>
+          <span class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">4 items shown</span>
+        </div>
+        <div id="category-tabs" class="flex items-center gap-gutter-sm overflow-x-auto pb-1">
+          <button type="button" data-category="all" class="cat-pill px-gutter-md py-gutter-xs rounded-full bg-light-primary text-light-on-primary font-label text-label-sm whitespace-nowrap shrink-0" data-design-text-token="label-sm">All Essentials</button>
+          <button type="button" data-category="staples" class="cat-pill px-gutter-md py-gutter-xs rounded-full bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-label text-label-sm whitespace-nowrap shrink-0" data-design-text-token="label-sm">Staples &amp; Dal</button>
+          <button type="button" data-category="ghee" class="cat-pill px-gutter-md py-gutter-xs rounded-full bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-label text-label-sm whitespace-nowrap shrink-0" data-design-text-token="label-sm">Oils &amp; Ghee</button>
+          <button type="button" data-category="beverages" class="cat-pill px-gutter-md py-gutter-xs rounded-full bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-label text-label-sm whitespace-nowrap shrink-0" data-design-text-token="label-sm">Tea &amp; Coffee</button>
+        </div>
+      </section>
+
+      <!-- Neighborhood Essentials List -->
+      <section aria-label="Products" class="flex flex-col gap-gutter-md">
+        <div class="flex items-baseline justify-between">
+          <h2 class="font-headline text-headline-md text-light-on-surface" data-design-text-token="headline-md">Everyday Kirana Staples</h2>
+          <span class="font-label text-label-sm text-light-primary" data-design-text-token="label-sm">Quick reorder</span>
+        </div>
+
+        <div id="product-list" class="grid grid-cols-1 gap-gutter-md">
+
+          <!-- Product 1: Aged Basmati Rice -->
+          <article data-product-card data-category="staples" data-name="Aged Basmati Rice India Gate" data-rating="4.8" data-price="520" data-component-id="card-action" data-component-type="card" data-component-variant="action" class="rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-gutter-md flex flex-col gap-gutter-md">
+            <div class="flex gap-gutter-md items-start">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrDNy37vjf-3KPhLveoMKAylklHMcNPw_YS56wHdO-JUti92E2nAOXgOBnWFz1g2yLPoEDNh9qimeAYE0w45A-87BCxf8_K1xhDhgfJUy9HsZ3i36wc_fr-h7Ndad_Y6VMiCDTgERbQ1HA5_AueBXnCi4w6RTXCMLGiV_LuQWuwKdIFpBhtz_eznijok7bJbRzwuP2rqbBRN6XU4uLQiatF78TXb-mnG5DSGg36loERf1PJ21OU" alt="Aged Basmati Rice 5kg bag" class="w-20 h-20 rounded object-cover border border-light-outline-variant shrink-0">
+              <div class="flex-1 min-w-0 flex flex-col gap-gutter-xs">
+                <div class="flex items-start justify-between gap-gutter-sm">
+                  <div>
+                    <p class="font-label text-label-sm text-light-on-surface-variant" data-design-text-token="label-sm">India Gate</p>
+                    <h3 class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">Aged Basmati Rice</h3>
+                  </div>
+                  <span class="font-mono text-mono-md text-light-on-surface tabular-nums shrink-0" data-price-label data-design-text-token="mono-md">₹520</span>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-gutter-sm">
+                  <span data-component-id="badge-success" data-component-type="badge" data-component-variant="success" role="status" class="inline-flex items-center px-gutter-sm py-0.5 rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm whitespace-nowrap">
+                    <span data-design-text-token="label-sm">In stock</span>
+                  </span>
+                  <span class="inline-flex items-center gap-1 font-mono text-mono-sm text-light-on-surface-variant tabular-nums" data-design-text-token="mono-sm">
+                    <span class="material-symbols-outlined text-[14px] text-warning" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">star</span>
+                    4.8
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <footer class="flex items-center justify-between gap-gutter-sm pt-gutter-sm border-t border-light-outline-variant">
+              <div class="flex items-center gap-gutter-xs">
+                <button type="button" data-pack-btn data-pack-price="115" class="px-gutter-sm py-1 rounded bg-light-surface-container-low border border-light-outline-variant font-mono text-mono-sm text-light-on-surface" data-design-text-token="mono-sm">1kg</button>
+                <button type="button" data-pack-btn data-pack-price="520" class="px-gutter-sm py-1 rounded bg-light-surface-container border border-light-primary font-mono text-mono-sm text-light-primary" data-design-text-token="mono-sm">5kg</button>
+              </div>
+
+              <!-- Quantity Stepper (In Cart: 1) -->
+              <div class="inline-flex items-center rounded bg-light-primary text-light-on-primary">
+                <button type="button" data-qty-dec aria-label="Decrease Aged Basmati Rice quantity" class="w-8 h-8 flex items-center justify-center hover:bg-light-primary-container rounded-l transition-colors duration-state-change">
+                  <span class="material-symbols-outlined text-[16px]" aria-hidden="true">remove</span>
+                </button>
+                <span data-qty-val class="px-gutter-sm font-mono text-mono-sm tabular-nums" data-design-text-token="mono-sm">1</span>
+                <button type="button" data-qty-inc aria-label="Increase Aged Basmati Rice quantity" class="w-8 h-8 flex items-center justify-center hover:bg-light-primary-container rounded-r transition-colors duration-state-change">
+                  <span class="material-symbols-outlined text-[16px]" aria-hidden="true">add</span>
+                </button>
+              </div>
+            </footer>
+          </article>
+
+          <!-- Product 2: Gir Cow Bilona Ghee -->
+          <article data-product-card data-category="ghee" data-name="Gir Cow Bilona Ghee Kapiva" data-rating="4.9" data-price="640" data-component-id="card-action" data-component-type="card" data-component-variant="action" class="rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-gutter-md flex flex-col gap-gutter-md">
+            <div class="flex gap-gutter-md items-start">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrAtQcZQeFIBEhL8_BsHFUcsSe6aW4ncWzFphXzSjgzzRzDrAL5I9qMl0bMKbF1feObOQfbltrMO8b7J5cnFOV0foYiYg76Dzw5dIjGtWnAw68ExLETGZE94l3v8zUFQzgJcQ9t8qOtKD6PeGKTU9qkH4TkrQJFmWmQtxJ82W_DbmkyizxSmYs_4TkzK6_GQcXsEpySNxWUKAc7YgxPCeT2h-XSEmB1awa4gBpacXEcf_yvGvcvh" alt="Gir Cow Bilona Ghee 500ml jar" class="w-20 h-20 rounded object-cover border border-light-outline-variant shrink-0">
+              <div class="flex-1 min-w-0 flex flex-col gap-gutter-xs">
+                <div class="flex items-start justify-between gap-gutter-sm">
+                  <div>
+                    <p class="font-label text-label-sm text-light-on-surface-variant" data-design-text-token="label-sm">Kapiva Farm</p>
+                    <h3 class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">Gir Cow Bilona Ghee</h3>
+                  </div>
+                  <span class="font-mono text-mono-md text-light-on-surface tabular-nums shrink-0" data-price-label data-design-text-token="mono-md">₹640</span>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-gutter-sm">
+                  <span data-component-id="badge-warning" data-component-type="badge" data-component-variant="warning" role="status" class="inline-flex items-center px-gutter-sm py-0.5 rounded-full bg-light-surface-container text-light-primary font-label text-label-sm whitespace-nowrap">
+                    <span data-design-text-token="label-sm">Only 2 left</span>
+                  </span>
+                  <span class="inline-flex items-center gap-1 font-mono text-mono-sm text-light-on-surface-variant tabular-nums" data-design-text-token="mono-sm">
+                    <span class="material-symbols-outlined text-[14px] text-warning" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">star</span>
+                    4.9
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <footer class="flex items-center justify-between gap-gutter-sm pt-gutter-sm border-t border-light-outline-variant">
+              <div class="flex items-center gap-gutter-xs">
+                <button type="button" data-pack-btn data-pack-price="340" class="px-gutter-sm py-1 rounded bg-light-surface-container-low border border-light-outline-variant font-mono text-mono-sm text-light-on-surface" data-design-text-token="mono-sm">250ml</button>
+                <button type="button" data-pack-btn data-pack-price="640" class="px-gutter-sm py-1 rounded bg-light-surface-container border border-light-primary font-mono text-mono-sm text-light-primary" data-design-text-token="mono-sm">500ml</button>
+              </div>
+
+              <button data-add-btn data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="inline-flex items-center justify-center gap-1 px-gutter-md py-1.5 rounded bg-light-primary text-light-on-primary hover:bg-light-primary-container transition-colors duration-state-change ease-state-change">
+                <span class="material-symbols-outlined text-[16px]" aria-hidden="true">add</span>
+                <span class="font-label text-label-lg" data-design-text-token="label-lg">Add</span>
+              </button>
+            </footer>
+          </article>
+
+          <!-- Product 3: Whole Green Moong -->
+          <article data-product-card data-category="staples" data-name="Whole Green Moong Dal Tata Sampann" data-rating="4.6" data-price="145" data-component-id="card-action" data-component-type="card" data-component-variant="action" class="rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-gutter-md flex flex-col gap-gutter-md">
+            <div class="flex gap-gutter-md items-start">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrBDMyPXD3rtLyzzDSWBfasValAcWm1unFnmWVeQlhZSKHQ3rGna8KfPMHJRkXwNYmDFumgUxXj2fvW3sCY2AGp3rfWXVxmA-XDN0pS7UNiQBOg8miG2OLIhHzcDw07Xla24mpt_7nfsTOAeXYDrYflR20eToS5wdte-1D5OaHLRS3C3XWLpdDYPd84lY6Yly7-DU8KhAaWw6YNzNsQfEf7PdMlATzQFKYXPvacCykh1x7vJMg" alt="Whole Green Moong 1kg pack" class="w-20 h-20 rounded object-cover border border-light-outline-variant shrink-0">
+              <div class="flex-1 min-w-0 flex flex-col gap-gutter-xs">
+                <div class="flex items-start justify-between gap-gutter-sm">
+                  <div>
+                    <p class="font-label text-label-sm text-light-on-surface-variant" data-design-text-token="label-sm">Tata Sampann</p>
+                    <h3 class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">Whole Green Moong</h3>
+                  </div>
+                  <span class="font-mono text-mono-md text-light-on-surface tabular-nums shrink-0" data-price-label data-design-text-token="mono-md">₹145</span>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-gutter-sm">
+                  <span data-component-id="badge-success" data-component-type="badge" data-component-variant="success" role="status" class="inline-flex items-center px-gutter-sm py-0.5 rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm whitespace-nowrap">
+                    <span data-design-text-token="label-sm">In stock</span>
+                  </span>
+                  <span class="inline-flex items-center gap-1 font-mono text-mono-sm text-light-on-surface-variant tabular-nums" data-design-text-token="mono-sm">
+                    <span class="material-symbols-outlined text-[14px] text-warning" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">star</span>
+                    4.6
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <footer class="flex items-center justify-between gap-gutter-sm pt-gutter-sm border-t border-light-outline-variant">
+              <div class="flex items-center gap-gutter-xs">
+                <button type="button" data-pack-btn data-pack-price="78" class="px-gutter-sm py-1 rounded bg-light-surface-container-low border border-light-outline-variant font-mono text-mono-sm text-light-on-surface" data-design-text-token="mono-sm">500g</button>
+                <button type="button" data-pack-btn data-pack-price="145" class="px-gutter-sm py-1 rounded bg-light-surface-container border border-light-primary font-mono text-mono-sm text-light-primary" data-design-text-token="mono-sm">1kg</button>
+              </div>
+
+              <div class="inline-flex items-center rounded bg-light-primary text-light-on-primary">
+                <button type="button" data-qty-dec aria-label="Decrease Whole Green Moong quantity" class="w-8 h-8 flex items-center justify-center hover:bg-light-primary-container rounded-l transition-colors duration-state-change">
+                  <span class="material-symbols-outlined text-[16px]" aria-hidden="true">remove</span>
+                </button>
+                <span data-qty-val class="px-gutter-sm font-mono text-mono-sm tabular-nums" data-design-text-token="mono-sm">1</span>
+                <button type="button" data-qty-inc aria-label="Increase Whole Green Moong quantity" class="w-8 h-8 flex items-center justify-center hover:bg-light-primary-container rounded-r transition-colors duration-state-change">
+                  <span class="material-symbols-outlined text-[16px]" aria-hidden="true">add</span>
+                </button>
+              </div>
+            </footer>
+          </article>
+
+          <!-- Product 4: South Indian Filter Coffee -->
+          <article data-product-card data-category="beverages" data-name="Malabar Filter Coffee Cothas" data-rating="4.7" data-price="130" data-component-id="card-action" data-component-type="card" data-component-variant="action" class="rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-gutter-md flex flex-col gap-gutter-md">
+            <div class="flex gap-gutter-md items-start">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrCGfC-ZhVCGGkyljm9RdKs4A5o06S770-cp2e6xqGUxlfNoFFQScMRcAktc0RQDEJNarUEXBCtuf3tLMb1O81vi_OU_lla2LMeQOn31vL1_uPTNLE_Wooj-DevLuGJVFnzIbS4bJZ0GdH0KbJQIuX6rqFBMHAhhiA3PHzi_Ag5mHvJjROEWB1GPzT-18m_QZ8NoUVu7dA7qmVnqihqbkFuD5iiuqKalfGoMZdJwLkrDWSXTwAS6ww" alt="Malabar Filter Coffee 200g pouch" class="w-20 h-20 rounded object-cover border border-light-outline-variant shrink-0">
+              <div class="flex-1 min-w-0 flex flex-col gap-gutter-xs">
+                <div class="flex items-start justify-between gap-gutter-sm">
+                  <div>
+                    <p class="font-label text-label-sm text-light-on-surface-variant" data-design-text-token="label-sm">Cothas • 80:20 Blend</p>
+                    <h3 class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">Malabar Filter Coffee</h3>
+                  </div>
+                  <span class="font-mono text-mono-md text-light-on-surface tabular-nums shrink-0" data-price-label data-design-text-token="mono-md">₹130</span>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-gutter-sm">
+                  <span data-component-id="badge-success" data-component-type="badge" data-component-variant="success" role="status" class="inline-flex items-center px-gutter-sm py-0.5 rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm whitespace-nowrap">
+                    <span data-design-text-token="label-sm">In stock</span>
+                  </span>
+                  <span class="inline-flex items-center gap-1 font-mono text-mono-sm text-light-on-surface-variant tabular-nums" data-design-text-token="mono-sm">
+                    <span class="material-symbols-outlined text-[14px] text-warning" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">star</span>
+                    4.7
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <footer class="flex items-center justify-between gap-gutter-sm pt-gutter-sm border-t border-light-outline-variant">
+              <div class="flex items-center gap-gutter-xs">
+                <button type="button" data-pack-btn data-pack-price="130" class="px-gutter-sm py-1 rounded bg-light-surface-container border border-light-primary font-mono text-mono-sm text-light-primary" data-design-text-token="mono-sm">200g</button>
+                <button type="button" data-pack-btn data-pack-price="310" class="px-gutter-sm py-1 rounded bg-light-surface-container-low border border-light-outline-variant font-mono text-mono-sm text-light-on-surface" data-design-text-token="mono-sm">500g</button>
+              </div>
+
+              <button data-add-btn data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="inline-flex items-center justify-center gap-1 px-gutter-md py-1.5 rounded bg-light-primary text-light-on-primary hover:bg-light-primary-container transition-colors duration-state-change ease-state-change">
+                <span class="material-symbols-outlined text-[16px]" aria-hidden="true">add</span>
+                <span class="font-label text-label-lg" data-design-text-token="label-lg">Add</span>
+              </button>
+            </footer>
+          </article>
+
+        </div>
+      </section>
+    </main>
+
+    <!-- Sticky Cart Summary Bar + 4-Tab Bottom Navigation -->
+    <div class="fixed bottom-0 inset-x-0 z-30 max-w-md mx-auto flex flex-col">
+      <!-- Floating Cart Bar -->
+      <div class="px-page-margin pb-gutter-sm">
+        <a href="../customer-cart-checkout/CustomerCartCheckout.html" class="flex items-center justify-between gap-gutter-md px-gutter-lg py-gutter-md rounded-md bg-deep-pine text-light-on-secondary border border-deep-pine hover:opacity-95 transition-opacity duration-state-change">
+          <div class="flex items-center gap-gutter-sm">
+            <span data-component-id="badge-numeric" data-component-type="badge" data-component-variant="numeric" class="inline-flex items-center justify-center min-w-[24px] h-6 px-1.5 rounded-full bg-light-primary text-light-on-primary font-mono text-mono-sm tabular-nums" data-design-text-token="mono-sm">2</span>
+            <div class="flex flex-col">
+              <span class="font-label text-label-lg leading-tight" data-design-text-token="label-lg">2 items in basket</span>
+              <span class="font-mono text-mono-sm opacity-90 tabular-nums" data-design-text-token="mono-sm">₹665 • Free delivery</span>
+            </div>
+          </div>
+          <span class="inline-flex items-center gap-1 font-label text-label-lg whitespace-nowrap shrink-0" data-design-text-token="label-lg">
+            <span>View cart</span>
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_forward</span>
+          </span>
+        </a>
+      </div>
+
+      <!-- 4-Tab Bottom Navigation -->
+      <nav aria-label="Primary navigation" class="bg-light-surface-container-lowest border-t border-light-outline-variant grid grid-cols-4 py-gutter-sm px-gutter-xs">
+        <a href="#shop" aria-current="page" class="flex flex-col items-center justify-center gap-0.5 text-light-primary">
+          <span class="material-symbols-outlined text-[22px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">storefront</span>
+          <span class="font-label text-label-sm" data-design-text-token="label-sm">Shop</span>
+        </a>
+        <a href="#categories" class="flex flex-col items-center justify-center gap-0.5 text-light-on-surface-variant hover:text-light-on-surface">
+          <span class="material-symbols-outlined text-[22px]" aria-hidden="true">category</span>
+          <span class="font-label text-label-sm" data-design-text-token="label-sm">Categories</span>
+        </a>
+        <a href="#orders" class="flex flex-col items-center justify-center gap-0.5 text-light-on-surface-variant hover:text-light-on-surface">
+          <span class="material-symbols-outlined text-[22px]" aria-hidden="true">receipt_long</span>
+          <span class="font-label text-label-sm" data-design-text-token="label-sm">Orders</span>
+        </a>
+        <a href="#account" class="flex flex-col items-center justify-center gap-0.5 text-light-on-surface-variant hover:text-light-on-surface">
+          <span class="material-symbols-outlined text-[22px]" aria-hidden="true">person</span>
+          <span class="font-label text-label-sm" data-design-text-token="label-sm">Account</span>
+        </a>
+      </nav>
+    </div>
+
+  </div>
+
+  <script>
+    (function () {
+      const searchInput = document.getElementById('search-input');
+      const cards = Array.from(document.querySelectorAll('[data-product-card]'));
+      const catPills = Array.from(document.querySelectorAll('.cat-pill'));
+      const ratingChip = document.getElementById('chip-rating');
+      let activeCat = 'all';
+      let minRating = 0;
+
+      function applyFilters() {
+        const q = (searchInput.value || '').trim().toLowerCase();
+        cards.forEach((card) => {
+          const name = (card.dataset.name || '').toLowerCase();
+          const cat = card.dataset.category || '';
+          const rating = parseFloat(card.dataset.rating || '0');
+          const matchQ = !q || name.includes(q);
+          const matchCat = activeCat === 'all' || cat === activeCat;
+          const matchRating = rating >= minRating;
+          card.style.display = (matchQ && matchCat && matchRating) ? '' : 'none';
+        });
+      }
+
+      searchInput.addEventListener('input', applyFilters);
+
+      catPills.forEach((pill) => {
+        pill.addEventListener('click', () => {
+          activeCat = pill.dataset.category;
+          catPills.forEach((p) => {
+            p.classList.remove('bg-light-primary', 'text-light-on-primary');
+            p.classList.add('bg-light-surface-container-lowest', 'border', 'border-light-outline-variant', 'text-light-on-surface');
+          });
+          pill.classList.add('bg-light-primary', 'text-light-on-primary');
+          pill.classList.remove('bg-light-surface-container-lowest', 'border', 'border-light-outline-variant', 'text-light-on-surface');
+          applyFilters();
+        });
+      });
+
+      ratingChip.addEventListener('click', () => {
+        const active = ratingChip.getAttribute('aria-pressed') === 'true';
+        ratingChip.setAttribute('aria-pressed', String(!active));
+        minRating = active ? 0 : 4.5;
+        ratingChip.classList.toggle('bg-deep-pine', !active);
+        ratingChip.classList.toggle('text-light-on-secondary', !active);
+        ratingChip.classList.toggle('border-deep-pine', !active);
+        applyFilters();
+      });
+
+      cards.forEach((card) => {
+        const packBtns = card.querySelectorAll('[data-pack-btn]');
+        const priceLabel = card.querySelector('[data-price-label]');
+        packBtns.forEach((btn) => {
+          btn.addEventListener('click', () => {
+            packBtns.forEach((b) => {
+              b.className = 'px-gutter-sm py-1 rounded bg-light-surface-container-low border border-light-outline-variant font-mono text-mono-sm text-light-on-surface';
+            });
+            btn.className = 'px-gutter-sm py-1 rounded bg-light-surface-container border border-light-primary font-mono text-mono-sm text-light-primary';
+            if (priceLabel && btn.dataset.packPrice) {
+              priceLabel.textContent = '₹' + btn.dataset.packPrice;
+            }
+          });
+        });
+
+        const dec = card.querySelector('[data-qty-dec]');
+        const inc = card.querySelector('[data-qty-inc]');
+        const val = card.querySelector('[data-qty-val]');
+        if (dec && inc && val) {
+          dec.addEventListener('click', () => {
+            const n = Math.max(0, parseInt(val.textContent, 10) - 1);
+            val.textContent = String(n);
+          });
+          inc.addEventListener('click', () => {
+            const n = parseInt(val.textContent, 10) + 1;
+            val.textContent = String(n);
+          });
+        }
+      });
+    })();
+  </script>
+
+
+</body></html>

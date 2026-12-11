@@ -6,7 +6,9 @@
   border-radius: var(--radius-xl);
   padding: var(--space-4);
   gap: var(--space-4);
-  transition: all var(--duration-fast) var(--easing-out);
+  transition:
+    border-color var(--duration-fast) var(--easing-out),
+    background-color var(--duration-fast) var(--easing-out);
 }
 
 .cart-item-row:hover {
@@ -116,7 +118,9 @@
   justify-content: center;
   color: var(--color-text-body);
   cursor: pointer;
-  transition: all var(--duration-fast) var(--easing-out);
+  transition:
+    color var(--duration-fast) var(--easing-out),
+    background-color var(--duration-fast) var(--easing-out);
 }
 
 .cart-item-row__stepper-btn:hover:not(:disabled) {
@@ -165,7 +169,10 @@
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-semibold);
   cursor: pointer;
-  transition: all var(--duration-fast) var(--easing-out);
+  transition:
+    color var(--duration-fast) var(--easing-out),
+    border-color var(--duration-fast) var(--easing-out),
+    background-color var(--duration-fast) var(--easing-out);
   width: 100%;
 }
 

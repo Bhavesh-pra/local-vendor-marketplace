@@ -70,7 +70,7 @@ const createCartController = (database) => ({
       }
 
       const variant = await database.get(
-        `SELECT pv.product_id, COALESCE(pv.price_override, p.selling_price) AS unit_price 
+        `SELECT pv.product_id, p.sku AS product_sku, COALESCE(pv.price_override, p.selling_price) AS unit_price
          FROM product_variants pv 
          JOIN products p ON pv.product_id = p.product_id 
          WHERE pv.variant_id = ? AND pv.status = 'active' AND p.product_status = 'active'`,
@@ -78,6 +78,9 @@ const createCartController = (database) => ({
       );
       if (!variant) {
         return res.status(400).json({ message: 'Active product variant not found' });
+      }
+      if (String(variant.product_sku || '').startsWith('DEMO-GROCERY-')) {
+        return res.status(409).json({ message: 'This demo product is not available for ordering.' });
       }
       const unit_price = variant.unit_price;
 
@@ -147,6 +150,7 @@ const createCartController = (database) => ({
           pv.color,
           pv.sku,
           p.product_name,
+          p.product_name_mr,
           p.brand,
           p.category_id,
           COALESCE(pv.mrp_override, p.mrp, ci.unit_price) AS mrp,
@@ -191,6 +195,7 @@ const createCartController = (database) => ({
           pv.color,
           pv.sku,
           p.product_name,
+          p.product_name_mr,
           p.brand,
           p.category_id,
           COALESCE(pv.mrp_override, p.mrp, ci.unit_price) AS mrp,
@@ -414,16 +419,21 @@ const createCartController = (database) => ({
 
       // Get unit price
       const variant = await database.get(
-        `SELECT COALESCE(pv.price_override, p.selling_price) AS unit_price 
+        `SELECT COALESCE(pv.price_override, p.selling_price) AS unit_price,
+                p.product_status, p.sku AS product_sku, pv.status AS variant_status
          FROM product_variants pv 
          JOIN products p ON pv.product_id = p.product_id 
          WHERE pv.variant_id = ?`,
         [savedItem.variant_id]
       );
 
-      if (!variant) {
+      if (!variant || variant.product_status !== 'active' || variant.variant_status !== 'active') {
         await database.run('ROLLBACK');
-        return res.status(400).json({ message: 'Product variant no longer exists' });
+        return res.status(409).json({ message: 'This saved product is no longer available.' });
+      }
+      if (String(variant.product_sku || '').startsWith('DEMO-GROCERY-')) {
+        await database.run('ROLLBACK');
+        return res.status(409).json({ message: 'This demo product is not available for ordering.' });
       }
 
       if (existingItem) {
@@ -455,9 +465,19 @@ const createCartController = (database) => ({
   getCartSummary: async (req, res) => {
     try {
       const { calculateOrderSummary } = require('../services/pricingService');
-      const summary = await calculateOrderSummary(database, req.userId, req.query.coupon_code);
+      const input = req.method === 'POST' ? req.body : req.query;
+      const summary = await calculateOrderSummary(database, req.userId, input.coupon_code || null, {
+        fulfillment_method: input.fulfillment_method,
+        delivery_area_id: input.delivery_area_id,
+        pincode: input.pincode,
+        delivery_run: {
+          delivery_run_id: input.delivery_run_id,
+          date: input.delivery_run_date,
+        },
+      });
       res.json(summary);
     } catch (err) {
+      if (err.code) return res.status(err.code === 'DELIVERY_NOT_CONFIGURED' ? 409 : 400).json({ message: err.message, code: err.code });
       res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },

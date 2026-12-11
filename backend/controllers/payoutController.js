@@ -107,64 +107,57 @@ const createPayoutController = (database) => {
       }
 
       try {
-        const tpvRow = await database.get(
-          "SELECT SUM(amount) AS total FROM payments WHERE status = 'completed'"
-        );
-        const attemptsRow = await database.get("SELECT COUNT(*) AS count FROM payments");
-        const successRow = await database.get("SELECT COUNT(*) AS count FROM payments WHERE status = 'completed'");
-        const failedRow = await database.get("SELECT COUNT(*) AS count FROM payments WHERE status = 'failed'");
-        const pendingRow = await database.get("SELECT COUNT(*) AS count FROM payments WHERE status = 'processing'");
-        
-        const refundsRow = await database.get(
-          "SELECT SUM(amount) AS total FROM refunds WHERE status = 'completed'"
-        );
+        // Keep finance metrics to seven independent database round trips. The
+        // payment totals and counts share one aggregate query; on hosted Postgres
+        // each sequential query adds another network latency to this page load.
+        const [paymentSummary, refundsRow, commissionsRow, distribution, refundRequests, payoutsList, settings] = await Promise.all([
+          database.get(`
+            SELECT
+              COALESCE(SUM(CASE WHEN status = 'completed' THEN amount ELSE 0 END), 0) AS tpv,
+              COUNT(*) AS total_attempts,
+              COALESCE(SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END), 0) AS success_count,
+              COALESCE(SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END), 0) AS failed_count,
+              COALESCE(SUM(CASE WHEN status = 'processing' THEN 1 ELSE 0 END), 0) AS pending_count
+            FROM payments
+          `),
+          database.get("SELECT COALESCE(SUM(amount), 0) AS total FROM refunds WHERE status = 'completed'"),
+          database.get("SELECT COALESCE(SUM(commission_deducted + platform_fee_deducted), 0) AS total FROM supplier_payouts"),
+          database.all(
+            `SELECT payment_method, COUNT(*) AS count, SUM(amount) AS total
+             FROM payments
+             WHERE status = 'completed'
+             GROUP BY payment_method`
+          ),
+          database.all(
+            `SELECT r.*, p.transaction_reference, o.order_number, u.username AS customer_name
+             FROM refunds r
+             JOIN payments p ON r.payment_id = p.payment_id
+             JOIN orders o ON p.order_id = o.order_id
+             JOIN users u ON o.user_id = u.user_id
+             ORDER BY r.created_at DESC`
+          ),
+          database.all(
+            `SELECT sp.*, o.order_number, u.username AS supplier_name
+             FROM supplier_payouts sp
+             JOIN orders o ON sp.order_id = o.order_id
+             JOIN suppliers s ON sp.supplier_id = s.supplier_id
+             JOIN users u ON s.user_id = u.user_id
+             ORDER BY sp.created_at DESC`
+          ),
+          database.all("SELECT * FROM platform_settings")
+        ]);
 
-        const tpv = tpvRow ? (tpvRow.total || 0) : 0;
-        const totalAttempts = attemptsRow ? (attemptsRow.count || 0) : 0;
-        const successCount = successRow ? (successRow.count || 0) : 0;
-        const failedCount = failedRow ? (failedRow.count || 0) : 0;
-        const pendingCount = pendingRow ? (pendingRow.count || 0) : 0;
-        const refundsIssued = refundsRow ? (refundsRow.total || 0) : 0;
+        const tpv = Number(paymentSummary?.tpv || 0);
+        const totalAttempts = Number(paymentSummary?.total_attempts || 0);
+        const successCount = Number(paymentSummary?.success_count || 0);
+        const failedCount = Number(paymentSummary?.failed_count || 0);
+        const pendingCount = Number(paymentSummary?.pending_count || 0);
+        const refundsIssued = Number(refundsRow?.total || 0);
 
         const successRate = totalAttempts > 0 ? (successCount / totalAttempts) * 100 : 0;
         const refundRate = tpv > 0 ? (refundsIssued / tpv) * 100 : 0;
 
-        // Platform commissions total (commissions + platform flat fees)
-        const commissionsRow = await database.get(
-          "SELECT SUM(commission_deducted + platform_fee_deducted) AS total FROM supplier_payouts"
-        );
-        const platformCommissions = commissionsRow ? (commissionsRow.total || 0) : 0;
-
-        // Payment method split distribution
-        const distribution = await database.all(
-          `SELECT payment_method, COUNT(*) AS count, SUM(amount) AS total 
-           FROM payments 
-           WHERE status = 'completed'
-           GROUP BY payment_method`
-        );
-
-        // Fetch refund requests for approval logs
-        const refundRequests = await database.all(
-          `SELECT r.*, p.transaction_reference, o.order_number, u.username AS customer_name
-           FROM refunds r
-           JOIN payments p ON r.payment_id = p.payment_id
-           JOIN orders o ON p.order_id = o.order_id
-           JOIN users u ON o.user_id = u.user_id
-           ORDER BY r.created_at DESC`
-        );
-
-        // Fetch payouts list
-        const payoutsList = await database.all(
-          `SELECT sp.*, o.order_number, u.username AS supplier_name
-           FROM supplier_payouts sp
-           JOIN orders o ON sp.order_id = o.order_id
-           JOIN suppliers s ON sp.supplier_id = s.supplier_id
-           JOIN users u ON s.user_id = u.user_id
-           ORDER BY sp.created_at DESC`
-        );
-
-        // Get config settings
-        const settings = await database.all("SELECT * FROM platform_settings");
+        const platformCommissions = Number(commissionsRow?.total || 0);
 
         return res.status(200).json({
           metrics: {

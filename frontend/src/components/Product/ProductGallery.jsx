@@ -1,8 +1,10 @@
-import React, { useState, useRef } from 'react';
+import { useState, useRef } from 'react';
 import ImageViewerModal from './ImageViewerModal.jsx';
+import { useLanguage } from '../../context/useLanguage.js';
 import './ProductGallery.css';
 
-export default function ProductGallery({ media, badge }) {
+export default function ProductGallery({ media, badge, productName }) {
+  const { t } = useLanguage();
   const [activeIndex, setActiveIndex] = useState(0);
   const [isViewerOpen, setIsViewerOpen] = useState(false);
 
@@ -12,7 +14,7 @@ export default function ProductGallery({ media, badge }) {
   // Consolidate cover, video, and gallery into a flat array of assets
   const assets = [];
   if (media?.cover) {
-    assets.push({ type: 'image', url: media.cover, alt: media.coverAlt || 'Cover image' });
+    assets.push({ type: 'image', url: media.cover, alt: media.coverAlt || productName || 'Product image' });
   }
   if (media?.video) {
     assets.push({ type: 'video', url: media.video, alt: media.videoAlt || 'Product video' });
@@ -27,7 +29,7 @@ export default function ProductGallery({ media, badge }) {
     return (
       <div className="gallery-empty-state">
         <span className="gallery-empty-icon">🖼️</span>
-        <p>No images available</p>
+        <p>{t('noImages')}</p>
       </div>
     );
   }
@@ -73,19 +75,25 @@ export default function ProductGallery({ media, badge }) {
             />
           </div>
         ) : (
-          <div
+          <button
+            type="button"
             className="gallery-image-wrapper"
             onClick={() => setIsViewerOpen(true)}
             onTouchStart={handleTouchStart}
             onTouchEnd={handleTouchEnd}
-            role="button"
-            aria-label="Click to zoom image"
-            tabIndex={0}
-            onKeyDown={(e) => e.key === 'Enter' && setIsViewerOpen(true)}
+            aria-label={t('clickToZoom')}
           >
-            <img src={currentAsset.url} alt={currentAsset.alt} className="gallery-main-img" />
-            <span className="gallery-zoom-hint">🔍 Click to zoom</span>
-          </div>
+            <img
+              src={currentAsset.url}
+              alt={currentAsset.alt}
+              className="gallery-main-img"
+              width="800"
+              height="800"
+              loading="eager"
+              fetchPriority="high"
+            />
+            <span className="gallery-zoom-hint">🔍 {t('zoomHint')}</span>
+          </button>
         )}
 
         {/* Prev / Next nav arrows (when multiple assets) */}
@@ -95,13 +103,13 @@ export default function ProductGallery({ media, badge }) {
               className="gallery-nav-btn gallery-nav-btn--prev"
               onClick={(e) => { e.stopPropagation(); goPrev(); }}
               disabled={activeIndex === 0}
-              aria-label="Previous image"
+              aria-label={t('previousImage')}
             >‹</button>
             <button
               className="gallery-nav-btn gallery-nav-btn--next"
               onClick={(e) => { e.stopPropagation(); goNext(); }}
               disabled={activeIndex === assets.length - 1}
-              aria-label="Next image"
+              aria-label={t('nextImage')}
             >›</button>
           </>
         )}
@@ -112,17 +120,19 @@ export default function ProductGallery({ media, badge }) {
         <div className="gallery-thumbnails-strip">
           {assets.map((asset, idx) => (
             <button
+              type="button"
               key={idx}
               className={`gallery-thumb-btn ${idx === activeIndex ? 'active' : ''}`}
               onClick={() => setActiveIndex(idx)}
-              aria-label={`View ${asset.alt}`}
+              aria-label={t('viewImage').replace('{label}', asset.alt)}
+              aria-pressed={idx === activeIndex}
             >
               {asset.type === 'video' ? (
                 <div className="gallery-thumb-video-placeholder">
                   <span className="thumb-video-icon">▶</span>
                 </div>
               ) : (
-                <img src={asset.url} alt={asset.alt} className="gallery-thumb-img" />
+                <img src={asset.url} alt={asset.alt} className="gallery-thumb-img" width="80" height="80" loading="lazy" />
               )}
             </button>
           ))}

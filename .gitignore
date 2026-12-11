@@ -34,6 +34,11 @@ build/
 
 coverage/
 
+# Local migration artifacts can contain customer data and credential hashes.
+/backend/backups/
+/backend/reports/
+/output/project-audit/
+
 *.log
 
 backend/node_modules/
@@ -43,3 +48,6 @@ frontend/node_modules/
 *.db
 
 .DS_Store
+
+# Local Playwright CLI snapshots, logs, and screenshots
+.playwright-cli/

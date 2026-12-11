@@ -4,6 +4,9 @@ import { ShoppingCart, Menu, X, User, LogOut, Package, Bell, Wallet } from 'luci
 import { useAuth } from '../../../hooks/useAuth.js';
 import { useCart } from '../../../hooks/useCart.js';
 import { ROUTES } from '../../../constants/routes.js';
+import { STORE } from '../../../config/store.js';
+import { useLanguage } from '../../../context/useLanguage.js';
+import { useStoreProfile } from '../../../context/useStoreProfile.js';
 import { getNotifications, markAsRead, markAllAsRead } from '../../../services/notificationService.js';
 import './index.css';
 
@@ -16,6 +19,8 @@ import './index.css';
 export function Header() {
   const { isAuthenticated, user, role, clearUser } = useAuth();
   const { itemCount } = useCart();
+  const { language, setLanguage, t } = useLanguage();
+  const { profile } = useStoreProfile();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false);
@@ -23,23 +28,50 @@ export function Header() {
   const profileContainerRef = useRef(null);
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
+  const [notificationLoading, setNotificationLoading] = useState(false);
+  const [notificationLoadError, setNotificationLoadError] = useState(false);
+  const [notificationActionError, setNotificationActionError] = useState(false);
   const [bellDropdownOpen, setBellDropdownOpen] = useState(false);
   const bellContainerRef = useRef(null);
 
   const fetchHeaderNotifications = useCallback(async () => {
-    if (!isAuthenticated) return;
+    if (!isAuthenticated) {
+      setNotifications([]);
+      setUnreadCount(0);
+      setNotificationLoadError(false);
+      setNotificationLoading(false);
+      return false;
+    }
+    setNotificationLoading(true);
+    setNotificationLoadError(false);
     try {
-      const { notifications: list, unread_count } = await getNotifications({ page: 1, limit: 5 });
+      const payload = await getNotifications({ page: 1, limit: 5 });
+      const validNotifications = Array.isArray(payload?.notifications) && payload.notifications.every((notification) => (
+        notification &&
+        (typeof notification.notification_id === 'string' || Number.isInteger(notification.notification_id)) &&
+        typeof notification.title === 'string' &&
+        typeof notification.message === 'string' &&
+        typeof notification.is_read === 'boolean' &&
+        !Number.isNaN(Date.parse(notification.created_at))
+      ));
+      if (!validNotifications || !Number.isInteger(payload?.unread_count) || payload.unread_count < 0) {
+        throw new Error('Invalid notifications response');
+      }
+      const { notifications: list, unread_count } = payload;
       setNotifications(list);
       setUnreadCount(unread_count);
-    } catch (err) {
-      console.error('Failed to fetch notifications in header:', err.message);
+      return true;
+    } catch {
+      setNotificationLoadError(true);
+      return false;
+    } finally {
+      setNotificationLoading(false);
     }
   }, [isAuthenticated]);
 
   useEffect(() => {
     fetchHeaderNotifications();
-  }, [fetchHeaderNotifications, location.pathname]);
+  }, [fetchHeaderNotifications]);
 
   // Close bell dropdown on click outside
   useEffect(() => {
@@ -64,24 +96,35 @@ export function Header() {
   }, [bellDropdownOpen]);
 
   const handleMarkAllRead = async () => {
+    setNotificationActionError(false);
     try {
       await markAllAsRead();
-      fetchHeaderNotifications();
-    } catch (err) {
-      console.error('Failed to mark all as read:', err.message);
+    } catch {
+      setNotificationActionError(true);
+      return;
     }
+    await fetchHeaderNotifications();
   };
 
   const handleNotifClick = async (notif) => {
     if (!notif.is_read) {
+      setNotificationActionError(false);
       try {
         await markAsRead(notif.notification_id);
-        fetchHeaderNotifications();
-      } catch (err) {
-        console.error('Failed to mark notification as read:', err.message);
+      } catch {
+        setNotificationActionError(true);
+        return;
       }
+      await fetchHeaderNotifications();
     }
     setBellDropdownOpen(false);
+  };
+
+  const formatNotificationDate = (date) => {
+    const parsed = new Date(date);
+    if (Number.isNaN(parsed.getTime())) return '';
+    const locale = language === 'mr' ? 'mr-IN' : language === 'hi' ? 'hi-IN' : 'en-IN';
+    return parsed.toLocaleString(locale);
   };
 
   // Close drawer on route change
@@ -156,15 +199,15 @@ export function Header() {
   return (
     <>
       {/* Skip to content */}
-      <a href="#main-content" className="skip-link">Skip to content</a>
+      <a href="#main-content" className="skip-link">{t('skipContent')}</a>
 
       <header className={`header ${isScrolled ? 'header--scrolled' : ''}`} role="banner">
         <div className="header__inner container">
 
           {/* Left group: Brand + Nav */}
           <div className="header__left">
-            <Link to={ROUTES.HOME} className="header__logo" aria-label="ShopCart home">
-              <span className="header__logo-text">ShopCart</span>
+            <Link to={ROUTES.HOME} className="header__logo" aria-label={`${profile.storeName || STORE.name} home`}>
+              <span className="header__logo-text">{profile.storeName || 'HariOm'}</span>
               <span className="header__logo-accent" aria-hidden="true" />
             </Link>
 
@@ -177,7 +220,7 @@ export function Header() {
                 }
                 aria-current={location.pathname === ROUTES.HOME ? 'page' : undefined}
               >
-                Shop
+                {t('shop')}
               </NavLink>
 
               {isAuthenticated && (
@@ -187,7 +230,7 @@ export function Header() {
                     `header__nav-link ${isActive ? 'header__nav-link--active' : ''}`
                   }
                 >
-                  Orders
+                  {t('orders')}
                 </NavLink>
               )}
 
@@ -198,7 +241,7 @@ export function Header() {
                     `header__nav-link ${isActive ? 'header__nav-link--active' : ''}`
                   }
                 >
-                  Products
+                  {t('products')}
                 </NavLink>
               )}
             </nav>
@@ -206,11 +249,19 @@ export function Header() {
 
           {/* Desktop actions (Cart + Profile) */}
           <div className="header__actions">
+            <label className="header__language-select">
+              <span className="sr-only">{t('language')}</span>
+              <select value={language} onChange={(event) => setLanguage(event.target.value)} aria-label={t('language')}>
+                <option value="en">EN</option>
+                <option value="mr">मराठी</option>
+                <option value="hi">हिन्दी</option>
+              </select>
+            </label>
             {/* Cart Link (Always visible, redirects if protected) */}
             <Link
               to={ROUTES.CART}
               className="header__action-btn header__cart-btn"
-              aria-label={`Shopping cart, ${itemCount} item${itemCount !== 1 ? 's' : ''}`}
+              aria-label={`${t('cart')}, ${itemCount}`}
             >
               <ShoppingCart size={20} aria-hidden="true" />
               {itemCount > 0 && (
@@ -224,9 +275,12 @@ export function Header() {
             {isAuthenticated && (
               <div className="header__bell-container" ref={bellContainerRef}>
                 <button
-                  onClick={() => setBellDropdownOpen(!bellDropdownOpen)}
+                  onClick={() => {
+                    setNotificationActionError(false);
+                    setBellDropdownOpen(!bellDropdownOpen);
+                  }}
                   className={`header__action-btn header__bell-btn ${bellDropdownOpen ? 'header__bell-btn--active' : ''}`}
-                  aria-label={`Notifications, ${unreadCount} unread`}
+                  aria-label={`${t('notifications')}, ${unreadCount}`}
                   aria-expanded={bellDropdownOpen}
                   type="button"
                 >
@@ -240,42 +294,50 @@ export function Header() {
                 {bellDropdownOpen && (
                   <div className="header__bell-dropdown">
                     <div className="header__bell-header">
-                      <h4 className="header__bell-title">Notifications</h4>
+                      <h4 className="header__bell-title">{t('notifications')}</h4>
                       {unreadCount > 0 && (
                         <button
                           onClick={handleMarkAllRead}
                           className="header__bell-mark-all"
                           type="button"
                         >
-                          Mark all as read
+                          {t('markAllRead')}
                         </button>
                       )}
                     </div>
                     <div className="header__bell-divider" />
+                    {notificationActionError && (
+                      <div className="header__bell-error" role="alert">{t('notificationUpdateError')}</div>
+                    )}
                     <div className="header__bell-list">
-                      {notifications.length === 0 ? (
+                      {notificationLoading ? (
+                        <div className="header__bell-empty" role="status">{t('loadingNotifications')}</div>
+                      ) : notificationLoadError ? (
+                        <div className="header__bell-empty header__bell-empty--error" role="alert">
+                          <span>{t('notificationsLoadError')}</span>
+                          <button type="button" onClick={fetchHeaderNotifications}>{t('tryAgain')}</button>
+                        </div>
+                      ) : notifications.length === 0 ? (
                         <div className="header__bell-empty">
-                          No notifications
+                          {t('noNotifications')}
                         </div>
                       ) : (
                         notifications.map((notif) => (
-                          <div
+                          <button
                             key={notif.notification_id}
                             onClick={() => handleNotifClick(notif)}
                             className={`header__bell-item ${!notif.is_read ? 'header__bell-item--unread' : ''}`}
-                            role="button"
-                            tabIndex={0}
-                            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') handleNotifClick(notif); }}
+                            type="button"
                           >
                             <div className="header__bell-item-status" />
                             <div className="header__bell-item-content">
                               <p className="header__bell-item-title">{notif.title}</p>
                               <p className="header__bell-item-msg">{notif.message}</p>
                               <span className="header__bell-item-time">
-                                {new Date(notif.created_at).toLocaleString()}
+                                {formatNotificationDate(notif.created_at)}
                               </span>
                             </div>
-                          </div>
+                          </button>
                         ))
                       )}
                     </div>
@@ -285,7 +347,7 @@ export function Header() {
                       className="header__bell-view-all"
                       onClick={() => setBellDropdownOpen(false)}
                     >
-                      View all notifications
+                      {t('viewAllNotifications')}
                     </Link>
                   </div>
                 )}
@@ -307,7 +369,7 @@ export function Header() {
                 {profileMenuOpen && (
                   <div className="header__profile-dropdown">
                     <div className="header__profile-info">
-                      <p className="header__profile-welcome">Welcome,</p>
+                      <p className="header__profile-welcome">{t('welcome')}</p>
                       <p className="header__profile-username">{user?.username}</p>
                       <span className="header__profile-role">{role}</span>
                     </div>
@@ -318,7 +380,7 @@ export function Header() {
                       onClick={() => setProfileMenuOpen(false)}
                     >
                       <User size={14} className="header__dropdown-icon" />
-                      <span>Account Profile</span>
+                      <span>{t('accountProfile')}</span>
                     </Link>
                     <Link
                       to={ROUTES.CUSTOMER_WALLET}
@@ -326,7 +388,7 @@ export function Header() {
                       onClick={() => setProfileMenuOpen(false)}
                     >
                       <Wallet size={14} className="header__dropdown-icon" />
-                      <span>My Wallet</span>
+                      <span>{t('myWallet')}</span>
                     </Link>
                     {isSupplierOrAdmin && (
                       <Link
@@ -348,7 +410,7 @@ export function Header() {
                       type="button"
                     >
                       <LogOut size={14} className="header__dropdown-icon" />
-                      <span>Sign Out</span>
+                      <span>{t('signOut')}</span>
                     </button>
                   </div>
                 )}
@@ -357,7 +419,7 @@ export function Header() {
               <Link
                 to={ROUTES.LOGIN}
                 className="header__action-btn header__profile-btn"
-                aria-label="Sign in"
+                aria-label={t('signIn')}
               >
                 <User size={20} aria-hidden="true" />
               </Link>
@@ -368,7 +430,7 @@ export function Header() {
           <button
             className="header__hamburger"
             onClick={toggleDrawer}
-            aria-label={drawerOpen ? 'Close navigation menu' : 'Open navigation menu'}
+                aria-label={drawerOpen ? t('closeNavigation') : t('openNavigation')}
             aria-expanded={drawerOpen}
             aria-controls="mobile-drawer"
             type="button"
@@ -398,35 +460,48 @@ export function Header() {
           inert={!drawerOpen || undefined}
         >
           <div className="header__drawer-header">
-            <span className="header__logo-text">ShopCart</span>
-            <span className="header__logo-accent" aria-hidden="true" />
+            <div className="header__drawer-brand">
+              <span className="header__logo-text">{profile.storeName || 'HariOm'}</span>
+              <span className="header__logo-accent" aria-hidden="true" />
+            </div>
+            <button className="header__drawer-close" type="button" aria-label={t('closeNavigation')} onClick={closeDrawer}>
+              <X size={20} aria-hidden="true" />
+            </button>
+            <label className="header__language-select">
+              <span className="sr-only">{t('language')}</span>
+              <select value={language} onChange={(event) => setLanguage(event.target.value)} aria-label={t('language')}>
+                <option value="en">EN</option>
+                <option value="mr">मराठी</option>
+                <option value="hi">हिन्दी</option>
+              </select>
+            </label>
           </div>
 
           <div className="header__drawer-links">
             <NavLink to={ROUTES.HOME} className="header__drawer-link" onClick={closeDrawer}>
-              Shop
+              {t('shop')}
             </NavLink>
 
             {isAuthenticated ? (
               <>
                 <NavLink to={ROUTES.ORDERS} className="header__drawer-link" onClick={closeDrawer}>
-                  Orders
+                  {t('orders')}
                 </NavLink>
                 <NavLink to={ROUTES.NOTIFICATIONS} className="header__drawer-link" onClick={closeDrawer}>
-                  Notifications {unreadCount > 0 && `(${unreadCount})`}
+                  {t('notifications')} {unreadCount > 0 && `(${unreadCount})`}
                 </NavLink>
                 <NavLink to={ROUTES.CART} className="header__drawer-link" onClick={closeDrawer}>
-                  Cart ({itemCount})
+                  {t('cart')} ({itemCount})
                 </NavLink>
                 <NavLink to={ROUTES.PROFILE} className="header__drawer-link" onClick={closeDrawer}>
-                  Profile
+                  {t('profile')}
                 </NavLink>
                 <NavLink to={ROUTES.CUSTOMER_WALLET} className="header__drawer-link" onClick={closeDrawer}>
-                  My Wallet
+                  {t('myWallet')}
                 </NavLink>
                 {isSupplierOrAdmin && (
                   <NavLink to={ROUTES.ADMIN_PRODUCTS} className="header__drawer-link" onClick={closeDrawer}>
-                    Products
+                    {t('products')}
                   </NavLink>
                 )}
                 <div className="header__drawer-divider" />
@@ -436,17 +511,17 @@ export function Header() {
                   type="button"
                 >
                   <LogOut size={16} aria-hidden="true" />
-                  <span>Sign Out</span>
+                  <span>{t('signOut')}</span>
                 </button>
               </>
             ) : (
               <>
                 <div className="header__drawer-divider" />
                 <NavLink to={ROUTES.LOGIN} className="header__drawer-link" onClick={closeDrawer}>
-                  Sign In
+                  {t('signIn')}
                 </NavLink>
                 <NavLink to={ROUTES.REGISTER} className="header__drawer-link header__drawer-link--primary" onClick={closeDrawer}>
-                  Create Account
+                  {t('createAccount')}
                 </NavLink>
               </>
             )}

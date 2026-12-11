@@ -1,24 +1,29 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useToast } from '../../../hooks/useToast.js';
+import { useDocumentTitle } from '../../../hooks/useDocumentTitle.js';
 import { Spinner } from '../../../components/ui/Spinner/index.jsx';
-import { getFinanceMetrics, updatePlatformSettings, approveRefund, triggerSupplierPayout } from '../../../services/paymentService.js';
+import { Link } from 'react-router-dom';
+import { getFinanceMetrics, approveRefund, triggerSupplierPayout } from '../../../services/paymentService.js';
 import { formatCurrency } from '../../../utils/formatters.js';
-import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
-import { DollarSign, Percent, AlertOctagon, HelpCircle, Save, Check, X, CreditCard, RefreshCw } from 'lucide-react';
+import { Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
+import { DollarSign, Percent, AlertOctagon, HelpCircle, Check, X, CreditCard } from 'lucide-react';
 import './index.css';
 
 const COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#ec4899'];
+const FINANCE_METRIC_KEYS = ['tpv', 'successRate', 'failedCount', 'pendingCount', 'refundsIssued', 'refundRate', 'platformCommissions'];
+const hasFiniteFields = (value, keys) => value && typeof value === 'object'
+  && keys.every((key) => Number.isFinite(Number(value[key])));
 
 export function FinanceDashboard() {
+  useDocumentTitle('Store finance — Admin');
   const { showToast } = useToast();
 
   const [metrics, setMetrics] = useState(null);
   const [distribution, setDistribution] = useState([]);
   const [refundRequests, setRefundRequests] = useState([]);
   const [payouts, setPayouts] = useState([]);
-  const [settings, setSettings] = useState({});
   const [loading, setLoading] = useState(true);
-  const [savingSettings, setSavingSettings] = useState(false);
+  const [loadError, setLoadError] = useState('');
 
   // Rejection state
   const [rejectingId, setRejectingId] = useState(null);
@@ -26,20 +31,27 @@ export function FinanceDashboard() {
   const [settlementReferences, setSettlementReferences] = useState({});
 
   const fetchFinanceData = useCallback(async () => {
+    setLoading(true);
+    setLoadError('');
     try {
       const data = await getFinanceMetrics();
-      setMetrics(data.metrics);
-      setDistribution(data.distribution || []);
-      setRefundRequests(data.refundRequests || []);
-      setPayouts(data.payouts || []);
+      const validResponse = data && typeof data === 'object'
+        && hasFiniteFields(data.metrics, FINANCE_METRIC_KEYS)
+        && Array.isArray(data.distribution)
+        && Array.isArray(data.refundRequests)
+        && Array.isArray(data.payouts)
+        && data.distribution.every((row) => row && typeof row.payment_method === 'string' && Number.isFinite(Number(row.total)))
+        && data.refundRequests.every((row) => row && row.refund_id != null && typeof row.status === 'string' && Number.isFinite(Number(row.amount)))
+        && data.payouts.every((row) => row && row.payout_id != null && typeof row.status === 'string'
+          && Number.isFinite(Number(row.amount)) && Number.isFinite(Number(row.commission_deducted)));
+      if (!validResponse) throw new Error('Invalid finance response');
 
-      // Convert settings array to key-value map
-      const config = {};
-      (data.settings || []).forEach(s => {
-        config[s.key] = s.value;
-      });
-      setSettings(config);
-    } catch (err) {
+      setMetrics(Object.fromEntries(FINANCE_METRIC_KEYS.map((key) => [key, Number(data.metrics[key])])));
+      setDistribution(data.distribution);
+      setRefundRequests(data.refundRequests);
+      setPayouts(data.payouts);
+    } catch {
+      setLoadError('Financial data could not be loaded. Check your admin session and try again.');
       showToast('error', 'Failed to retrieve financial metrics.');
     } finally {
       setLoading(false);
@@ -49,25 +61,6 @@ export function FinanceDashboard() {
   useEffect(() => {
     fetchFinanceData();
   }, [fetchFinanceData]);
-
-  const handleUpdateSettings = async (e) => {
-    if (e) e.preventDefault();
-    setSavingSettings(true);
-    try {
-      await updatePlatformSettings({
-        commission_percentage: parseFloat(settings.commission_percentage),
-        fixed_transaction_fee: parseFloat(settings.fixed_transaction_fee),
-        minimum_commission: parseFloat(settings.minimum_commission),
-        maximum_commission: parseFloat(settings.maximum_commission)
-      });
-      showToast('success', 'Commission settings updated successfully.');
-      await fetchFinanceData();
-    } catch (err) {
-      showToast('error', 'Failed to save settings: ' + (err.response?.data?.message || err.message));
-    } finally {
-      setSavingSettings(false);
-    }
-  };
 
   const handleApproveRefund = async (refundId) => {
     try {
@@ -120,11 +113,20 @@ export function FinanceDashboard() {
     );
   }
 
+  if (loadError) {
+    return (
+      <div className="finance-loading" role="alert">
+        <p>{loadError}</p>
+        <button type="button" className="settings-save-btn" onClick={fetchFinanceData}>Retry</button>
+      </div>
+    );
+  }
+
   return (
     <div className="finance-dashboard-wrapper">
       <div className="finance-dashboard__header">
-        <h2 className="dashboard-title">Financial Transaction Center</h2>
-        <p className="dashboard-subtitle">Audited platform ledger, refunds settlement, and payouts releases</p>
+        <h1 className="dashboard-title">Store finance</h1>
+        <p className="dashboard-subtitle">Payment activity, refunds, and supplier settlements for HariOm Kirana Store.</p>
       </div>
 
       {/* KPI Stats cards */}
@@ -132,7 +134,7 @@ export function FinanceDashboard() {
         <div className="kpi-card glassmorphism">
           <div className="kpi-card__header">
             <DollarSign className="kpi-icon icon-blue" size={20} />
-            <span className="kpi-title">Total Payment Volume (TPV)</span>
+            <span className="kpi-title">Total payments</span>
           </div>
           <span className="kpi-value">{formatCurrency(metrics?.tpv)}</span>
         </div>
@@ -148,90 +150,36 @@ export function FinanceDashboard() {
         <div className="kpi-card glassmorphism">
           <div className="kpi-card__header">
             <AlertOctagon className="kpi-icon icon-orange" size={20} />
-            <span className="kpi-title">Refunds Settled</span>
+            <span className="kpi-title">Refunds paid</span>
           </div>
           <span className="kpi-value">{formatCurrency(metrics?.refundsIssued)}</span>
-          <span className="kpi-subtext">Refund Rate: {metrics?.refundRate?.toFixed(2)}%</span>
+          <span className="kpi-subtext">Refunded share: {metrics?.refundRate?.toFixed(2)}%</span>
         </div>
 
         <div className="kpi-card glassmorphism">
           <div className="kpi-card__header">
             <HelpCircle className="kpi-icon icon-purple" size={20} />
-            <span className="kpi-title">Platform Commissions Earned</span>
+            <span className="kpi-title">Supplier deductions recorded</span>
           </div>
           <span className="kpi-value">{formatCurrency(metrics?.platformCommissions)}</span>
         </div>
       </div>
 
       <div className="finance-main-grid">
-        {/* Charts & Config split */}
+        {/* Payment summary and settings link */}
         <div className="finance-side-column">
-          {/* Commission settings form */}
           <div className="finance-card glassmorphism">
-            <h3 className="card-title">Platform Commission Config</h3>
-            <form onSubmit={handleUpdateSettings} className="settings-form">
-              <div className="form-group">
-                <label className="form-label" htmlFor="comm-pct-input">Commission Percentage (%):</label>
-                <input
-                  id="comm-pct-input"
-                  type="number"
-                  step="0.1"
-                  className="settings-input"
-                  value={settings.commission_percentage || ''}
-                  onChange={(e) => setSettings(prev => ({ ...prev, commission_percentage: e.target.value }))}
-                />
-              </div>
-
-              <div className="form-group">
-                <label className="form-label" htmlFor="flat-fee-input">Fixed Transaction Fee (INR):</label>
-                <input
-                  id="flat-fee-input"
-                  type="number"
-                  className="settings-input"
-                  value={settings.fixed_transaction_fee || ''}
-                  onChange={(e) => setSettings(prev => ({ ...prev, fixed_transaction_fee: e.target.value }))}
-                />
-              </div>
-
-              <div className="form-group">
-                <label className="form-label" htmlFor="min-comm-input">Minimum Cap (INR):</label>
-                <input
-                  id="min-comm-input"
-                  type="number"
-                  className="settings-input"
-                  value={settings.minimum_commission || ''}
-                  onChange={(e) => setSettings(prev => ({ ...prev, minimum_commission: e.target.value }))}
-                />
-              </div>
-
-              <div className="form-group">
-                <label className="form-label" htmlFor="max-comm-input">Maximum Cap (INR):</label>
-                <input
-                  id="max-comm-input"
-                  type="number"
-                  className="settings-input"
-                  value={settings.maximum_commission || ''}
-                  onChange={(e) => setSettings(prev => ({ ...prev, maximum_commission: e.target.value }))}
-                />
-              </div>
-
-              <button
-                type="submit"
-                className="settings-save-btn"
-                disabled={savingSettings}
-              >
-                <Save size={18} />
-                {savingSettings ? 'Saving...' : 'Update Policy Settings'}
-              </button>
-            </form>
+            <h2 className="card-title">Checkout payment options</h2>
+            <p>Payment methods are managed in Store Settings. This page only reports recorded store activity.</p>
+            <Link to="/admin/settings" className="settings-save-btn">Open payment settings</Link>
           </div>
 
           {/* Payment Method Distribution */}
           <div className="finance-card glassmorphism">
-            <h3 className="card-title">Payment Method Split</h3>
+            <h2 className="card-title">Payment methods</h2>
             <div className="chart-wrapper">
               {distribution.length === 0 ? (
-                <div className="empty-chart">No payment methods recorded.</div>
+                <div className="empty-chart">No payments recorded yet.</div>
               ) : (
                 <ResponsiveContainer width="100%" height={220}>
                   <PieChart>
@@ -260,11 +208,11 @@ export function FinanceDashboard() {
         <div className="finance-tables-column">
           {/* Refund Approvals Panel */}
           <div className="finance-card glassmorphism">
-            <h3 className="card-title">Refund Verification Queue</h3>
+            <h2 className="card-title">Refund requests</h2>
             <div className="refund-queue-list">
               {refundRequests.filter(r => ['requested', 'approved'].includes(r.status)).length === 0 ? (
                 <div className="empty-queue">
-                  <p>All refund requests verified. No pending reviews.</p>
+                  <p>No refund requests yet.</p>
                 </div>
               ) : (
                 refundRequests.filter(r => ['requested', 'approved'].includes(r.status)).map(r => (
@@ -283,12 +231,13 @@ export function FinanceDashboard() {
                           type="text"
                           className="rejection-input"
                           placeholder="Rejection reason..."
+                          aria-label="Refund rejection reason"
                           value={rejectionReason}
                           onChange={(e) => setRejectionReason(e.target.value)}
                         />
                         <div className="rejection-actions">
-                          <button type="submit" className="action-btn-circle btn-red"><Check size={14} /></button>
-                          <button type="button" className="action-btn-circle btn-grey" onClick={() => setRejectingId(null)}><X size={14} /></button>
+                          <button type="submit" className="action-btn-circle btn-red" aria-label="Submit refund rejection"><Check size={14} /></button>
+                          <button type="button" className="action-btn-circle btn-grey" aria-label="Cancel refund rejection" onClick={() => setRejectingId(null)}><X size={14} /></button>
                         </div>
                       </form>
                     ) : (
@@ -319,7 +268,7 @@ export function FinanceDashboard() {
 
           {/* Payout Releases Dashboard */}
           <div className="finance-card glassmorphism">
-            <h3 className="card-title">Supplier Payout Settlement</h3>
+            <h2 className="card-title">Supplier payouts</h2>
             <div className="table-responsive">
               <table className="payout-table">
                 <thead>
@@ -327,7 +276,7 @@ export function FinanceDashboard() {
                     <th>Supplier</th>
                     <th>Order Ref</th>
                     <th>Payout Amount</th>
-                    <th>Commission</th>
+                    <th>Deductions</th>
                     <th>Status</th>
                     <th>Action</th>
                   </tr>

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { StarRating } from '../../../../components/ui/StarRating/index.jsx';
 import { InputField } from '../../../../components/ui/InputField/index.jsx';
 import { Button } from '../../../../components/ui/Button/index.jsx';
@@ -8,6 +8,7 @@ import { validateRequired } from '../../../../utils/validators.js';
 import { extractErrorMessage } from '../../../../utils/extractErrorMessage.js';
 import { Spinner } from '../../../../components/ui/Spinner/index.jsx';
 import { Camera, Trash2 } from 'lucide-react';
+import { useLanguage } from '../../../../context/useLanguage.js';
 import './index.css';
 
 /**
@@ -17,6 +18,7 @@ import './index.css';
  * @param {Function}      onSubmitSuccess   Callback after successful submission
  */
 export function ReviewForm({ productId, onSubmitSuccess }) {
+  const { language, t } = useLanguage();
   const { showToast } = useToast();
   const [rating, setRating] = useState(0);
   const [title, setTitle] = useState('');
@@ -27,35 +29,46 @@ export function ReviewForm({ productId, onSubmitSuccess }) {
   const [eligible, setEligible] = useState(false);
   const [orderItems, setOrderItems] = useState([]);
   const [checkingEligibility, setCheckingEligibility] = useState(true);
+  const [eligibilityError, setEligibilityError] = useState('');
+  const eligibilityRequestRef = useRef(0);
   const [submitting, setSubmitting] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
   const [errors, setErrors] = useState({});
 
-  useEffect(() => {
-    const checkEligibility = async () => {
-      try {
-        setCheckingEligibility(true);
-        const data = await getReviewEligibility(productId);
-        setEligible(data.eligible);
-        if (data.eligible && data.orderItems?.length > 0) {
-          setOrderItems(data.orderItems);
-          // Auto select if only one item available
-          if (data.orderItems.length === 1) {
-            setOrderItemId(data.orderItems[0].order_item_id.toString());
-          }
-        }
-      } catch (err) {
-        console.error('Failed to check review eligibility:', err.message);
-        setEligible(false);
-      } finally {
-        setCheckingEligibility(false);
-      }
-    };
+  const checkEligibility = useCallback(async () => {
+    const requestId = ++eligibilityRequestRef.current;
+    setCheckingEligibility(true);
+    setEligibilityError('');
 
-    if (productId) {
-      checkEligibility();
+    try {
+      const data = await getReviewEligibility(productId);
+      if (!data || typeof data.eligible !== 'boolean' || (data.eligible && !Array.isArray(data.orderItems))) {
+        throw new Error('The review eligibility response was incomplete.');
+      }
+      if (requestId !== eligibilityRequestRef.current) return;
+
+      const eligiblePurchases = (data.orderItems || []).filter((item) => item?.order_item_id != null);
+      setEligible(data.eligible && eligiblePurchases.length > 0);
+      setOrderItems(eligiblePurchases);
+      setOrderItemId(eligiblePurchases.length === 1 ? String(eligiblePurchases[0].order_item_id) : '');
+    } catch {
+      if (requestId !== eligibilityRequestRef.current) return;
+      setEligible(false);
+      setOrderItems([]);
+      const messages = {
+        mr: 'तुमच्या खरेदीचा इतिहास तपासता आला नाही. पुन्हा प्रयत्न करा.',
+        hi: 'आपकी खरीद का इतिहास जाँचा नहीं जा सका। फिर से कोशिश करें।',
+      };
+      setEligibilityError(messages[language] || 'We could not verify your purchase history. Try again.');
+    } finally {
+      if (requestId === eligibilityRequestRef.current) setCheckingEligibility(false);
     }
-  }, [productId]);
+  }, [language, productId]);
+
+  useEffect(() => {
+    if (productId) checkEligibility();
+    return () => { eligibilityRequestRef.current += 1; };
+  }, [checkEligibility, productId]);
 
   const handleImageChange = async (e) => {
     const files = Array.from(e.target.files);
@@ -146,9 +159,20 @@ export function ReviewForm({ productId, onSubmitSuccess }) {
 
   if (checkingEligibility) {
     return (
-      <div className="review-form-loading">
+      <div className="review-form-loading" role="status" aria-live="polite">
         <Spinner size="md" />
         <span>Verifying purchase history...</span>
+      </div>
+    );
+  }
+
+  if (eligibilityError) {
+    return (
+      <div className="review-form-ineligible review-form-ineligible--error" role="alert">
+        <p>{eligibilityError}</p>
+        <button type="button" className="review-form__retry" onClick={checkEligibility} disabled={checkingEligibility}>
+          {t('tryAgain')}
+        </button>
       </div>
     );
   }
@@ -268,7 +292,7 @@ export function ReviewForm({ productId, onSubmitSuccess }) {
           <div className="review-form__images-preview">
             {mediaUrls.map((url, idx) => (
               <div key={url} className="review-form__image-thumb">
-                <img src={`${import.meta.env.VITE_API_BASE_URL || ''}${url}`} alt="Preview" />
+                <img src={`${import.meta.env.VITE_API_BASE_URL || ''}${url}`} alt="Preview" width="120" height="120" loading="lazy" />
                 <button
                   type="button"
                   className="review-form__delete-image-btn"

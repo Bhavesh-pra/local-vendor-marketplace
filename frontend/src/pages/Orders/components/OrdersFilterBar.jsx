@@ -1,12 +1,14 @@
-import React from 'react';
 import './OrdersFilterBar.css';
+import { useLanguage } from '../../../context/useLanguage.js';
 
 export default function OrdersFilterBar({ activeFilter, onFilterChange, counts }) {
+  const { t } = useLanguage();
   const tabs = [
-    { key: 'all', label: 'All Orders' },
-    { key: 'active', label: 'Active Orders' },
-    { key: 'delivered', label: 'Delivered Orders' },
-    { key: 'cancelled', label: 'Cancelled Orders' }
+    { key: 'all', label: t('allOrders') },
+    { key: 'active', label: t('activeOrders') },
+    { key: 'delivered', label: t('deliveredOrders') },
+    { key: 'returned', label: t('returnedOrders') },
+    { key: 'cancelled', label: t('cancelledOrders') }
   ];
 
   return (
@@ -19,8 +21,7 @@ export default function OrdersFilterBar({ activeFilter, onFilterChange, counts }
             key={tab.key}
             onClick={() => onFilterChange(tab.key)}
             className={`orders-filter-bar__tab ${isActive ? 'orders-filter-bar__tab--active' : ''}`}
-            aria-selected={isActive}
-            role="tab"
+            aria-pressed={isActive}
           >
             <span className="orders-filter-bar__label">{tab.label}</span>
             <span className="orders-filter-bar__count">{count}</span>

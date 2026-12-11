@@ -110,7 +110,7 @@ async function runTests() {
 
   // 2. Test FTS Update Trigger
   console.log('\nTesting FTS Update Trigger...');
-  await db.run("UPDATE products SET product_name = 'TEST Iphone 16 Plus Gold' WHERE product_id = 9999");
+  await db.run("UPDATE products SET product_name = 'TEST Iphone 16 Plus Gold', product_name_mr = 'तांदूळ' WHERE product_id = 9999");
   const ftsRowUpdated = await db.get('SELECT * FROM products_fts WHERE product_id = 9999');
   if (ftsRowUpdated && ftsRowUpdated.product_name === 'TEST Iphone 16 Plus Gold') {
     console.log('SUCCESS: Update trigger synchronized FTS5 index correctly.');
@@ -154,11 +154,19 @@ async function runTests() {
   };
 
   await controller.getProductSuggestions(sugReq, sugRes);
-  if (sugResponse && sugResponse.includes('TEST Iphone 16 Plus Gold')) {
+  if (sugResponse && sugResponse.includes('TEST Iphone 16 Plus Gold')
+    && sugResponse.every((suggestion) => /test/i.test(suggestion) && /iph/i.test(suggestion))) {
     console.log('SUCCESS: Autocomplete suggestions returned prefix match successfully.');
     console.log('Suggestions:', sugResponse);
   } else {
     process.exitCode = 1; console.error('FAIL: Suggestions failed to match typed prefix. Suggestions:', sugResponse);
+  }
+
+  await controller.getProductSuggestions({ query: { q: 'तांदूळ' } }, sugRes);
+  if (sugResponse?.includes('तांदूळ')) {
+    console.log('SUCCESS: Marathi product name is retained and returned by autocomplete.');
+  } else {
+    process.exitCode = 1; console.error('FAIL: Marathi autocomplete failed. Suggestions:', sugResponse);
   }
 
   // Close connection

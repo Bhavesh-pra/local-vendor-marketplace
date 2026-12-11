@@ -1,9 +1,11 @@
 import { lazy, Suspense } from 'react';
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext.jsx';
 import { CartProvider } from './context/CartContext.jsx';
 import { ToastProvider } from './context/ToastContext.jsx';
 import { ToastContainer } from './components/ui/Toast/ToastContainer.jsx';
+import { LanguageProvider } from './context/LanguageContext.jsx';
+import { StoreProfileProvider } from './context/StoreProfileContext.jsx';
 import { ProtectedRoute } from './components/ui/ProtectedRoute/index.jsx';
 import { ErrorBoundary } from './components/ui/ErrorBoundary/index.jsx';
 import { useScrollRestoration } from './hooks/useScrollRestoration.js';
@@ -41,11 +43,13 @@ const LazyAdminRequests    = lazy(() => import('./pages/Admin/Requests/index.jsx
 const LazyAdminReturns     = lazy(() => import('./pages/Admin/Returns/index.jsx'));
 const LazyAdminAnalytics   = lazy(() => import('./pages/Admin/Analytics/index.jsx'));
 const LazyAdminCustomers   = lazy(() => import('./pages/Admin/Customers/index.jsx'));
+const LazyAdminUdhari      = lazy(() => import('./pages/Admin/Udhari/index.jsx'));
 const LazyAdminCustomerDetail = lazy(() => import('./pages/Admin/Customers/CustomerDetail/index.jsx'));
 const LazyAdminReviews     = lazy(() => import('./pages/Admin/Reviews/index.jsx'));
 const LazyAdminCoupons     = lazy(() => import('./pages/Admin/Coupons/index.jsx'));
 const LazyAdminInventory   = lazy(() => import('./pages/Admin/Inventory/index.jsx'));
 const LazyAdminSettings    = lazy(() => import('./pages/Admin/Settings/index.jsx'));
+const LazyAdminDelivery    = lazy(() => import('./pages/Admin/DeliverySettings/index.jsx'));
 const LazyAdminPurchaseOrders = lazy(() => import('./pages/Admin/PurchaseOrders/index.jsx'));
 const LazyAdminSupplierPerformance = lazy(() => import('./pages/Admin/SupplierPerformance/index.jsx'));
 const LazyAdminInventoryForecast = lazy(() => import('./pages/Admin/InventoryForecast/index.jsx'));
@@ -108,10 +112,17 @@ function AppRoutes() {
 
       {/* Shared Admin & Supplier dashboard routes */}
       <Route element={<ProtectedRoute allowedRoles={['admin', 'supplier']} />}>
+        <Route path={ROUTES.ADD_PRODUCT} element={<Navigate to={ROUTES.ADMIN_PRODUCTS_CREATE} replace />} />
         <Route element={<LazyRoute element={LazyAdminLayout} />}>
           <Route path={ROUTES.ADMIN_PRODUCTS}        element={<LazyRoute element={LazyAdminProductList} />} />
           <Route path={ROUTES.ADMIN_PRODUCTS_CREATE} element={<LazyRoute element={LazyAdminCreateProduct} />} />
           <Route path={ROUTES.ADMIN_PRODUCTS_EDIT}   element={<LazyRoute element={LazyAdminEditProduct} />} />
+        </Route>
+      </Route>
+
+      {/* Supplier-only pages use supplier-scoped APIs. */}
+      <Route element={<ProtectedRoute allowedRoles={['supplier']} />}>
+        <Route element={<LazyRoute element={LazyAdminLayout} />}>
           <Route path={ROUTES.SUPPLIER_PURCHASE_ORDERS} element={<LazyRoute element={LazySupplierPurchaseOrders} />} />
           <Route path={ROUTES.SUPPLIER_ANALYTICS} element={<LazyRoute element={LazySupplierAnalytics} />} />
         </Route>
@@ -128,10 +139,12 @@ function AppRoutes() {
           <Route path={ROUTES.ADMIN_REQUESTS}        element={<LazyRoute element={LazyAdminRequests} />} />
           <Route path={ROUTES.ADMIN_RETURNS}         element={<LazyRoute element={LazyAdminReturns} />} />
           <Route path={ROUTES.ADMIN_CUSTOMERS}       element={<LazyRoute element={LazyAdminCustomers} />} />
+          <Route path={ROUTES.ADMIN_UDHARI}          element={<LazyRoute element={LazyAdminUdhari} />} />
           <Route path={ROUTES.ADMIN_CUSTOMER_DETAIL} element={<LazyRoute element={LazyAdminCustomerDetail} />} />
           <Route path={ROUTES.ADMIN_REVIEWS}         element={<LazyRoute element={LazyAdminReviews} />} />
           <Route path={ROUTES.ADMIN_COUPONS}         element={<LazyRoute element={LazyAdminCoupons} />} />
           <Route path={ROUTES.ADMIN_SETTINGS}        element={<LazyRoute element={LazyAdminSettings} />} />
+          <Route path={ROUTES.ADMIN_DELIVERY}        element={<LazyRoute element={LazyAdminDelivery} />} />
           <Route path={ROUTES.ADMIN_PURCHASE_ORDERS} element={<LazyRoute element={LazyAdminPurchaseOrders} />} />
           <Route path={ROUTES.ADMIN_SUPPLIER_PERFORMANCE} element={<LazyRoute element={LazyAdminSupplierPerformance} />} />
           <Route path={ROUTES.ADMIN_INVENTORY_FORECAST}   element={<LazyRoute element={LazyAdminInventoryForecast} />} />
@@ -150,6 +163,8 @@ function AppRoutes() {
 export default function App() {
   return (
     <BrowserRouter>
+      <LanguageProvider>
+      <StoreProfileProvider>
       <AuthProvider>
         <CartProvider>
           <ToastProvider>
@@ -158,6 +173,8 @@ export default function App() {
           </ToastProvider>
         </CartProvider>
       </AuthProvider>
+      </StoreProfileProvider>
+      </LanguageProvider>
     </BrowserRouter>
   );
 }

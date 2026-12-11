@@ -2,6 +2,31 @@
    Global Styles — ShopCart
    ========================================================================== */
 
+@font-face {
+  font-family: 'Instrument Sans';
+  src: url('/fonts/bazaar-pantry/InstrumentSans-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Instrument Sans';
+  src: url('/fonts/bazaar-pantry/InstrumentSans-Bold.ttf') format('truetype');
+  font-weight: 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: Alata;
+  src: url('/fonts/bazaar-pantry/Alata-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Spline Sans Mono';
+  src: url('/fonts/bazaar-pantry/SplineSansMono-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-display: swap;
+}
+
 body {
   font-family: var(--font-family-sans);
   font-size: var(--font-size-base);
@@ -15,6 +40,7 @@ body {
    Components that render headings (ProductCard h2, etc.) just declare their
    own font-size without needing !important. */
 :where(h1, h2, h3, h4, h5, h6) {
+  font-family: var(--font-family-heading);
   color: var(--color-text-heading);
   line-height: var(--line-height-tight);
   font-weight: var(--font-weight-bold);
@@ -105,4 +131,15 @@ html {
 select, option {
   background-color: var(--color-surface-elevated);
   color: var(--color-text-heading);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

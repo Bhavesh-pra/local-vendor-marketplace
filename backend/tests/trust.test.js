@@ -178,7 +178,7 @@ async function runTests() {
   // Insert mock orders: one successful (status 'delivered'), one cancelled ('cancelled')
   await db.run(
     `INSERT INTO orders (order_id, user_id, order_number, status, payment_method, total_amount, subtotal_amount, shipping_amount, tax_amount, customer_name, customer_email, address_line_1, customer_phone)
-     VALUES (101, ?, "ORD-101", "delivered", "COD", 1000, 1000, 0, 0, "trustuser", "trust@user.com", "Address 1", "9876543210")`,
+     VALUES (101, ?, "ORD-101", "completed", "COD", 1000, 1000, 0, 0, "trustuser", "trust@user.com", "Address 1", "9876543210")`,
     [USER_ID]
   );
   await db.run(

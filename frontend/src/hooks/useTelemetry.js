@@ -22,7 +22,9 @@ export function useTelemetry() {
         // Record timestamp
         viewsMap[prodId] = now;
         sessionStorage.setItem('shopcart_product_views', JSON.stringify(viewsMap));
-      } catch (_) {}
+      } catch {
+        // Session storage may be unavailable; telemetry deduplication is optional.
+      }
     }
 
     // 2. Search Event Spam Prevention (query length >= 3 and query changed from previous)
@@ -41,7 +43,9 @@ export function useTelemetry() {
 
         // Record query
         sessionStorage.setItem('shopcart_last_search_query', query);
-      } catch (_) {}
+      } catch {
+        // Session storage may be unavailable; telemetry deduplication is optional.
+      }
     }
 
     // Call service to post event

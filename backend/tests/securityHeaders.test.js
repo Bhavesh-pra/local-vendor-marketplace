@@ -2,6 +2,27 @@ const http = require('http');
 const path = require('path');
 const fs = require('fs');
 
+async function waitForServerReady(timeoutMs = 20000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try {
+      const statusCode = await new Promise((resolve, reject) => {
+        const request = http.get({ hostname: '127.0.0.1', port: 3999, path: '/api/health' }, (response) => {
+          response.resume();
+          resolve(response.statusCode);
+        });
+        request.setTimeout(1000, () => request.destroy(new Error('Health check timed out')));
+        request.on('error', reject);
+      });
+      if (statusCode === 200) return;
+    } catch {
+      // Wait for database and schema initialization before exercising headers.
+    }
+    await new Promise(resolve => setTimeout(resolve, 150));
+  }
+  throw new Error('Security headers test server did not become healthy within 20 seconds');
+}
+
 async function runTests() {
   console.log('Starting Security Headers & CORS Tests...');
   
@@ -16,8 +37,8 @@ async function runTests() {
   // Start server
   require('../index');
 
-  // Give the server 1 second to bind and initialize DB
-  await new Promise(resolve => setTimeout(resolve, 1500));
+  // Initialization can take longer under a full regression run. Wait for readiness.
+  await waitForServerReady();
 
   const failures = [];
   const expect = (condition, message) => {

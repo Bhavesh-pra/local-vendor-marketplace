@@ -1,18 +1,19 @@
 import { useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { X } from 'lucide-react';
-import { CATEGORIES } from '../../../constants/categories.js';
+import { useLanguage } from '../../../context/useLanguage.js';
 import './index.css';
 
 const PRICE_LABELS = {
-  'under500': 'Under ₹500',
-  '500-2000': '₹500 – ₹2,000',
-  '2000-5000': '₹2,000 – ₹5,000',
-  '5000+': '₹5,000+',
+  'under500': 'under500',
+  '500-2000': 'range5002000',
+  '2000-5000': 'range20005000',
+  '5000+': 'over5000',
 };
 
 export function ActiveChips() {
   const [searchParams, setSearchParams] = useSearchParams();
+  const { t, tCategory } = useLanguage();
 
   const activeCategory = searchParams.get('category') || 'all';
   const brand = searchParams.get('brand') || '';
@@ -24,43 +25,42 @@ export function ActiveChips() {
     const list = [];
 
     if (activeCategory !== 'all') {
-      const cat = CATEGORIES.find(c => c.slug === activeCategory);
       list.push({
         id: 'category',
-        label: cat ? cat.name : activeCategory,
+        label: tCategory(activeCategory, activeCategory),
       });
     }
 
     if (brand) {
       list.push({
         id: 'brand',
-        label: `Brand: ${brand}`,
+        label: `${t('brand')}: ${brand}`,
       });
     }
 
     if (priceRange && PRICE_LABELS[priceRange]) {
       list.push({
         id: 'priceRange',
-        label: PRICE_LABELS[priceRange],
+        label: t(PRICE_LABELS[priceRange]),
       });
     }
 
     if (rating) {
       list.push({
         id: 'rating',
-        label: `${rating}★ & above`,
+        label: `${rating}★ ${t('rating3').slice(2)}`,
       });
     }
 
     if (inStock) {
       list.push({
         id: 'stock',
-        label: 'In Stock',
+        label: t('inStockOnly'),
       });
     }
 
     return list;
-  }, [activeCategory, brand, priceRange, rating, inStock]);
+  }, [activeCategory, brand, priceRange, rating, inStock, t, tCategory]);
 
   const removeFilter = (id) => {
     setSearchParams(prev => {
@@ -85,7 +85,7 @@ export function ActiveChips() {
   if (chips.length === 0) return null;
 
   return (
-    <div className="active-chips" aria-label="Active filters">
+    <div className="active-chips" aria-label={t('activeFilters')}>
       <div className="active-chips__scroll-container">
         {chips.map(chip => (
           <div key={chip.id} className="active-chips__chip">
@@ -94,7 +94,7 @@ export function ActiveChips() {
               type="button"
               className="active-chips__chip-remove-btn"
               onClick={() => removeFilter(chip.id)}
-              aria-label={`Remove filter: ${chip.label}`}
+              aria-label={t('removeFilter').replace('{label}', chip.label)}
             >
               <X size={14} aria-hidden="true" />
             </button>
@@ -105,7 +105,7 @@ export function ActiveChips() {
           className="active-chips__clear-all-btn"
           onClick={clearAllFilters}
         >
-          Clear Filters
+          {t('clearFilters')}
         </button>
       </div>
     </div>

@@ -1,16 +1,12 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { 
   UserCheck, 
   RefreshCw, 
   Search, 
   ArrowUpDown, 
-  TrendingUp, 
   ShoppingBag, 
   CheckCircle2, 
-  XCircle, 
   Percent, 
-  Clock, 
-  Calendar 
 } from 'lucide-react';
 import { adminService } from '../../../services/adminService.js';
 import { useToast } from '../../../hooks/useToast.js';
@@ -20,7 +16,7 @@ import { extractErrorMessage } from '../../../utils/extractErrorMessage.js';
 import './index.css';
 
 export default function SupplierPerformance() {
-  useDocumentTitle('Supplier Performance — ShopCart Admin');
+  useDocumentTitle('Supplier Performance — Admin');
   const { showToast } = useToast();
 
   const [loading, setLoading] = useState(true);
@@ -32,7 +28,7 @@ export default function SupplierPerformance() {
   const [sortField, setSortField] = useState('supplier_name');
   const [sortOrder, setSortOrder] = useState('asc'); // 'asc' | 'desc'
 
-  const fetchPerformance = async () => {
+  const fetchPerformance = useCallback(async () => {
     try {
       setLoading(true);
       setError(null);
@@ -45,11 +41,11 @@ export default function SupplierPerformance() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [showToast]);
 
   useEffect(() => {
     fetchPerformance();
-  }, []);
+  }, [fetchPerformance]);
 
   const handleSort = (field) => {
     if (sortField === field) {
@@ -176,6 +172,7 @@ export default function SupplierPerformance() {
           <input 
             type="text" 
             placeholder="Search by supplier name..." 
+            aria-label="Search suppliers by name"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="sp-search-input min-touch-target"

@@ -1,84 +1,79 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { PageLayout } from '../../components/layout/PageLayout/index.jsx';
 import { ImageWithFallback } from '../../components/ui/ImageWithFallback/index.jsx';
-import { getOrder } from '../../services/orderService.js';
+import { getOrder, isUsableCustomerOrder } from '../../services/orderService.js';
 import { formatCurrency } from '../../utils/formatters.js';
 import { ROUTES } from '../../constants/routes.js';
+import { useLanguage } from '../../context/useLanguage.js';
 import './index.css';
 
 export default function OrderSuccess() {
   const { orderId } = useParams();
+  const { t, language } = useLanguage();
   const [order, setOrder] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [retryCount, setRetryCount] = useState(0);
+  const requestSequence = useRef(0);
+  const retryTimer = useRef(null);
 
-  const fetchOrderDetails = useCallback(async (id, currentAttempt = 0) => {
-    try {
-      const data = await getOrder(id);
-      if (!data) {
-        throw new Error('Order not found');
-      }
-      setOrder(data);
-      setError(null);
-      setLoading(false);
-    } catch (err) {
-      if (currentAttempt < 2) {
-        // Retry after 500ms
-        setTimeout(() => {
-          setRetryCount(prev => prev + 1);
-          fetchOrderDetails(id, currentAttempt + 1);
-        }, 500);
-      } else {
-        setError("Unable to load your order.");
+  const fetchOrderDetails = useCallback((id) => {
+    const requestId = ++requestSequence.current;
+    if (retryTimer.current) window.clearTimeout(retryTimer.current);
+    setLoading(true);
+    setOrder(null);
+    async function loadOrder(currentAttempt = 0) {
+      try {
+        const data = await getOrder(id);
+        if (!isUsableCustomerOrder(data, id)) throw new Error('Order not found');
+        if (requestId !== requestSequence.current) return;
+        setOrder(data);
+        setError(null);
         setLoading(false);
+      } catch {
+        if (requestId !== requestSequence.current) return;
+        if (currentAttempt < 2) {
+          retryTimer.current = window.setTimeout(() => loadOrder(currentAttempt + 1), 500);
+        } else {
+          setError(true);
+          setLoading(false);
+        }
       }
     }
+    return loadOrder();
   }, []);
 
   useEffect(() => {
-    if (orderId) {
-      setLoading(true);
-      setError(null);
-      setRetryCount(0);
-      fetchOrderDetails(orderId, 0);
+    if (!orderId) {
+      setError(true);
+      setLoading(false);
+      return undefined;
     }
-  }, [orderId, fetchOrderDetails]);
+    setError(null);
+    fetchOrderDetails(orderId);
+    return () => {
+      requestSequence.current += 1;
+      if (retryTimer.current) window.clearTimeout(retryTimer.current);
+    };
+  }, [orderId, fetchOrderDetails, t]);
 
   const handleManualRetry = () => {
     if (orderId) {
       setLoading(true);
       setError(null);
-      setRetryCount(0);
-      fetchOrderDetails(orderId, 0);
+      fetchOrderDetails(orderId);
     }
   };
 
-  // Format date/time helper: e.g., "1 July 2026, 3:55 PM"
   const formatOrderDate = (dateStr) => {
-    if (!dateStr) return 'Just now';
+    if (!dateStr) return t('justNow');
     try {
       const date = new Date(dateStr);
-      if (isNaN(date.getTime())) return 'Just now';
-      
-      const day = date.getDate();
-      const months = [
-        'January', 'February', 'March', 'April', 'May', 'June',
-        'July', 'August', 'September', 'October', 'November', 'December'
-      ];
-      const month = months[date.getMonth()];
-      const year = date.getFullYear();
-      
-      let hours = date.getHours();
-      const minutes = String(date.getMinutes()).padStart(2, '0');
-      const ampm = hours >= 12 ? 'PM' : 'AM';
-      hours = hours % 12;
-      hours = hours ? hours : 12; // 0 should be 12
-      
-      return `${day} ${month} ${year}, ${hours}:${minutes} ${ampm}`;
-    } catch (e) {
-      return 'Just now';
+      if (Number.isNaN(date.getTime())) return t('justNow');
+      const locale = language === 'mr' ? 'mr-IN' : language === 'hi' ? 'hi-IN' : 'en-IN';
+      return new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeStyle: 'short' }).format(date);
+    } catch {
+      return t('justNow');
     }
   };
 
@@ -150,19 +145,19 @@ export default function OrderSuccess() {
             <div className="order-success-card__badge-circle order-success-card__badge-circle--error">
               ✕
             </div>
-            <h1 className="order-success-card__title">Unable to load your order</h1>
+            <h1 className="order-success-card__title">{t('orderSuccessLoadTitle')}</h1>
             <p className="order-success-card__desc">
-              We're still confirming your purchase. Please wait a moment or try again.
+              {t('orderSuccessLoadDescription')}
             </p>
             <div className="order-success-card__actions">
-              <button onClick={handleManualRetry} className="btn btn--primary order-success-card__btn">
-                Retry
+              <button type="button" onClick={handleManualRetry} className="btn btn--primary order-success-card__btn">
+                {t('retry')}
               </button>
               <Link to={ROUTES.ORDERS} className="btn btn--outline order-success-card__btn">
-                Go to Orders
+                {t('viewOrders')}
               </Link>
               <Link to={ROUTES.HOME} className="btn btn--outline order-success-card__btn">
-                Continue Shopping
+                {t('continueShopping')}
               </Link>
             </div>
           </div>
@@ -178,16 +173,17 @@ export default function OrderSuccess() {
   const placedDate = order.placed_at || order.created_at || order.updated_at || null;
 
   // Normalizing Payment Method label for display consistency
-  const isCOD = order.payment_method?.toUpperCase() === 'COD' || order.payment_method?.toUpperCase() === 'CASH' || !order.payment_method;
+  const isCOD = ['COD', 'CASH'].includes(String(order.payment_method || '').toUpperCase()) || !order.payment_method;
+  const isPickup = order.fulfillment_method === 'pickup';
   
   const getDisplayPaymentMethod = (method) => {
-    if (!method) return 'Cash on Delivery (COD)';
+    if (!method) return isPickup ? t('cashAtPickup') : t('cashOnDelivery');
     const upper = method.toUpperCase();
     if (upper === 'COD' || upper === 'CASH') {
-      return 'Cash on Delivery (COD)';
+      return isPickup ? t('cashAtPickup') : t('cashOnDelivery');
     }
     if (upper === 'UPI') {
-      return 'UPI / Net Banking';
+      return t('upiNetBanking');
     }
     return method;
   };
@@ -200,64 +196,64 @@ export default function OrderSuccess() {
           <div className="order-success-card__badge-circle">
             ✓
           </div>
-          <h1 className="order-success-card__title">Order Placed Successfully</h1>
+          <h1 className="order-success-card__title">{t('orderSuccessTitle')}</h1>
           <p className="order-success-card__desc">
-            Thank you for shopping with ShopCart. Your transaction was completed successfully.
+            {t('orderSuccessDescription')}
           </p>
 
           {/* Quick order metadata */}
           <div className="order-success-card__meta">
             <div className="order-success-card__meta-item">
-              <span className="order-success-card__meta-label">Order ID</span>
+              <span className="order-success-card__meta-label">{t('orderIdLabel')}</span>
               <span className="order-success-card__meta-value highlight-order">{paddedOrderId}</span>
             </div>
             <div className="order-success-card__meta-item">
-              <span className="order-success-card__meta-label">Placed On</span>
+              <span className="order-success-card__meta-label">{t('placedOnLabel')}</span>
               <span className="order-success-card__meta-value">{formatOrderDate(placedDate)}</span>
             </div>
           </div>
 
           {/* Visual Timeline Section */}
           <div className="order-timeline">
-            <h4 className="order-timeline__title">Order Progress</h4>
+            <h4 className="order-timeline__title">{t('orderProgress')}</h4>
             <div className="order-timeline__steps">
               <div className="order-timeline__step order-timeline__step--active">
                 <span className="order-timeline__step-icon">✓</span>
-                <span className="order-timeline__step-label">Order received</span>
+                <span className="order-timeline__step-label">{t('orderReceived')}</span>
               </div>
               <div className="order-timeline__connector order-timeline__connector--active"></div>
               <div className="order-timeline__step">
                 <span className="order-timeline__step-icon">📦</span>
-                <span className="order-timeline__step-label">Seller preparing order</span>
+                <span className="order-timeline__step-label">{isPickup ? t('preparingPickup') : t('preparingDelivery')}</span>
               </div>
               <div className="order-timeline__connector"></div>
               <div className="order-timeline__step">
                 <span className="order-timeline__step-icon">🚚</span>
-                <span className="order-timeline__step-label">Out for delivery</span>
+                <span className="order-timeline__step-label">{isPickup ? t('readyForPickup') : t('outForDelivery')}</span>
               </div>
               <div className="order-timeline__connector"></div>
               <div className="order-timeline__step">
                 <span className="order-timeline__step-icon">🏠</span>
-                <span className="order-timeline__step-label">Delivered</span>
+                <span className="order-timeline__step-label">{isPickup ? t('collected') : t('delivered')}</span>
               </div>
             </div>
           </div>
 
           {/* "What happens next?" instructions checklist */}
           <div className="order-next-steps">
-            <h4 className="order-next-steps__title">What happens next?</h4>
+            <h4 className="order-next-steps__title">{t('whatHappensNext')}</h4>
             <ul className="order-next-steps__list">
               <li>
                 <span className="order-next-steps__bullet">•</span>
-                <span>The seller will confirm and dispatch your order.</span>
+                <span>{isPickup ? t('pickupReadyMessage') : t('deliveryPreparingMessage')}</span>
               </li>
               <li>
                 <span className="order-next-steps__bullet">•</span>
-                <span>Your package will be prepared and packed securely.</span>
+                <span>{isPickup ? t('collectOrderMessage') : t('deliveryPackedMessage')}</span>
               </li>
               <li>
                 <span className="order-next-steps__bullet">•</span>
-                <span>Delivery expected within <strong>2–4 business days</strong>.</span>
+                <span>{isPickup ? t('payAtPickupMessage') : t('deliveryTimingMessage')}</span>
               </li>
             </ul>
           </div>
@@ -267,18 +263,18 @@ export default function OrderSuccess() {
             <div className="order-success-card__delivery-row">
               <span className="order-success-card__delivery-icon">🕒</span>
               <div>
-                <span className="order-success-card__delivery-label">Estimated Delivery</span>
-                <span className="order-success-card__delivery-val">2–4 business days</span>
+                <span className="order-success-card__delivery-label">{isPickup ? t('pickupLabel') : t('localDelivery')}</span>
+                <span className="order-success-card__delivery-val">{isPickup ? t('waitStoreConfirmation') : t('timingConfirmedByStore')}</span>
               </div>
             </div>
             <p className="order-success-card__delivery-note">
-              You can track this order from the Orders page.
+              {t('trackOrderMessage')}
             </p>
           </div>
 
           {/* Compact summary card */}
           <div className="order-success-summary">
-            <h4 className="order-success-summary__title">Items Purchased</h4>
+            <h4 className="order-success-summary__title">{t('itemsPurchased')}</h4>
             <ul className="order-success-summary__list">
               {order.items?.map((item) => {
                 const hasVariants = item.size || (item.color && item.color !== 'Default' && item.color !== 'none');
@@ -289,11 +285,11 @@ export default function OrderSuccess() {
                         <ImageWithFallback src={item.image_url} alt={item.product_name} />
                       </div>
                       <div className="order-success-summary__item-info">
-                        <span className="order-success-summary__item-name" title={item.product_name}>
-                          {item.product_name}
+                        <span className="order-success-summary__item-name" title={language === 'mr' && item.product_name_mr ? item.product_name_mr : item.product_name}>
+                          {language === 'mr' && item.product_name_mr ? item.product_name_mr : item.product_name}
                         </span>
                         <div className="order-success-summary__item-meta">
-                          <span>Qty: {item.quantity}</span>
+                          <span>{t('quantityShort').replace('{count}', item.quantity)}</span>
                           {hasVariants && (
                             <span className="order-success-summary__item-variants">
                               ({[item.size, item.color].filter(Boolean).join(' / ')})
@@ -312,12 +308,16 @@ export default function OrderSuccess() {
 
             <div className="order-success-summary__breakdown">
               <div className="order-success-summary__row">
-                <span className="order-success-summary__label">Payment Method</span>
+                <span className="order-success-summary__label">{t('paymentMethodLabel')}</span>
                 <span className="order-success-summary__value">{getDisplayPaymentMethod(order.payment_method)}</span>
+              </div>
+              <div className="order-success-summary__row">
+                <span className="order-success-summary__label">{t('fulfillmentLabel')}</span>
+                <span className="order-success-summary__value">{isPickup ? t('storePickup') : t('localDelivery')}</span>
               </div>
               <div className="order-success-summary__row order-success-summary__row--total">
                 <span className="order-success-summary__label order-success-summary__label--total">
-                  {isCOD ? 'Total Payable' : 'Total Paid'}
+                  {isCOD ? t('totalPayable') : t('totalPaid')}
                 </span>
                 <span className="order-success-summary__value order-success-summary__value--total">
                   {formatCurrency(order.total_amount)}
@@ -329,10 +329,10 @@ export default function OrderSuccess() {
           {/* Buttons redirects */}
           <div className="order-success-card__actions">
             <Link to={ROUTES.ORDERS} className="btn btn--primary order-success-card__btn">
-              View Orders
+              {t('viewOrders')}
             </Link>
             <Link to={ROUTES.HOME} className="btn btn--outline order-success-card__btn">
-              Continue Shopping
+              {t('continueShopping')}
             </Link>
           </div>
         </div>

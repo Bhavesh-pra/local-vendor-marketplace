@@ -27,6 +27,12 @@
   margin: 4px 0 0 0;
 }
 
+.po-prerequisite-note {
+  margin: -8px 0 20px;
+  color: var(--color-text-muted, #5f6b65);
+  font-size: 0.9rem;
+}
+
 /* Card layout */
 .po-card {
   background: var(--color-bg-card);
@@ -116,7 +122,6 @@
 
 .po-select:focus,
 .po-input:focus {
-  outline: none;
   border-color: var(--color-primary);
 }
 
@@ -175,7 +180,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: all var(--transition-fast) ease;
+  transition: color var(--transition-fast) ease, background-color var(--transition-fast) ease, border-color var(--transition-fast) ease, box-shadow var(--transition-fast) ease, transform var(--transition-fast) ease, opacity var(--transition-fast) ease, filter var(--transition-fast) ease;
 }
 
 .po-remove-btn:hover {
@@ -194,7 +199,7 @@
   font-weight: 500;
   border-radius: var(--radius-sm);
   cursor: pointer;
-  transition: all var(--transition-fast) ease;
+  transition: color var(--transition-fast) ease, background-color var(--transition-fast) ease, border-color var(--transition-fast) ease, box-shadow var(--transition-fast) ease, transform var(--transition-fast) ease, opacity var(--transition-fast) ease, filter var(--transition-fast) ease;
   border: none;
 }
 

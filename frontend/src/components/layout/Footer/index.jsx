@@ -1,11 +1,16 @@
 import { Link } from 'react-router-dom';
 import { ROUTES } from '../../../constants/routes.js';
+import { STORE, normalizeExternalUrl } from '../../../config/store.js';
+import { useLanguage } from '../../../context/useLanguage.js';
+import { useStoreProfile } from '../../../context/useStoreProfile.js';
 import './index.css';
 
 /**
  * Footer — minimal brand footer.
  */
 export function Footer() {
+  const { t } = useLanguage();
+  const { profile } = useStoreProfile();
   const year = new Date().getFullYear();
 
   return (
@@ -14,20 +19,36 @@ export function Footer() {
         <div className="footer__brand">
           <span className="footer__logo-icon" aria-hidden="true">🛍</span>
           <div>
-            <p className="footer__brand-name">ShopCart</p>
-            <p className="footer__tagline">Quality products, delivered fast.</p>
+            <p className="footer__brand-name">{profile.storeName || STORE.name}</p>
+            <p className="footer__tagline">{t('storeTagline')}</p>
           </div>
         </div>
 
+        <address className="footer__store-contact">
+          <span>{profile.address}</span>
+          <a href={profile.directionsUrl || STORE.directionsUrl} target="_blank" rel="noreferrer">{t('directions')}</a>
+          {profile.hours && <span>{t('hours')}: {profile.hours}</span>}
+          {profile.phone && <a href={`tel:${profile.phone}`}>Call {profile.phone}</a>}
+          {profile.whatsapp && <a href={`https://wa.me/${profile.whatsapp.replace(/\D/g, '')}`} target="_blank" rel="noreferrer">WhatsApp</a>}
+          {normalizeExternalUrl(profile.instagram) && <a href={normalizeExternalUrl(profile.instagram)} target="_blank" rel="noreferrer">Instagram</a>}
+          {normalizeExternalUrl(profile.linkedIn) && <a href={normalizeExternalUrl(profile.linkedIn)} target="_blank" rel="noreferrer">LinkedIn</a>}
+        </address>
+
         <nav className="footer__nav" aria-label="Footer navigation">
-          <Link to={ROUTES.HOME} className="footer__link">Shop</Link>
-          <Link to={ROUTES.CART} className="footer__link">Cart</Link>
-          <Link to={ROUTES.ORDERS} className="footer__link">Orders</Link>
-          <Link to={ROUTES.LOGIN} className="footer__link">Login</Link>
+          <Link to={ROUTES.HOME} className="footer__link">{t('footerShop')}</Link>
+          <Link to={ROUTES.CART} className="footer__link">{t('cart')}</Link>
+          <Link to={ROUTES.ORDERS} className="footer__link">{t('orders')}</Link>
+          <Link to={ROUTES.LOGIN} className="footer__link">{t('footerLogin')}</Link>
         </nav>
 
+        {(profile.deliveryPolicy || profile.returnsPolicy || profile.supportPolicy) && <section className="footer__policies" aria-label="Store policies">
+          {profile.deliveryPolicy && <div><h2>{t('deliveryPolicy')}</h2><p>{profile.deliveryPolicy}</p></div>}
+          {profile.returnsPolicy && <div><h2>{t('returnsPolicy')}</h2><p>{profile.returnsPolicy}</p></div>}
+          {profile.supportPolicy && <div><h2>{t('supportPolicy')}</h2><p>{profile.supportPolicy}</p></div>}
+        </section>}
+
         <p className="footer__copy">
-          © {year} ShopCart. All rights reserved.
+          © {year} {profile.storeName || STORE.name}. All rights reserved.
         </p>
       </div>
     </footer>

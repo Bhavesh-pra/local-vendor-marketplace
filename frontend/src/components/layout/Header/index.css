@@ -57,6 +57,7 @@
 .header__logo {
   display: flex;
   align-items: center;
+  min-height: var(--touch-target-min);
   gap: 5px;
   flex-shrink: 0;
   text-decoration: none;
@@ -318,8 +319,8 @@
   display: none;
   align-items: center;
   justify-content: center;
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
   border-radius: 10px;
   color: rgba(255, 255, 255, 0.75);
   background: transparent;
@@ -370,12 +371,44 @@
 }
 
 .header__drawer-header {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 44px;
   align-items: center;
-  gap: 5px;
+  gap: 12px;
   margin-bottom: var(--space-8);
   padding-bottom: var(--space-4);
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.header__drawer-brand {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 5px;
+}
+
+.header__drawer-brand .header__logo-text {
+  overflow-wrap: anywhere;
+}
+
+.header__drawer-close {
+  grid-column: 2;
+  grid-row: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--color-border, rgba(255, 255, 255, 0.16));
+  border-radius: 10px;
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+
+.header__drawer-close:focus-visible {
+  outline: 2px solid var(--color-primary, #fbbf24);
+  outline-offset: 2px;
 }
 
 .header__drawer-links {
@@ -565,8 +598,40 @@
   font-size: 13.5px;
 }
 
+.header__bell-empty--error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  color: #8c2d1d;
+}
+
+.header__bell-empty--error button {
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  border: 1px solid currentColor;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.header__bell-error {
+  padding: var(--space-2) var(--space-4);
+  color: #8c2d1d;
+  background: #fff0ee;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
 .header__bell-item {
   display: flex;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
   gap: var(--space-3);
   padding: var(--space-3) var(--space-4);
   cursor: pointer;
@@ -650,3 +715,44 @@
     right: -10px;
   }
 }
+.header__language-select select {
+  min-height: 44px;
+  padding: 0 8px;
+  border: 1px solid var(--color-border, #d8d8d8);
+  border-radius: 8px;
+  background: var(--color-surface, #fff);
+  color: inherit;
+  font: inherit;
+}
+
+.header__drawer-header .header__language-select {
+  margin-left: auto;
+}
+
+/* ShopCart Figma storefront header. */
+.header, .header--scrolled {
+  height: 64px;
+  background: #FFF8F6;
+  border-bottom: 1px solid #E0BFB9;
+  backdrop-filter: none;
+  box-shadow: none;
+}
+.header__logo-text { color: #251816; font-family: 'Instrument Sans', sans-serif; font-size: 18px; font-weight: 600; }
+.header__logo-accent, .header__nav-link::after { background: #96220E; }
+.header__nav-link, .header__action-btn, .header__hamburger { color: #59413C; }
+.header__nav-link:hover, .header__nav-link--active, .header__action-btn:hover,
+.header__profile-btn--active, .header__hamburger:hover { color: #96220E; transform: none; }
+.header__action-btn:hover { background: #FFE9E5; }
+.header__cart-badge { background: #96220E; color: #FFFFFF; }
+.header__profile-dropdown, .header__bell-dropdown, .header__drawer { background: #FFFFFF; border-color: #E0BFB9; color: #251816; }
+.header__profile-username, .header__bell-item-title, .header__dropdown-link,
+.header__drawer-link { color: #251816; }
+.header__profile-welcome, .header__bell-item-msg, .header__bell-item-time { color: #59413C; }
+.header__bell-empty { color: #735c57; }
+.header__bell-item:hover { background-color: #FFF8F6; }
+.header__bell-item--unread { background-color: #FFF8F6; }
+.header__bell-divider { background: #E0BFB9; }
+.header__bell-error { color: #8c2d1d; background: #FFF0EE; }
+.header__profile-role, .header__bell-view-all { color: #96220E; }
+.header__dropdown-link:hover, .header__drawer-link:hover, .header__drawer-link.active { color: #96220E; background: #FFE9E5; }
+.header__language-select select { color: #251816; border-color: #E0BFB9; background: #FFF0EE; }

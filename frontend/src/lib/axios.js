@@ -16,6 +16,7 @@ import { removeItem } from '../utils/storage.js';
 
 /** Module-level token — runtime source of truth. */
 let authToken = null;
+let authTokenGeneration = 0;
 
 /**
  * Update the in-memory auth token.
@@ -23,7 +24,14 @@ let authToken = null;
  * @param {string|null} token
  */
 export function setAuthToken(token) {
-  authToken = token ?? null;
+  const nextToken = token ?? null;
+  if (authToken !== nextToken) authTokenGeneration += 1;
+  authToken = nextToken;
+}
+
+/** Monotonic session identity for safely scoping in-flight service requests. */
+export function getAuthTokenGeneration() {
+  return authTokenGeneration;
 }
 
 /** Configured Axios instance */

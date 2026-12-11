@@ -124,7 +124,7 @@ async function runTests() {
   await db.run('DELETE FROM order_items WHERE order_id >= 9900');
 
   await db.run(
-    'INSERT INTO orders (order_id, user_id, order_number, status, total_amount, payment_status, payment_method, customer_name, customer_email, delivered_at) VALUES (9901, 999, "ORD-9901", "delivered", 1000, "paid", "CARD", "Test User", "test@user.com", ?)',
+    'INSERT INTO orders (order_id, user_id, order_number, status, total_amount, payment_status, payment_method, customer_name, customer_email, delivered_at) VALUES (9901, 999, "ORD-9901", "completed", 1000, "paid", "CARD", "Test User", "test@user.com", ?)',
     [deliveredRecent.toISOString()]
   );
   await db.run(
@@ -132,7 +132,7 @@ async function runTests() {
   );
 
   await db.run(
-    'INSERT INTO orders (order_id, user_id, order_number, status, total_amount, payment_status, payment_method, customer_name, customer_email, delivered_at) VALUES (9902, 999, "ORD-9902", "delivered", 500, "paid", "CARD", "Test User", "test@user.com", ?)',
+    'INSERT INTO orders (order_id, user_id, order_number, status, total_amount, payment_status, payment_method, customer_name, customer_email, delivered_at) VALUES (9902, 999, "ORD-9902", "completed", 500, "paid", "CARD", "Test User", "test@user.com", ?)',
     [deliveredRecent.toISOString()]
   );
   await db.run(
@@ -265,4 +265,5 @@ async function runTests() {
 
 runTests().catch(err => {
   console.error('Unhandled test run error:', err);
+  process.exitCode = 1;
 });

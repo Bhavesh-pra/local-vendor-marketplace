@@ -1,6 +1,5 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { 
-  Activity, 
   RefreshCw, 
   Search, 
   Filter, 
@@ -8,8 +7,6 @@ import {
   AlertTriangle, 
   TrendingUp, 
   TrendingDown, 
-  Percent, 
-  Award,
   Layers
 } from 'lucide-react';
 import { adminService } from '../../../services/adminService.js';
@@ -20,7 +17,7 @@ import { extractErrorMessage } from '../../../utils/extractErrorMessage.js';
 import './index.css';
 
 export default function OperationsMetrics() {
-  useDocumentTitle('Operations & Optimization — ShopCart Admin');
+  useDocumentTitle('Operations & Optimization — Admin');
   const { showToast } = useToast();
 
   const [loading, setLoading] = useState(true);
@@ -33,7 +30,7 @@ export default function OperationsMetrics() {
   const [sortField, setSortField] = useState('inventory_turnover');
   const [sortOrder, setSortOrder] = useState('desc'); // 'asc' | 'desc'
 
-  const fetchMetrics = async () => {
+  const fetchMetrics = useCallback(async () => {
     try {
       setLoading(true);
       setError(null);
@@ -46,11 +43,11 @@ export default function OperationsMetrics() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [showToast]);
 
   useEffect(() => {
     fetchMetrics();
-  }, []);
+  }, [fetchMetrics]);
 
   const handleSort = (field) => {
     if (sortField === field) {
@@ -190,6 +187,7 @@ export default function OperationsMetrics() {
             <input 
               type="text" 
               placeholder="Search SKU or product name..." 
+              aria-label="Search operational metrics by SKU or product name"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="op-search-input min-touch-target"
@@ -203,7 +201,7 @@ export default function OperationsMetrics() {
               value={selectedFlag}
               onChange={(e) => setSelectedFlag(e.target.value)}
               className="op-select-input min-touch-target"
-              aria-label="Filter by Operational Flag"
+              aria-label="Filter products by operational flag"
               id="operational-flag-filter"
             >
               <option value="ALL">All Operational Flags</option>
@@ -220,30 +218,30 @@ export default function OperationsMetrics() {
         <table className="op-table">
           <thead>
             <tr>
-              <th onClick={() => handleSort('sku')} className="sortable">
-                SKU <ArrowUpDown size={13} />
+              <th className="sortable" aria-sort={sortField === 'sku' ? (sortOrder === 'asc' ? 'ascending' : 'descending') : 'none'}>
+                <button type="button" className="op-sort-button" onClick={() => handleSort('sku')}>SKU <ArrowUpDown aria-hidden="true" size={13} /></button>
               </th>
-              <th onClick={() => handleSort('product_name')} className="sortable">
-                Product <ArrowUpDown size={13} />
+              <th className="sortable" aria-sort={sortField === 'product_name' ? (sortOrder === 'asc' ? 'ascending' : 'descending') : 'none'}>
+                <button type="button" className="op-sort-button" onClick={() => handleSort('product_name')}>Product <ArrowUpDown aria-hidden="true" size={13} /></button>
               </th>
               <th className="text-center">Details</th>
-              <th onClick={() => handleSort('current_stock')} className="sortable text-center">
-                Current Stock <ArrowUpDown size={13} />
+              <th className="sortable text-center" aria-sort={sortField === 'current_stock' ? (sortOrder === 'asc' ? 'ascending' : 'descending') : 'none'}>
+                <button type="button" className="op-sort-button" onClick={() => handleSort('current_stock')}>Current Stock <ArrowUpDown aria-hidden="true" size={13} /></button>
               </th>
-              <th onClick={() => handleSort('units_sold_90d')} className="sortable text-center">
-                Sold 90d <ArrowUpDown size={13} />
+              <th className="sortable text-center" aria-sort={sortField === 'units_sold_90d' ? (sortOrder === 'asc' ? 'ascending' : 'descending') : 'none'}>
+                <button type="button" className="op-sort-button" onClick={() => handleSort('units_sold_90d')}>Sold 90d <ArrowUpDown aria-hidden="true" size={13} /></button>
               </th>
-              <th onClick={() => handleSort('average_inventory_90d')} className="sortable text-center">
-                Avg Inv 90d <ArrowUpDown size={13} />
+              <th className="sortable text-center" aria-sort={sortField === 'average_inventory_90d' ? (sortOrder === 'asc' ? 'ascending' : 'descending') : 'none'}>
+                <button type="button" className="op-sort-button" onClick={() => handleSort('average_inventory_90d')}>Avg Inv 90d <ArrowUpDown aria-hidden="true" size={13} /></button>
               </th>
-              <th onClick={() => handleSort('inventory_turnover')} className="sortable text-right">
-                Turnover Ratio <ArrowUpDown size={13} />
+              <th className="sortable text-right" aria-sort={sortField === 'inventory_turnover' ? (sortOrder === 'asc' ? 'ascending' : 'descending') : 'none'}>
+                <button type="button" className="op-sort-button" onClick={() => handleSort('inventory_turnover')}>Turnover Ratio <ArrowUpDown aria-hidden="true" size={13} /></button>
               </th>
-              <th onClick={() => handleSort('return_rate')} className="sortable text-right">
-                Return Rate <ArrowUpDown size={13} />
+              <th className="sortable text-right" aria-sort={sortField === 'return_rate' ? (sortOrder === 'asc' ? 'ascending' : 'descending') : 'none'}>
+                <button type="button" className="op-sort-button" onClick={() => handleSort('return_rate')}>Return Rate <ArrowUpDown aria-hidden="true" size={13} /></button>
               </th>
-              <th onClick={() => handleSort('sell_through_rate')} className="sortable text-right">
-                Sell Through <ArrowUpDown size={13} />
+              <th className="sortable text-right" aria-sort={sortField === 'sell_through_rate' ? (sortOrder === 'asc' ? 'ascending' : 'descending') : 'none'}>
+                <button type="button" className="op-sort-button" onClick={() => handleSort('sell_through_rate')}>Sell Through <ArrowUpDown aria-hidden="true" size={13} /></button>
               </th>
               <th className="text-center">Flags</th>
             </tr>

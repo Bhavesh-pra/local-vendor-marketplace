@@ -4,6 +4,7 @@ import { ImageWithFallback } from '../../../../components/ui/ImageWithFallback/i
 import { CheckoutTrustBar } from '../CheckoutTrustBar.jsx';
 import { Button } from '../../../../components/ui/Button/index.jsx';
 import './index.css';
+import { useLanguage } from '../../../../context/useLanguage.js';
 
 /**
  * OrderSummary — read-only display of products being ordered, subtotal, savings, shipping, and total.
@@ -15,23 +16,25 @@ import './index.css';
  * @param {object|null} appliedCoupon Applied coupon details
  */
 export function OrderSummary({ items, summary, submitting, isValid, appliedCoupon }) {
+  const { t } = useLanguage();
   const mrpSubtotal = summary.original_price;
   const sellingSubtotal = summary.subtotal;
   const totalSavings = summary.discount_amount;
   const shipping = summary.shipping_fee;
+  const unDiscountedDeliveryFee = summary.delivery_fee_before_discount ?? shipping;
   const discountAmount = summary.coupon_savings;
   const total = summary.final_total;
 
-  let buttonText = 'Place Order';
+  let buttonText = t('placeOrder');
   if (submitting) {
-    buttonText = 'Processing...';
+    buttonText = t('processingOrder');
   } else if (!isValid) {
-    buttonText = 'Complete Required Fields';
+    buttonText = t('completeRequiredFields');
   }
 
   return (
     <div className="order-summary">
-      <h2 className="order-summary__title">Your Order</h2>
+      <h2 className="order-summary__title">{t('yourOrder')}</h2>
 
       {/* Items list */}
       <ul className="order-summary__list">
@@ -54,7 +57,7 @@ export function OrderSummary({ items, summary, submitting, isValid, appliedCoupo
                     {item.product_name}
                   </span>
                   <div className="order-summary__item-meta">
-                    <span className="order-summary__item-qty">Qty: {item.quantity}</span>
+                    <span className="order-summary__item-qty">{t('quantityLabel').replace('{count}', item.quantity)}</span>
                     {hasVariants && (
                       <span className="order-summary__item-variants">
                         ({[item.size, item.color].filter(Boolean).join(' / ')})
@@ -73,14 +76,14 @@ export function OrderSummary({ items, summary, submitting, isValid, appliedCoupo
       <div className="order-summary__breakdown">
         {/* Items Total (MRP) */}
         <div className="order-summary__row">
-          <span className="order-summary__label">Original Price (MRP)</span>
+          <span className="order-summary__label">{t('originalPrice')}</span>
           <span className="order-summary__value">{formatCurrency(mrpSubtotal)}</span>
         </div>
 
         {/* Product Discount (Retail markdown) */}
         {totalSavings > 0 && (
           <div className="order-summary__row order-summary__row--savings">
-            <span className="order-summary__label">Product Discount</span>
+            <span className="order-summary__label">{t('productDiscount')}</span>
             <span className="order-summary__value order-summary__value--savings">
               -{formatCurrency(totalSavings)}
             </span>
@@ -89,27 +92,47 @@ export function OrderSummary({ items, summary, submitting, isValid, appliedCoupo
 
         {/* Subtotal */}
         <div className="order-summary__row">
-          <span className="order-summary__label">Subtotal</span>
+          <span className="order-summary__label">{t('subtotalLabel')}</span>
           <span className="order-summary__value">{formatCurrency(sellingSubtotal)}</span>
         </div>
 
-        {/* Shipping */}
+        {summary.delivery_distance_km != null && (
+          <div className="order-summary__row">
+            <span className="order-summary__label">{t('roadDistance')}</span>
+            <span className="order-summary__value">{Number(summary.delivery_distance_km).toFixed(2)} km</span>
+          </div>
+        )}
+
+        {/* Delivery or pickup */}
         <div className="order-summary__row">
-          <span className="order-summary__label">Shipping</span>
+          <span className="order-summary__label">{summary.fulfillment_method === 'pickup' ? t('storePickupLabel') : t('deliveryFeeBeforeDiscount')}</span>
           <span className="order-summary__value">
-            {shipping === 0 ? (
-              <span className="order-summary__free">FREE</span>
+            {(summary.fulfillment_method === 'pickup' ? shipping : unDiscountedDeliveryFee) === 0 ? (
+              <span className="order-summary__free">{t('freeLabel')}</span>
             ) : (
-              formatCurrency(shipping)
+              formatCurrency(summary.fulfillment_method === 'pickup' ? shipping : unDiscountedDeliveryFee)
             )}
           </span>
         </div>
+
+        {summary.delivery_discount_amount > 0 && (
+          <>
+            <div className="order-summary__row order-summary__row--savings">
+              <span className="order-summary__label">{t('basketDeliveryDiscount')}</span>
+              <span className="order-summary__value order-summary__value--savings">−{formatCurrency(summary.delivery_discount_amount)}</span>
+            </div>
+            <div className="order-summary__row">
+              <span className="order-summary__label">{t('deliveryFeeAfterDiscount')}</span>
+              <span className="order-summary__value">{formatCurrency(shipping)}</span>
+            </div>
+          </>
+        )}
 
         {/* Coupon Savings */}
         {discountAmount > 0 && (
           <div className="order-summary__row order-summary__row--coupon">
             <span className="order-summary__label">
-              Coupon ({appliedCoupon?.coupon_code})
+              {t('couponCodeLabel')} ({appliedCoupon?.coupon_code})
             </span>
             <span className="order-summary__value order-summary__value--savings">
               -{formatCurrency(discountAmount)}
@@ -121,7 +144,7 @@ export function OrderSummary({ items, summary, submitting, isValid, appliedCoupo
 
         {/* Grand Total */}
         <div className="order-summary__row order-summary__row--total">
-          <span className="order-summary__label order-summary__label--total">Grand Total</span>
+          <span className="order-summary__label order-summary__label--total">{t('grandTotal')}</span>
           <span className="order-summary__value order-summary__value--total">
             {formatCurrency(total)}
           </span>
@@ -136,7 +159,7 @@ export function OrderSummary({ items, summary, submitting, isValid, appliedCoupo
         size="lg"
         className="order-summary__submit-btn"
         loading={submitting}
-        disabled={!isValid || submitting}
+        disabled={!isValid || submitting || summary.pricing_ready === false}
       >
         <span className="order-summary__submit-btn-content">
           {!submitting && <Lock size={16} className="order-summary__lock-icon" />}

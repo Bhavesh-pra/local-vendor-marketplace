@@ -7,6 +7,27 @@ const sqlite3 = require('sqlite3');
 
 const TEST_SECRET = 'auth-regression-test-secret-with-at-least-32-characters';
 
+async function waitForServerReady(timeoutMs = 20000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try {
+      const statusCode = await new Promise((resolve, reject) => {
+        const request = http.get({ hostname: '127.0.0.1', port: 3998, path: '/api/health' }, (response) => {
+          response.resume();
+          resolve(response.statusCode);
+        });
+        request.setTimeout(1000, () => request.destroy(new Error('Health check timed out')));
+        request.on('error', reject);
+      });
+      if (statusCode === 200) return;
+    } catch {
+      // The app may still be opening the test database or initializing schema.
+    }
+    await new Promise(resolve => setTimeout(resolve, 150));
+  }
+  throw new Error('Authorization test server did not become healthy within 20 seconds');
+}
+
 async function runTests() {
   console.log('Starting Authorization Regression & Isolation Tests...');
 
@@ -32,8 +53,8 @@ async function runTests() {
   // Start the server
   require('../index');
 
-  // Give the server 1.5 seconds to initialize
-  await new Promise(resolve => setTimeout(resolve, 1500));
+  // Wait for database/schema setup to finish instead of assuming startup time.
+  await waitForServerReady();
 
   const failures = [];
   const expect = (condition, message) => {

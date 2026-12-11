@@ -1,17 +1,18 @@
-import { useState } from 'react';
-import { ChevronDown, SlidersHorizontal, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ArrowDownUp, ChevronDown, SlidersHorizontal, X } from 'lucide-react';
+import { useLanguage } from '../../../context/useLanguage.js';
 import './index.css';
 
 const PRICE_OPTIONS = [
-  { label: 'Under ₹500',       value: 'under500' },
-  { label: '₹500 – ₹2,000',    value: '500-2000' },
-  { label: '₹2,000 – ₹5,000',  value: '2000-5000' },
-  { label: '₹5,000+',          value: '5000+' },
+  { labelKey: 'under500', value: 'under500' },
+  { labelKey: 'range5002000', value: '500-2000' },
+  { labelKey: 'range20005000', value: '2000-5000' },
+  { labelKey: 'over5000', value: '5000+' },
 ];
 
 const RATING_OPTIONS = [
-  { label: '4★ & above', value: 4 },
-  { label: '3★ & above', value: 3 },
+  { labelKey: 'rating4', value: 4 },
+  { labelKey: 'rating3', value: 3 },
 ];
 
 export function FilterSidebar({
@@ -25,6 +26,7 @@ export function FilterSidebar({
   onClearAll,
   isOpen,
   onClose,
+  onOpenSort,
   
   // Category & Brand Facets
   categories = [],
@@ -34,7 +36,14 @@ export function FilterSidebar({
   activeBrand = '',
   onBrandChange,
   loadingFacets = false,
+  searchActive = false,
+  searchProducts = [],
 }) {
+  const { t, tCategory } = useLanguage();
+  const sidebarRef = useRef(null);
+  const wasOpenRef = useRef(false);
+  const returnFocusRef = useRef(null);
+  const onCloseRef = useRef(onClose);
   const [openSections, setOpenSections] = useState({
     categories: true,
     brands: true,
@@ -57,6 +66,70 @@ export function FilterSidebar({
 
   const hasFilters = activeCount > 0;
 
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  useEffect(() => {
+    let focusTimer;
+    if (!isOpen) {
+      if (wasOpenRef.current) {
+        focusTimer = window.setTimeout(() => returnFocusRef.current?.focus(), 0);
+      }
+      wasOpenRef.current = false;
+      return () => window.clearTimeout(focusTimer);
+    }
+
+    if (!wasOpenRef.current) returnFocusRef.current = document.activeElement;
+    wasOpenRef.current = true;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    focusTimer = window.setTimeout(() => sidebarRef.current?.querySelector('.filter-sidebar__mobile-close')?.focus(), 0);
+
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        onCloseRef.current?.();
+        return;
+      }
+      if (event.key !== 'Tab') return;
+      const focusable = Array.from(sidebarRef.current?.querySelectorAll(
+        'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+      ) || []).filter((element) => element.getClientRects().length > 0 && getComputedStyle(element).visibility !== 'hidden');
+      if (focusable.length === 0) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (!sidebarRef.current?.contains(document.activeElement)) {
+        event.preventDefault();
+        first.focus();
+      } else if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.clearTimeout(focusTimer);
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isOpen]);
+  const priceMatches = (range, price) => {
+    if (range === 'under500') return price < 500;
+    if (range === '500-2000') return price >= 500 && price < 2000;
+    if (range === '2000-5000') return price >= 2000 && price < 5000;
+    return price >= 5000;
+  };
+  const visiblePriceOptions = searchActive
+    ? PRICE_OPTIONS.filter((option) => option.value === priceRange || searchProducts.some((product) => priceMatches(option.value, Number(product.selling_price || 0))))
+    : PRICE_OPTIONS;
+  const visibleRatingOptions = searchActive
+    ? RATING_OPTIONS.filter((option) => option.value === minRating || searchProducts.some((product) => Number(product.average_rating || 0) >= option.value))
+    : RATING_OPTIONS;
+
   const handleCategoryClick = (slug) => {
     onCategoryChange(activeCategory === slug ? 'all' : slug);
   };
@@ -75,49 +148,67 @@ export function FilterSidebar({
       />
 
       <aside
+        id="mobile-filter-drawer"
+        ref={sidebarRef}
         className={`filter-sidebar ${isOpen ? 'filter-sidebar--open' : ''} ${desktopVisible ? '' : 'filter-sidebar--desktop-hidden'}`}
-        aria-label="Product filters"
+        role={isOpen ? 'dialog' : undefined}
+        aria-modal={isOpen ? 'true' : undefined}
+        aria-label={t('filters')}
       >
         {/* Header */}
         <div className="filter-sidebar__header">
           <div className="filter-sidebar__title-row">
             <SlidersHorizontal size={15} aria-hidden="true" />
-            <span className="filter-sidebar__title">Filters</span>
+            <span className="filter-sidebar__title">{t('filters')}</span>
             {activeCount > 0 && (
               <span className="filter-sidebar__count-badge">{activeCount}</span>
             )}
           </div>
           <div className="filter-sidebar__header-actions">
+            {isOpen && onOpenSort && (
+              <button
+                type="button"
+                className="filter-sidebar__mobile-sort"
+                onClick={onOpenSort}
+                aria-label={t('sortBy')}
+              >
+                <ArrowDownUp size={16} aria-hidden="true" />
+                <span>{t('sortBy')}</span>
+              </button>
+            )}
             {hasFilters && (
               <button
                 type="button"
                 className="filter-sidebar__clear-btn"
                 onClick={onClearAll}
               >
-                Clear all
+                {t('clearAll')}
               </button>
             )}
             {/* Mobile close */}
-            <button
-              type="button"
-              className="filter-sidebar__mobile-close"
-              onClick={onClose}
-              aria-label="Close filters"
-            >
-              <X size={18} />
-            </button>
+            {isOpen && (
+              <button
+                type="button"
+                className="filter-sidebar__mobile-close"
+                onClick={onClose}
+                aria-label={t('closeFilters')}
+                autoFocus
+              >
+                <X size={18} aria-hidden="true" />
+              </button>
+            )}
           </div>
         </div>
 
         {/* ── Category Section ── */}
-        <div className="filter-sidebar__section">
+        {(categories.length > 0 || activeCategory !== 'all') && <div className="filter-sidebar__section">
           <button
             type="button"
             className="filter-sidebar__section-header"
             onClick={() => toggleSection('categories')}
             aria-expanded={openSections.categories}
           >
-            <span>Category</span>
+            <span>{t('category')}</span>
             <ChevronDown
               size={14}
               className={`filter-sidebar__chevron ${openSections.categories ? 'filter-sidebar__chevron--open' : ''}`}
@@ -134,7 +225,7 @@ export function FilterSidebar({
                     checked={activeCategory === 'all'}
                     onChange={() => onCategoryChange('all')}
                   />
-                  <span className="filter-sidebar__option-label">All Categories</span>
+                  <span className="filter-sidebar__option-label">{t('allCategories')}</span>
                 </label>
               </li>
               {categories.map((cat) => (
@@ -147,23 +238,23 @@ export function FilterSidebar({
                       checked={activeCategory === cat.slug}
                       onChange={() => handleCategoryClick(cat.slug)}
                     />
-                    <span className="filter-sidebar__option-label">{cat.name}</span>
+                    <span className="filter-sidebar__option-label">{tCategory(cat.name, cat.slug)}</span>
                   </label>
                 </li>
               ))}
             </ul>
           )}
-        </div>
+        </div>}
 
         {/* ── Brand Section ── */}
-        <div className="filter-sidebar__section">
+        {(loadingFacets || brands.length > 0 || activeBrand) && <div className="filter-sidebar__section">
           <button
             type="button"
             className="filter-sidebar__section-header"
             onClick={() => toggleSection('brands')}
             aria-expanded={openSections.brands}
           >
-            <span>Brand</span>
+            <span>{t('brand')}</span>
             <ChevronDown
               size={14}
               className={`filter-sidebar__chevron ${openSections.brands ? 'filter-sidebar__chevron--open' : ''}`}
@@ -172,7 +263,7 @@ export function FilterSidebar({
           {openSections.brands && (
             <>
               {loadingFacets ? (
-                <div className="filter-sidebar__skeleton-wrapper" aria-label="Loading brands">
+                <div className="filter-sidebar__skeleton-wrapper" aria-label={t('loadingBrands')}>
                   <div className="filter-sidebar__skeleton-line shimmer" style={{ width: '85%', height: '14px', margin: '8px 0' }} />
                   <div className="filter-sidebar__skeleton-line shimmer" style={{ width: '65%', height: '14px', margin: '8px 0' }} />
                   <div className="filter-sidebar__skeleton-line shimmer" style={{ width: '75%', height: '14px', margin: '8px 0' }} />
@@ -202,17 +293,17 @@ export function FilterSidebar({
               )}
             </>
           )}
-        </div>
+        </div>}
 
         {/* ── Price Section ── */}
-        <div className="filter-sidebar__section">
+        {(visiblePriceOptions.length > 0 || priceRange) && <div className="filter-sidebar__section">
           <button
             type="button"
             className="filter-sidebar__section-header"
             onClick={() => toggleSection('price')}
             aria-expanded={openSections.price}
           >
-            <span>Price</span>
+            <span>{t('price')}</span>
             <ChevronDown
               size={14}
               className={`filter-sidebar__chevron ${openSections.price ? 'filter-sidebar__chevron--open' : ''}`}
@@ -220,7 +311,7 @@ export function FilterSidebar({
           </button>
           {openSections.price && (
             <ul className="filter-sidebar__option-list">
-              {PRICE_OPTIONS.map((opt) => (
+              {visiblePriceOptions.map((opt) => (
                 <li key={opt.value}>
                   <label className="filter-sidebar__option">
                     <input
@@ -232,23 +323,23 @@ export function FilterSidebar({
                         onPriceRangeChange(priceRange === opt.value ? null : opt.value)
                       }
                     />
-                    <span className="filter-sidebar__option-label">{opt.label}</span>
+                    <span className="filter-sidebar__option-label">{t(opt.labelKey)}</span>
                   </label>
                 </li>
               ))}
             </ul>
           )}
-        </div>
+        </div>}
 
         {/* ── Rating Section ── */}
-        <div className="filter-sidebar__section">
+        {(visibleRatingOptions.length > 0 || minRating != null) && <div className="filter-sidebar__section">
           <button
             type="button"
             className="filter-sidebar__section-header"
             onClick={() => toggleSection('rating')}
             aria-expanded={openSections.rating}
           >
-            <span>Rating</span>
+            <span>{t('rating')}</span>
             <ChevronDown
               size={14}
               className={`filter-sidebar__chevron ${openSections.rating ? 'filter-sidebar__chevron--open' : ''}`}
@@ -256,7 +347,7 @@ export function FilterSidebar({
           </button>
           {openSections.rating && (
             <ul className="filter-sidebar__option-list">
-              {RATING_OPTIONS.map((opt) => (
+              {visibleRatingOptions.map((opt) => (
                 <li key={opt.value}>
                   <label className="filter-sidebar__option">
                     <input
@@ -268,13 +359,13 @@ export function FilterSidebar({
                         onRatingChange(minRating === opt.value ? null : opt.value)
                       }
                     />
-                    <span className="filter-sidebar__option-label">{opt.label}</span>
+                    <span className="filter-sidebar__option-label">{t(opt.labelKey)}</span>
                   </label>
                 </li>
               ))}
             </ul>
           )}
-        </div>
+        </div>}
 
         {/* ── Availability Section ── */}
         <div className="filter-sidebar__section">
@@ -284,7 +375,7 @@ export function FilterSidebar({
             onClick={() => toggleSection('availability')}
             aria-expanded={openSections.availability}
           >
-            <span>Availability</span>
+            <span>{t('availability')}</span>
             <ChevronDown
               size={14}
               className={`filter-sidebar__chevron ${openSections.availability ? 'filter-sidebar__chevron--open' : ''}`}
@@ -300,7 +391,7 @@ export function FilterSidebar({
                     checked={inStock}
                     onChange={(e) => onInStockChange(e.target.checked)}
                   />
-                  <span className="filter-sidebar__option-label">In Stock Only</span>
+                  <span className="filter-sidebar__option-label">{t('inStockOnly')}</span>
                 </label>
               </li>
             </ul>
@@ -315,7 +406,7 @@ export function FilterSidebar({
               className="filter-sidebar__clear-all-btn"
               onClick={onClearAll}
             >
-              Clear All Filters
+              {t('clearFilters')}
             </button>
           </div>
         )}

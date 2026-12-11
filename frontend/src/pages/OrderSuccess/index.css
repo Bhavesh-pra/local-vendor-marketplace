@@ -163,7 +163,7 @@
   align-items: center;
   justify-content: center;
   font-size: var(--font-size-sm);
-  transition: all var(--duration-fast);
+  transition: color var(--duration-fast), background-color var(--duration-fast), border-color var(--duration-fast), box-shadow var(--duration-fast), transform var(--duration-fast), opacity var(--duration-fast), filter var(--duration-fast);
 }
 
 .order-timeline__step--active .order-timeline__step-icon {

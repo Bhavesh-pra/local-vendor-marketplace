@@ -1,4 +1,4 @@
-import { useCartContext } from '../context/CartContext.jsx';
+import { useCartContext } from '../context/useCartContext.js';
 
 /**
  * Convenience hook — subscribes to CartContext.

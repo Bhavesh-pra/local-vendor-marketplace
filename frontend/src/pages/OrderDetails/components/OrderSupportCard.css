@@ -1,111 +1,56 @@
 .order-support-card {
-  background: var(--color-surface-raised, #16181f);
-  border: 1px solid var(--color-border-subtle, #2d3139);
-  border-radius: var(--radius-xl);
-  padding: var(--space-5) var(--space-6);
   width: 100%;
+  padding: var(--space-5) var(--space-6);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-xl);
+  background: var(--color-surface-raised);
 }
 
 .order-support-card__title {
+  margin: 0 0 var(--space-1);
+  color: var(--color-text-heading);
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-bold);
-  color: var(--color-text-heading);
-  margin: 0 0 var(--space-1) 0;
 }
 
 .order-support-card__subtitle {
+  margin: 0 0 var(--space-4);
+  color: var(--color-text-muted);
   font-size: var(--font-size-xs);
-  color: var(--color-text-muted);
-  margin: 0 0 var(--space-4) 0;
 }
 
-.order-support-card__email-wrap {
+.order-support-card__phone {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
-  background: var(--color-surface-base, #111317);
-  border: 1px solid var(--color-border-subtle, #2d3139);
-  border-radius: var(--radius-lg);
-  padding: var(--space-2) var(--space-4);
-  margin-bottom: var(--space-5);
-}
-
-.order-support-card__icon-mail {
-  color: var(--color-brand-primary, #6366f1);
-  flex-shrink: 0;
-}
-
-.order-support-card__email {
-  font-size: var(--font-size-sm);
-  color: var(--color-text-heading);
-  text-decoration: none;
-  font-weight: var(--font-weight-medium);
-  flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.order-support-card__email:hover {
-  text-decoration: underline;
-  color: var(--color-brand-primary, #6366f1);
-}
-
-.order-support-card__copy-btn {
-  background: transparent;
-  border: none;
-  color: var(--color-text-muted);
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: var(--space-1);
-  border-radius: 4px;
-  transition: all var(--duration-fast);
-}
-
-.order-support-card__copy-btn:hover {
-  color: var(--color-text-heading);
-  background: rgba(255, 255, 255, 0.05);
-}
-
-.order-support-card__actions {
-  display: flex;
-  flex-direction: column;
   gap: var(--space-3);
+  min-height: 48px;
+  margin-bottom: var(--space-4);
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-base);
+  color: var(--color-text-heading);
+  font-weight: var(--font-weight-semibold);
+  text-decoration: none;
+}
+
+.order-support-card__phone svg { color: var(--color-brand-secondary); flex-shrink: 0; }
+.order-support-card__phone:hover { border-color: var(--color-border-strong); }
+
+.order-support-card__unavailable {
+  margin: 0;
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-elevated);
+  color: var(--color-text-muted);
+  line-height: var(--line-height-base);
 }
 
 .order-support-card__btn-contact {
-  width: 100%;
-  height: 40px;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-weight: var(--font-weight-semibold);
-  font-size: var(--font-size-sm);
+  width: 100%;
+  min-height: 48px;
   text-decoration: none;
-}
-
-.order-support-card__btn-faq {
-  width: 100%;
-  height: 40px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-2);
-  font-weight: var(--font-weight-semibold);
-  font-size: var(--font-size-sm);
-  opacity: 0.55;
-  cursor: not-allowed;
-}
-
-@media (max-width: 767px) {
-  .order-support-card__btn-contact,
-  .order-support-card__btn-faq {
-    height: 44px;
-  }
-  .order-support-card__copy-btn {
-    padding: 12px;
-    margin: -8px;
-  }
 }

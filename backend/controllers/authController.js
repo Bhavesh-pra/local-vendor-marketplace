@@ -158,6 +158,57 @@ const createAuthController = (database) => {
         logger.error('LOGOUT_ERROR', { error: err.message });
         return response.status(500).json({ error: 'Internal server error. Please try again.' });
       }
+    },
+
+    changePassword: async (request, response) => {
+      const { currentPassword, newPassword } = request.body || {};
+      if (typeof currentPassword !== 'string' || !currentPassword ||
+          typeof newPassword !== 'string' || newPassword.length < 12 || newPassword.length > 128) {
+        return response.status(400).json({ error: 'Current password and a new password of 12 to 128 characters are required' });
+      }
+
+      let transactionStarted = false;
+      try {
+        await database.run('BEGIN TRANSACTION');
+        transactionStarted = true;
+
+        const user = await database.get(
+          'SELECT user_id, password_hash, status FROM users WHERE user_id = ?',
+          [request.userId]
+        );
+        if (!user || user.status !== 'active') {
+          await database.run('ROLLBACK');
+          transactionStarted = false;
+          return response.status(401).json({ error: 'Invalid or inactive account' });
+        }
+
+        if (!await bcrypt.compare(currentPassword, user.password_hash)) {
+          await database.run('ROLLBACK');
+          transactionStarted = false;
+          return response.status(403).json({ error: 'Current password is incorrect' });
+        }
+
+        if (await bcrypt.compare(newPassword, user.password_hash)) {
+          await database.run('ROLLBACK');
+          transactionStarted = false;
+          return response.status(400).json({ error: 'Choose a password you have not used before' });
+        }
+
+        const passwordHash = await bcrypt.hash(newPassword, 12);
+        await database.run('UPDATE users SET password_hash = ? WHERE user_id = ?', [passwordHash, request.userId]);
+        await sessionService.revokeAllUserSessions(request.userId);
+        await database.run('COMMIT');
+        transactionStarted = false;
+
+        logger.info('PASSWORD_CHANGED', { userId: request.userId });
+        return response.status(200).json({ message: 'Password changed. Please sign in again.' });
+      } catch (err) {
+        if (transactionStarted) {
+          try { await database.run('ROLLBACK'); } catch { /* The database adapter may already have rolled back. */ }
+        }
+        logger.error('PASSWORD_CHANGE_ERROR', { userId: request.userId, error: err.message });
+        return response.status(500).json({ error: 'Unable to change password. Please try again.' });
+      }
     }
   };
 };

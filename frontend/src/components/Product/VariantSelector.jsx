@@ -1,5 +1,5 @@
-import React from 'react';
 import './VariantSelector.css';
+import { useLanguage } from '../../context/useLanguage.js';
 
 export default function VariantSelector({
   variants = [],
@@ -8,6 +8,7 @@ export default function VariantSelector({
   onSelectColor,
   onSelectSize
 }) {
+  const { t } = useLanguage();
   if (variants.length <= 1 && !variants[0]?.size && (!variants[0]?.color || variants[0]?.color === 'Default')) {
     return null; // No options to select
   }
@@ -30,8 +31,8 @@ export default function VariantSelector({
     <div className="variant-selector-wrapper">
       {colors.length > 1 && (
         <div className="variant-group">
-          <label className="variant-group-label">Color: <span className="selected-val">{selectedColor}</span></label>
-          <div className="variant-options">
+          <label className="variant-group-label">{t('color')}: <span className="selected-val">{selectedColor}</span></label>
+          <div className="variant-options" role="group" aria-label={`${t('color')}: ${selectedColor}`}>
             {colors.map((color) => {
               const matchesColor = checkCombinationState(color, selectedSize);
               const isSelected = selectedColor === color;
@@ -41,11 +42,13 @@ export default function VariantSelector({
                   key={color}
                   type="button"
                   className={`variant-pill color-pill ${isSelected ? 'active' : ''} ${matchesColor === 'unavailable' ? 'disabled' : ''}`}
+                  aria-pressed={isSelected}
+                  disabled={matchesColor === 'unavailable'}
                   onClick={() => onSelectColor(color)}
                 >
                   <span className="color-dot" style={{ backgroundColor: color.toLowerCase() }} />
                   {color}
-                  {matchesColor === 'outofstock' && <span className="pill-sub"> (Out of Stock)</span>}
+                  {matchesColor === 'outofstock' && <span className="pill-sub"> ({t('outOfStockLabel')})</span>}
                 </button>
               );
             })}
@@ -55,8 +58,8 @@ export default function VariantSelector({
 
       {sizes.length > 0 && (
         <div className="variant-group">
-          <label className="variant-group-label">Size: <span className="selected-val">{selectedSize}</span></label>
-          <div className="variant-options">
+          <label className="variant-group-label">{t('size')}: <span className="selected-val">{selectedSize}</span></label>
+          <div className="variant-options" role="group" aria-label={`${t('size')}: ${selectedSize}`}>
             {sizes.map((size) => {
               const state = checkCombinationState(selectedColor, size);
               const isSelected = selectedSize === size;
@@ -66,6 +69,7 @@ export default function VariantSelector({
                   key={size}
                   type="button"
                   className={`variant-pill size-pill ${isSelected ? 'active' : ''} ${state === 'unavailable' ? 'disabled' : ''} ${state === 'outofstock' ? 'out-of-stock' : ''}`}
+                  aria-pressed={isSelected}
                   disabled={state === 'unavailable'}
                   onClick={() => onSelectSize(size)}
                 >

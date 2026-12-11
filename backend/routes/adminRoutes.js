@@ -21,8 +21,16 @@ const productGuard = [authenticateHeader, (req, res, next) => {
 const createAdminRoutes = (adminController) => {
   const router = express.Router();
 
+  router.get('/store/profile', adminController.getStoreProfile);
+  router.get('/admin/store/profile', ...adminGuard, adminController.getStoreProfile);
+  router.put('/admin/store/profile', ...adminGuard, adminController.updateStoreProfile);
+
   // ─── Dashboard ──────────────────────────────────────────────────────────
   router.get('/admin/dashboard', ...adminGuard, adminController.getDashboardStats);
+
+  // ─── Checkout settings ──────────────────────────────────────────────────
+  router.get('/admin/checkout-settings', ...adminGuard, adminController.getCheckoutSettings);
+  router.put('/admin/checkout-settings', ...adminGuard, adminController.updateCheckoutSettings);
 
   // ─── Analytics ──────────────────────────────────────────────────────────
   router.get('/admin/analytics', ...adminGuard, adminController.getAnalytics);
@@ -40,6 +48,8 @@ const createAdminRoutes = (adminController) => {
 
   // ─── Inventory Analytics, Auditing & Alerts ─────────────────────────────
   router.get('/admin/inventory',         ...adminGuard, adminController.getInventory);
+  router.post('/admin/catalog/import/preview', ...adminGuard, adminController.previewCatalogImport);
+  router.post('/admin/catalog/import/apply', ...adminGuard, adminController.applyCatalogImport);
   router.post('/admin/inventory/adjust', ...adminGuard, adminController.adjustInventory);
   router.get('/admin/inventory/value',   ...adminGuard, adminController.getInventoryValue);
   router.get('/admin/inventory/history/:variant_id', ...adminGuard, adminController.getInventoryHistoryByVariant);

@@ -7,6 +7,7 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  min-height: 44px;
   background: rgba(255, 255, 255, 0.04);
   border: 1px solid var(--border-color, #2d3139);
   color: var(--text-main, #ffffff);
@@ -15,7 +16,9 @@
   font-weight: 600;
   border-radius: 6px;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition:
+    background-color 0.2s ease,
+    border-color 0.2s ease;
 }
 
 .share-btn:hover {
@@ -44,6 +47,10 @@
   animation: tooltipFade 0.2s ease forwards;
 }
 
+.share-tooltip--error {
+  background: #b42318;
+}
+
 .share-tooltip::after {
   content: '';
   position: absolute;
@@ -53,6 +60,10 @@
   border-width: 5px;
   border-style: solid;
   border-color: var(--accent-color, #a855f7) transparent transparent transparent;
+}
+
+.share-tooltip--error::after {
+  border-top-color: #b42318;
 }
 
 @keyframes tooltipFade {

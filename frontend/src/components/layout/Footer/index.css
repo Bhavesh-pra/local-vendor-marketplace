@@ -75,3 +75,30 @@
 @media (max-width: 639px) {
   .footer__copy { text-align: left; }
 }
+.footer__store-contact {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+  margin: 16px 0;
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+  font-style: normal;
+}
+
+.footer__store-contact a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch-target-min);
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.footer__store-contact a:hover,
+.footer__store-contact a:focus-visible {
+  color: var(--color-text);
+}
+.footer__policies { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 18px; }
+.footer__policies h2 { margin: 0 0 6px; color: var(--color-text-heading); font-size: var(--font-size-sm); }
+.footer__policies p { margin: 0; color: var(--color-text-muted); font-size: var(--font-size-xs); line-height: 1.55; overflow-wrap: anywhere; white-space: pre-line; }

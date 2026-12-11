@@ -5,6 +5,10 @@ const { requireAdmin } = require('../middleware/requireAdmin');
 const createUdhariRoutes = (controller) => {
   const router = express.Router();
   const guard = [authenticateHeader, requireAdmin];
+  router.get('/udhari/me', authenticateHeader, controller.getMine);
+  router.post('/udhari/request', authenticateHeader, controller.requestCredit);
+  router.get('/admin/udhari/requests', ...guard, controller.getRequests);
+  router.patch('/admin/udhari/requests/:id', ...guard, controller.reviewRequest);
   router.get('/admin/udhari/customers', ...guard, controller.getCustomers);
   router.get('/admin/udhari/accounts', ...guard, controller.getAccounts);
   router.post('/admin/udhari/customers', ...guard, controller.createCustomer);

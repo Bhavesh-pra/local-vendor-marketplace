@@ -15,8 +15,35 @@
   color: var(--color-text-body, #d1d5db);
 }
 
-.review-form-ineligible pText {
+.review-form-ineligible p {
   font-weight: var(--font-weight-semibold, 600);
+}
+
+.review-form-ineligible--error {
+  border-color: var(--color-border-warning, #f59e0b);
+}
+
+.review-form__retry {
+  min-height: 44px;
+  margin-top: var(--space-3);
+  padding: 0 var(--space-4);
+  border: 1px solid var(--color-border-default, #2d3139);
+  border-radius: var(--radius-md, 6px);
+  background: var(--color-surface-raised, #16181f);
+  color: var(--color-text-heading, #ffffff);
+  font: inherit;
+  font-weight: var(--font-weight-semibold, 600);
+  cursor: pointer;
+}
+
+.review-form__retry:focus-visible {
+  outline: 2px solid var(--color-brand-primary, #6366f1);
+  outline-offset: 2px;
+}
+
+.review-form__retry:disabled {
+  cursor: wait;
+  opacity: 0.7;
 }
 
 .review-form-ineligible__subtext {
@@ -38,7 +65,6 @@
 }
 
 .review-form__select:focus {
-  outline: none;
   border-color: var(--color-brand-primary, #6366f1);
 }
 
@@ -61,7 +87,10 @@
   color: var(--color-text-body, #d1d5db);
   cursor: pointer;
   height: 44px;
-  transition: all var(--duration-fast) var(--easing-out);
+  transition:
+    background-color var(--duration-fast) var(--easing-out),
+    border-color var(--duration-fast) var(--easing-out),
+    color var(--duration-fast) var(--easing-out);
 }
 
 .review-form__file-label:hover {

@@ -30,11 +30,11 @@
 
 /* Sticky Active State Styles */
 .discovery-bar__sticky-row-wrapper--sticky {
-  background: rgba(10, 15, 25, 0.88);
+  background: #FFF8F6;
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+  border-bottom: 1px solid #E0BFB9;
+  box-shadow: none;
 }
 
 /* Discovery Bar Container aligns content horizontally with Hero and Header */
@@ -94,11 +94,17 @@
   border-radius: var(--radius-xl); /* 16px */
   color: var(--color-text-heading);
   font-size: var(--font-size-base);
-  outline: none;
   transition:
     border-color var(--duration-fast) var(--easing-out),
     box-shadow   var(--duration-fast) var(--easing-out),
     background-color var(--duration-fast) var(--easing-out);
+}
+
+/* The custom accessible clear button is the only search clear control. */
+.discovery-bar__search-input::-webkit-search-cancel-button,
+.discovery-bar__search-input::-webkit-search-decoration {
+  -webkit-appearance: none;
+  appearance: none;
 }
 
 .discovery-bar__search-input::placeholder {
@@ -160,7 +166,6 @@
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-medium);
   cursor: pointer;
-  outline: none;
   appearance: none;
   transition:
     border-color var(--duration-fast) var(--easing-out),
@@ -172,6 +177,39 @@
   border-color: rgba(255, 255, 255, 0.25);
   box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.25);
   background-color: rgba(255, 255, 255, 0.02);
+}
+
+.discovery-bar__sort-select:disabled {
+  cursor: wait;
+  opacity: 0.72;
+}
+
+.discovery-bar__search-sort-row--category-error {
+  flex-wrap: wrap;
+}
+
+.discovery-bar__category-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex: 1 0 100%;
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-status-error-border, #b42318);
+  border-radius: var(--radius-md);
+  background: var(--color-status-error-bg, rgba(180, 35, 24, 0.08));
+  color: var(--color-status-error, #b42318);
+  font-size: var(--font-size-sm);
+}
+
+.discovery-bar__category-error button {
+  min-height: var(--touch-target-min, 44px);
+  flex: 0 0 auto;
+  padding-inline: var(--space-3);
+  border-radius: var(--radius-sm);
+  color: inherit;
+  font-weight: var(--font-weight-semibold);
 }
 
 .discovery-bar__sort-chevron {
@@ -226,8 +264,8 @@
 
 .discovery-bar__category-chip--active {
   color: #0b1220; /* Dark text */
-  background-color: #EAB308; /* Soft gold */
-  border-color: #EAB308;
+  background-color: #96220E;
+  border-color: #96220E;
   box-shadow: 0 2px 8px rgba(234, 179, 8, 0.2);
 }
 
@@ -247,6 +285,7 @@
 
 /* Mobile scaling styles */
 @media (max-width: 767px) {
+  .discovery-bar__category-error { grid-column: 1 / -1; }
   .discovery-bar__sort-select {
     height: 44px;
   }
@@ -321,7 +360,6 @@
   border-radius: var(--radius-lg); /* 12px */
   color: var(--color-text-heading);
   cursor: pointer;
-  outline: none;
   transition:
     border-color var(--duration-fast) var(--easing-out),
     box-shadow   var(--duration-fast) var(--easing-out),
@@ -341,8 +379,8 @@
 
 .discovery-bar__toggle-sidebar-btn--active {
   color: #0b1220;
-  background-color: #EAB308;
-  border-color: #EAB308;
+  background-color: #1E463A;
+  border-color: #1E463A;
   box-shadow: 0 2px 8px rgba(234, 179, 8, 0.2);
 }
 
@@ -386,6 +424,15 @@
   list-style: none;
   padding: 0;
   margin: 0;
+}
+
+.discovery-bar__suggestions-status {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  padding: var(--space-3) var(--space-4);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
 }
 
 .discovery-bar__suggestion-item {
@@ -445,7 +492,6 @@
   border-radius: var(--radius-lg);
   color: var(--color-text-heading);
   cursor: pointer;
-  outline: none;
   transition:
     border-color var(--duration-fast) var(--easing-out),
     background-color var(--duration-fast) var(--easing-out),
@@ -461,4 +507,23 @@
   .discovery-bar__mobile-sort-btn {
     display: none;
   }
+}
+
+/* Keep search usable at the Figma 360px reference width. */
+.discovery-bar__search-input { border-radius: 8px; background: #FFFFFF; }
+.discovery-bar__toggle-sidebar-btn--active { color: #FFFFFF; box-shadow: none; }
+@media (max-width: 767px) {
+  .discovery-bar { margin: 0 0 12px; }
+  .discovery-bar__container { padding-inline: 16px; }
+  .discovery-bar__sticky-row-wrapper { padding-block: 12px; }
+  .discovery-bar__search-sort-row { display: grid; grid-template-columns: minmax(0, 1fr) 44px 44px; gap: 8px; }
+  .discovery-bar__search-container { grid-column: 1 / -1; width: 100%; min-width: 0; }
+  .discovery-bar__search-input { height: 44px; font-size: 14px; }
+  .discovery-bar__sort-container { width: 100%; min-width: 0; }
+  .discovery-bar__toggle-sidebar-btn, .discovery-bar__mobile-sort-btn { width: 44px; height: 44px; padding: 0; border-radius: 8px; box-shadow: none; }
+  .discovery-bar__toggle-sidebar-btn--active { background: #1E463A; color: #FFFFFF; }
+  /* The search spans the whole first grid row. Start suggestions below the
+     category/filter controls so the overlay cannot steal their touch targets. */
+  .discovery-bar__suggestions-dropdown { top: calc(100% + 52px); margin-top: 8px; }
+  .discovery-bar__count { margin-top: 4px; font-size: 12px; }
 }

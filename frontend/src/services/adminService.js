@@ -4,11 +4,52 @@
  * The axios instance auto-attaches the JWT token via its interceptor,
  * so no manual token handling is needed here.
  */
-import axiosInstance from '../lib/axios.js';
+import axiosInstance, { getAuthTokenGeneration } from '../lib/axios.js';
 
 const BASE = '/admin';
+const pendingAdminGets = new Map();
+
+function getAdminDataOnce(key, request) {
+  const sessionKey = `${getAuthTokenGeneration()}:${key}`;
+  const pending = pendingAdminGets.get(sessionKey);
+  if (pending) return pending;
+
+  const current = request();
+  pendingAdminGets.set(sessionKey, current);
+  current.then(
+    () => { if (pendingAdminGets.get(sessionKey) === current) pendingAdminGets.delete(sessionKey); },
+    () => { if (pendingAdminGets.get(sessionKey) === current) pendingAdminGets.delete(sessionKey); }
+  );
+  return current;
+}
 
 export const adminService = {
+  getCheckoutSettings: () => axiosInstance.get(`${BASE}/checkout-settings`).then((r) => r.data),
+  updateCheckoutSettings: (settings) => axiosInstance.put(`${BASE}/checkout-settings`, settings).then((r) => r.data),
+  getDeliverySettings: () => axiosInstance.get(`${BASE}/delivery-settings`).then((r) => r.data),
+  updateDeliveryRate: (additional_km_rate) => axiosInstance.put(`${BASE}/delivery-rate`, { additional_km_rate }).then((r) => r.data),
+  updateDeliveryBaseFee: (base_delivery_fee) => axiosInstance.put(`${BASE}/delivery-base-fee`, { base_delivery_fee }).then((r) => r.data),
+  createDeliveryArea: (area) => axiosInstance.post(`${BASE}/delivery-areas`, area).then((r) => r.data),
+  updateDeliveryArea: (id, area) => axiosInstance.patch(`${BASE}/delivery-areas/${id}`, area).then((r) => r.data),
+  createDeliveryDiscount: (tier) => axiosInstance.post(`${BASE}/delivery-discounts`, tier).then((r) => r.data),
+  updateDeliveryDiscount: (id, tier) => axiosInstance.patch(`${BASE}/delivery-discounts/${id}`, tier).then((r) => r.data),
+  deactivateDeliveryDiscount: (id) => axiosInstance.delete(`${BASE}/delivery-discounts/${id}`).then((r) => r.data),
+  getUdhariCustomers: (q = '') => getAdminDataOnce(`udhari-customers:${q}`, () =>
+    axiosInstance.get(`${BASE}/udhari/customers`, { params: { q } }).then((r) => r.data)),
+  getUdhariRequests: () => axiosInstance.get(`${BASE}/udhari/requests`).then((r) => r.data),
+  reviewUdhariRequest: (id, status) => axiosInstance.patch(`${BASE}/udhari/requests/${id}`, { status }).then((r) => r.data),
+  getUdhariAccounts: () => axiosInstance.get(`${BASE}/udhari/accounts`).then((r) => r.data),
+  createUdhariCustomer: (customer) => axiosInstance.post(`${BASE}/udhari/customers`, customer).then((r) => r.data),
+  getUdhariCustomer: (id) => axiosInstance.get(`${BASE}/udhari/customers/${id}`).then((r) => r.data),
+  setUdhariDueCycle: (id, due_cycle) => axiosInstance.patch(`${BASE}/udhari/customers/${id}/due-cycle`, { due_cycle }).then((r) => r.data),
+  addUdhariEntry: (id, entry) => axiosInstance.post(`${BASE}/udhari/customers/${id}/entries`, entry).then((r) => r.data),
+  correctUdhariEntry: (entryId, correction) => axiosInstance.post(`${BASE}/udhari/entries/${entryId}/correction`, correction).then((r) => r.data),
+  getStoreProfile: () =>
+    axiosInstance.get(`${BASE}/store/profile`).then((r) => r.data),
+
+  updateStoreProfile: (profile) =>
+    axiosInstance.put(`${BASE}/store/profile`, profile).then((r) => r.data),
+
   // ─── Dashboard ──────────────────────────────────────────────────────────
   getDashboardStats: () =>
     axiosInstance.get(`${BASE}/dashboard`).then((r) => r.data),
@@ -46,8 +87,8 @@ export const adminService = {
     axiosInstance.get(`${BASE}/analytics/dashboard-summary`).then((r) => r.data),
 
   // ─── Products ───────────────────────────────────────────────────────────
-  getAllProducts: () =>
-    axiosInstance.get(`${BASE}/products`).then((r) => r.data),
+  getAllProducts: () => getAdminDataOnce('all-products', () =>
+    axiosInstance.get(`${BASE}/products`).then((r) => r.data)),
 
   updateProduct: (id, data) =>
     axiosInstance.put(`${BASE}/products/${id}`, data).then((r) => r.data),
@@ -71,8 +112,8 @@ export const adminService = {
     axiosInstance.get(`${BASE}/suppliers`).then((r) => r.data),
 
   // ─── Orders ─────────────────────────────────────────────────────────────
-  getAllOrders: () =>
-    axiosInstance.get(`${BASE}/orders`).then((r) => r.data),
+  getAllOrders: () => getAdminDataOnce('all-orders', () =>
+    axiosInstance.get(`${BASE}/orders`).then((r) => r.data)),
 
   getOrderById: (id) =>
     axiosInstance.get(`${BASE}/orders/${id}`).then((r) => r.data),
@@ -120,8 +161,14 @@ export const adminService = {
     axiosInstance.delete(`${BASE}/reviews/${id}`).then((r) => r.data),
 
   // ─── Inventory ──────────────────────────────────────────────────────────
-  getInventory: () =>
-    axiosInstance.get(`${BASE}/inventory`).then((r) => r.data),
+  getInventory: () => getAdminDataOnce('inventory', () =>
+    axiosInstance.get(`${BASE}/inventory`).then((r) => r.data)),
+
+  previewCatalogImport: (csv, supplier_id) =>
+    axiosInstance.post(`${BASE}/catalog/import/preview`, { csv, supplier_id }).then((r) => r.data),
+
+  applyCatalogImport: (csv, supplier_id) =>
+    axiosInstance.post(`${BASE}/catalog/import/apply`, { csv, supplier_id }).then((r) => r.data),
 
   adjustInventory: (variant_id, movement_type, quantity, notes) =>
     axiosInstance

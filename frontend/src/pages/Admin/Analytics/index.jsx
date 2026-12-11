@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import {
   TrendingUp,
   ShoppingBag,
@@ -6,10 +6,7 @@ import {
   Package,
   Activity,
   Filter,
-  RefreshCw,
   Clock,
-  DollarSign,
-  AlertTriangle,
   ArrowRight
 } from 'lucide-react';
 import {
@@ -36,19 +33,28 @@ import './index.css';
 
 const COLORS = ['var(--color-brand-primary, #6366f1)', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899', '#06b6d4'];
 
+const formatMetric = (value, digits = 1) => {
+  if (value === null || value === undefined || value === '') return '—';
+  const numericValue = Number(value);
+  return Number.isFinite(numericValue) ? numericValue.toFixed(digits) : '—';
+};
+
 export default function Analytics() {
-  useDocumentTitle('Business Intelligence & Insights — ShopCart Admin');
+  useDocumentTitle('Business Intelligence & Insights — Admin');
   const { showToast } = useToast();
 
   const [activeTab, setActiveTab] = useState('sales');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [data, setData] = useState(null);
+  const requestSequenceRef = useRef(0);
 
   // Fetch data specific to the selected tab
-  const fetchTabData = async (tab) => {
+  const fetchTabData = useCallback(async (tab) => {
+    const requestId = ++requestSequenceRef.current;
     setLoading(true);
     setError(null);
+    setData(null);
     try {
       let resData = null;
       if (tab === 'sales') {
@@ -70,22 +76,32 @@ export default function Analytics() {
         ]);
         resData = { forecast, ops };
       }
-      setData(resData);
+      if (requestId === requestSequenceRef.current) setData(resData);
     } catch (err) {
+      if (requestId !== requestSequenceRef.current) return;
       const msg = extractErrorMessage(err, `Failed to load ${tab} analytics`);
       setError(msg);
       showToast('error', msg);
     } finally {
-      setLoading(false);
+      if (requestId === requestSequenceRef.current) setLoading(false);
     }
-  };
+  }, [showToast]);
 
   useEffect(() => {
     fetchTabData(activeTab);
-  }, [activeTab]);
+  }, [activeTab, fetchTabData]);
+
+  useEffect(() => () => {
+    requestSequenceRef.current += 1;
+  }, []);
 
   const handleTabChange = (tabId) => {
+    if (tabId === activeTab) return;
+    requestSequenceRef.current += 1;
     setActiveTab(tabId);
+    setData(null);
+    setError(null);
+    setLoading(true);
   };
 
   const fmtCurrency = (v) => {
@@ -96,7 +112,7 @@ export default function Analytics() {
 
   const renderSalesTab = () => {
     if (!data) return null;
-    const { dailySales = [], categories = [], products = [], suppliers = [], summary = {} } = data;
+    const { dailySales = [], categories = [], suppliers = [], summary = {} } = data;
 
     return (
       <div className="analytics-tab-content">
@@ -105,7 +121,7 @@ export default function Analytics() {
             <p className="ap-stat-card__label">Total Revenue</p>
             <p className="ap-stat-card__value">{fmtCurrency(summary.total_revenue)}</p>
             <span style={{ fontSize: '12px', color: summary.month_growth_pct >= 0 ? 'var(--color-status-success)' : 'var(--color-status-error)' }}>
-              {summary.month_growth_pct >= 0 ? '▲' : '▼'} {Math.abs(summary.month_growth_pct || 0).toFixed(1)}% vs last month
+              {summary.month_growth_pct >= 0 ? '▲' : '▼'} {formatMetric(Math.abs(summary.month_growth_pct || 0), 1)}% vs last month
             </span>
           </div>
           <div className="ap-stat-card" style={{ '--stat-color': 'hsl(243, 75%, 65%)', '--stat-bg': 'hsla(243, 75%, 65%, 0.1)' }}>
@@ -116,7 +132,7 @@ export default function Analytics() {
             <p className="ap-stat-card__label">Gross Profit</p>
             <p className="ap-stat-card__value">{fmtCurrency(summary.gross_profit)}</p>
             <span style={{ fontSize: '12px', color: 'var(--color-brand-primary)' }}>
-              Gross Margin: {Number(summary.gross_margin_pct || 0).toFixed(1)}%
+              Gross Margin: {formatMetric(summary.gross_margin_pct || 0, 1)}%
             </span>
           </div>
           <div className="ap-stat-card" style={{ '--stat-color': 'hsl(38, 88%, 52%)', '--stat-bg': 'hsla(38, 88%, 52%, 0.1)' }}>
@@ -191,7 +207,7 @@ export default function Analytics() {
                       <td style={{ fontWeight: '500' }}>{sup.supplier_name}</td>
                       <td style={{ textAlign: 'right' }}>{fmtCurrency(sup.revenue)}</td>
                       <td style={{ textAlign: 'right', color: 'var(--color-status-success)' }}>{fmtCurrency(sup.gross_profit)}</td>
-                      <td style={{ textAlign: 'right', fontWeight: '600' }}>{sup.gross_margin_pct.toFixed(1)}%</td>
+                      <td style={{ textAlign: 'right', fontWeight: '600' }}>{formatMetric(sup.gross_margin_pct)}%</td>
                     </tr>
                   ))}
                 </tbody>
@@ -212,21 +228,21 @@ export default function Analytics() {
         <div className="ap-stats-grid">
           <div className="ap-stat-card" style={{ '--stat-color': 'hsl(198, 85%, 48%)', '--stat-bg': 'hsla(198, 85%, 48%, 0.1)' }}>
             <p className="ap-stat-card__label">Success (Delivered) Rate</p>
-            <p className="ap-stat-card__value">{summary.success_rate.toFixed(1)}%</p>
+            <p className="ap-stat-card__value">{formatMetric(summary.success_rate)}%</p>
           </div>
           <div className="ap-stat-card" style={{ '--stat-color': 'hsl(0, 80%, 62%)', '--stat-bg': 'hsla(0, 80%, 62%, 0.1)' }}>
             <p className="ap-stat-card__label">Cancellation Rate</p>
-            <p className="ap-stat-card__value">{summary.cancellation_rate.toFixed(1)}%</p>
+            <p className="ap-stat-card__value">{formatMetric(summary.cancellation_rate)}%</p>
           </div>
           <div className="ap-stat-card" style={{ '--stat-color': 'hsl(38, 88%, 52%)', '--stat-bg': 'hsla(38, 88%, 52%, 0.1)' }}>
             <p className="ap-stat-card__label">Refund / Return Rate</p>
-            <p className="ap-stat-card__value">{summary.refund_rate.toFixed(1)}%</p>
+            <p className="ap-stat-card__value">{formatMetric(summary.refund_rate)}%</p>
           </div>
           <div className="ap-stat-card" style={{ '--stat-color': 'hsl(243, 75%, 65%)', '--stat-bg': 'hsla(243, 75%, 65%, 0.1)' }}>
             <p className="ap-stat-card__label">Avg. Processing Duration</p>
-            <p className="ap-stat-card__value">{(summary.avg_processing_hours || 0).toFixed(1)} hrs</p>
+            <p className="ap-stat-card__value">{formatMetric(summary.avg_processing_hours || 0)} hrs</p>
             <span style={{ fontSize: '12px', color: 'var(--color-text-muted)' }}>
-              Avg. Delivery: {summary.avg_delivery_days.toFixed(1)} days
+              Avg. Delivery: {formatMetric(summary.avg_delivery_days)} days
             </span>
           </div>
         </div>
@@ -296,16 +312,16 @@ export default function Analytics() {
           </div>
           <div className="ap-stat-card" style={{ '--stat-color': 'hsl(198, 85%, 48%)', '--stat-bg': 'hsla(198, 85%, 48%, 0.1)' }}>
             <p className="ap-stat-card__label">Repeat Purchase Rate</p>
-            <p className="ap-stat-card__value">{summary.repeat_purchase_rate.toFixed(1)}%</p>
+            <p className="ap-stat-card__value">{formatMetric(summary.repeat_purchase_rate)}%</p>
             <span style={{ fontSize: '12px', color: 'var(--color-text-muted)' }}>
-              Purchase Freq: {summary.purchase_frequency.toFixed(2)} orders/user
+              Purchase Freq: {formatMetric(summary.purchase_frequency, 2)} orders/user
             </span>
           </div>
           <div className="ap-stat-card" style={{ '--stat-color': 'hsl(38, 88%, 52%)', '--stat-bg': 'hsla(38, 88%, 52%, 0.1)' }}>
             <p className="ap-stat-card__label">Purchase Retention Rate</p>
-            <p className="ap-stat-card__value">{summary.retention_30.toFixed(1)}%</p>
+            <p className="ap-stat-card__value">{formatMetric(summary.retention_30)}%</p>
             <span style={{ fontSize: '11px', color: 'var(--color-text-muted)' }}>
-              60d: {summary.retention_60.toFixed(1)}% | 90d: {summary.retention_90.toFixed(1)}%
+              60d: {formatMetric(summary.retention_60)}% | 90d: {formatMetric(summary.retention_90)}%
             </span>
           </div>
         </div>
@@ -356,7 +372,7 @@ export default function Analytics() {
                   </tr>
                 </thead>
                 <tbody>
-                  {topSpenders.map((cust, idx) => (
+                  {topSpenders.map(cust => (
                     <tr key={cust.user_id}>
                       <td style={{ fontWeight: '500' }}>
                         <div>{cust.username}</div>
@@ -407,13 +423,13 @@ export default function Analytics() {
                     <td style={{ textAlign: 'right' }}>{prod.units_sold}</td>
                     <td style={{ textAlign: 'right' }}>{prod.view_count}</td>
                     <td style={{ textAlign: 'right', fontWeight: '600', color: 'var(--color-brand-primary)' }}>
-                      {prod.conversion_rate.toFixed(1)}%
+                      {formatMetric(prod.conversion_rate)}%
                     </td>
-                    <td style={{ textAlign: 'right' }}>{prod.margin.toFixed(1)}%</td>
+                    <td style={{ textAlign: 'right' }}>{formatMetric(prod.margin)}%</td>
                     <td style={{ textAlign: 'right', color: 'var(--color-status-error)' }}>
-                      {prod.cart_abandonment_rate.toFixed(1)}%
+                      {formatMetric(prod.cart_abandonment_rate)}%
                     </td>
-                    <td style={{ textAlign: 'right' }}>{prod.wishlist_conversion_rate.toFixed(1)}%</td>
+                    <td style={{ textAlign: 'right' }}>{formatMetric(prod.wishlist_conversion_rate)}%</td>
                   </tr>
                 ))}
               </tbody>
@@ -454,13 +470,13 @@ export default function Analytics() {
                     {idx + 1}. {step.step}
                   </span>
                   <span style={{ fontWeight: '700', fontSize: '14px' }}>
-                    {step.sessions} sessions ({step.overall_conversion_pct.toFixed(1)}%)
+                    {step.sessions} sessions ({formatMetric(step.overall_conversion_pct)}%)
                   </span>
                 </div>
                 {idx < funnel.length - 1 && (
                   <div className="funnel-connector" style={{ paddingLeft: '24px', margin: '6px 0', display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12px', color: 'var(--color-text-muted)' }}>
                     <ArrowRight size={14} style={{ transform: 'rotate(90deg)', color: 'var(--color-status-warning)' }} />
-                    <span>Conversion: {step.step_conversion_pct.toFixed(1)}% | Abandonment: {step.abandonment_pct.toFixed(1)}%</span>
+                    <span>Conversion: {formatMetric(step.step_conversion_pct)}% | Abandonment: {formatMetric(step.abandonment_pct)}%</span>
                   </div>
                 )}
               </div>
@@ -480,22 +496,22 @@ export default function Analytics() {
         <div className="ap-stats-grid">
           <div className="ap-stat-card" style={{ '--stat-color': 'hsl(243, 75%, 65%)', '--stat-bg': 'hsla(243, 75%, 65%, 0.1)' }}>
             <p className="ap-stat-card__label">Average API Latency</p>
-            <p className="ap-stat-card__value">{(summary.avg_response_time || 0).toFixed(1)} ms</p>
+            <p className="ap-stat-card__value">{formatMetric(summary.avg_response_time || 0)} ms</p>
             <span style={{ fontSize: '12px', color: 'var(--color-text-muted)' }}>
               Logged: {summary.total_requests} endpoint calls
             </span>
           </div>
           <div className="ap-stat-card" style={{ '--stat-color': summary.error_rate > 1 ? 'var(--color-status-error)' : 'hsl(162, 73%, 46%)', '--stat-bg': summary.error_rate > 1 ? 'hsla(0, 80%, 62%, 0.1)' : 'hsla(162, 73%, 46%, 0.1)' }}>
             <p className="ap-stat-card__label">API Error Rate</p>
-            <p className="ap-stat-card__value">{summary.error_rate.toFixed(2)}%</p>
+            <p className="ap-stat-card__value">{formatMetric(summary.error_rate, 2)}%</p>
           </div>
           <div className="ap-stat-card" style={{ '--stat-color': 'hsl(198, 85%, 48%)', '--stat-bg': 'hsla(198, 85%, 48%, 0.1)' }}>
             <p className="ap-stat-card__label">Search Usage Rate</p>
-            <p className="ap-stat-card__value">{summary.search_usage_rate.toFixed(1)}%</p>
+            <p className="ap-stat-card__value">{formatMetric(summary.search_usage_rate)}%</p>
           </div>
           <div className="ap-stat-card" style={{ '--stat-color': 'hsl(38, 88%, 52%)', '--stat-bg': 'hsla(38, 88%, 52%, 0.1)' }}>
             <p className="ap-stat-card__label">Recommendations CTR</p>
-            <p className="ap-stat-card__value">{summary.recommendation_ctr.toFixed(1)}%</p>
+            <p className="ap-stat-card__value">{formatMetric(summary.recommendation_ctr)}%</p>
           </div>
         </div>
 
@@ -521,8 +537,8 @@ export default function Analytics() {
                         {end.path}
                       </td>
                       <td style={{ textAlign: 'right' }}>{end.hits}</td>
-                      <td style={{ textAlign: 'right', fontWeight: '600' }}>{end.avg_duration.toFixed(1)}</td>
-                      <td style={{ textAlign: 'right' }}>{end.max_duration.toFixed(0)}</td>
+                      <td style={{ textAlign: 'right', fontWeight: '600' }}>{formatMetric(end.avg_duration)}</td>
+                      <td style={{ textAlign: 'right' }}>{formatMetric(end.max_duration, 0)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -597,9 +613,9 @@ export default function Analytics() {
                     </td>
                     <td>{row.sku}</td>
                     <td style={{ textAlign: 'right' }}>{row.current_stock}</td>
-                    <td style={{ textAlign: 'right' }}>{row.daily_average_sales_30d.toFixed(2)}</td>
+                    <td style={{ textAlign: 'right' }}>{formatMetric(row.daily_average_sales_30d, 2)}</td>
                     <td style={{ textAlign: 'right', fontWeight: '600' }}>
-                      {row.days_of_inventory === 999999 ? '∞' : row.days_of_inventory.toFixed(1)}
+                      {row.days_of_inventory === 999999 ? '∞' : formatMetric(row.days_of_inventory)}
                     </td>
                     <td>
                       <span className={`ap-badge ap-badge--${row.forecast_risk.toLowerCase()}`}>
@@ -636,12 +652,12 @@ export default function Analytics() {
                       {row.size || row.color ? <span style={{ fontSize: '11px', color: 'var(--color-text-muted)', marginLeft: '6px' }}>({[row.size, row.color].filter(Boolean).join('/')})</span> : null}
                     </td>
                     <td>{row.sku}</td>
-                    <td style={{ textAlign: 'right' }}>{row.inventory_turnover.toFixed(2)}</td>
+                    <td style={{ textAlign: 'right' }}>{formatMetric(row.inventory_turnover, 2)}</td>
                     <td style={{ textAlign: 'right', color: row.return_rate > 0.05 ? 'var(--color-status-error)' : 'inherit' }}>
-                      {(row.return_rate * 100).toFixed(1)}%
+                      {formatMetric(row.return_rate * 100)}%
                     </td>
                     <td style={{ textAlign: 'right', fontWeight: '600' }}>
-                      {(row.sell_through_rate * 100).toFixed(1)}%
+                      {formatMetric(row.sell_through_rate * 100)}%
                     </td>
                     <td>
                       {row.flags.length === 0 ? (

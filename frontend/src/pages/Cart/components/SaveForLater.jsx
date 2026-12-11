@@ -1,4 +1,3 @@
-import React from 'react';
 import { ShoppingCart, Trash2 } from 'lucide-react';
 import { ImageWithFallback } from '../../../components/ui/ImageWithFallback/index.jsx';
 import { formatCurrency } from '../../../utils/formatters.js';

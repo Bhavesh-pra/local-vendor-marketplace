@@ -185,7 +185,7 @@ CREATE TABLE IF NOT EXISTS notifications (
 CREATE TABLE IF NOT EXISTS order_events (
       id           INTEGER PRIMARY KEY AUTOINCREMENT,
       order_id     INTEGER NOT NULL,
-      status       TEXT NOT NULL CHECK (status IN ('placed','confirmed','processing','shipped','delivered','cancelled','returned')),
+      status       TEXT NOT NULL CHECK (status IN ('placed','pending','confirmed','packed','ready_for_pickup','out_for_delivery','completed','cancelled','returned','processing','shipped','delivered')),
       message      TEXT NOT NULL,
       created_at   TEXT NOT NULL DEFAULT (datetime('now')),
       FOREIGN KEY (order_id) REFERENCES orders(order_id) ON UPDATE CASCADE ON DELETE CASCADE
@@ -226,7 +226,7 @@ CREATE TABLE IF NOT EXISTS orders (
             user_id             INTEGER NOT NULL,
             order_number        TEXT NOT NULL UNIQUE,
             status              TEXT NOT NULL DEFAULT 'pending'
-                                CHECK (status IN ('pending','processing','shipped','delivered','cancelled','returned')),
+                                CHECK (status IN ('pending','confirmed','packed','ready_for_pickup','out_for_delivery','completed','cancelled','returned')),
             payment_method      TEXT NOT NULL
                                 CHECK (payment_method IN ('COD','UPI','CARD','WALLET')),
             payment_status      TEXT NOT NULL DEFAULT 'pending'
@@ -249,6 +249,23 @@ CREATE TABLE IF NOT EXISTS orders (
             coupon_id           INTEGER DEFAULT NULL,
             discount_amount     REAL DEFAULT 0,
             coupon_code_snapshot TEXT DEFAULT NULL, delivered_at DATETIME NULL,
+            fulfillment_method TEXT,
+            delivery_area_id INTEGER,
+            delivery_village TEXT,
+            delivery_landmark TEXT,
+            delivery_pincode TEXT,
+            delivery_distance_km NUMERIC,
+            delivery_extra_km_rate NUMERIC,
+            delivery_base_fee NUMERIC,
+            delivery_extra_km INTEGER,
+            delivery_extra_fee NUMERIC,
+            delivery_discount_amount NUMERIC,
+            delivery_discount_tier_id INTEGER,
+            delivery_fee_before_discount NUMERIC,
+            delivery_run_id INTEGER,
+            delivery_run_date TEXT,
+            delivery_run_time TEXT,
+            substitution_preference TEXT NOT NULL DEFAULT 'contact_first',
             FOREIGN KEY (user_id) REFERENCES users(user_id) ON UPDATE CASCADE ON DELETE RESTRICT
           );
 
@@ -281,6 +298,39 @@ CREATE TABLE IF NOT EXISTS platform_settings (
         value TEXT NOT NULL,
         updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
       );
+
+CREATE TABLE IF NOT EXISTS delivery_areas (
+  delivery_area_id INTEGER PRIMARY KEY AUTOINCREMENT,
+  village_name TEXT NOT NULL,
+  pincode TEXT NOT NULL,
+  road_distance_km NUMERIC NOT NULL CHECK (road_distance_km > 0),
+  is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (village_name, pincode)
+);
+
+CREATE TABLE IF NOT EXISTS delivery_discount_tiers (
+  tier_id INTEGER PRIMARY KEY AUTOINCREMENT,
+  minimum_basket_amount NUMERIC NOT NULL CHECK (minimum_basket_amount >= 0),
+  discount_amount NUMERIC NOT NULL CHECK (discount_amount >= 0),
+  is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (minimum_basket_amount)
+);
+
+CREATE TABLE IF NOT EXISTS delivery_run_slots (
+  delivery_run_id INTEGER PRIMARY KEY AUTOINCREMENT,
+  run_time TEXT NOT NULL UNIQUE,
+  is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
+  max_orders INTEGER CHECK (max_orders IS NULL OR max_orders > 0),
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+INSERT OR IGNORE INTO delivery_run_slots (run_time) VALUES
+  ('10:00'), ('13:00'), ('16:00'), ('19:00'), ('21:00');
 
 CREATE TABLE IF NOT EXISTS product_attributes (
       attribute_id    INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -369,6 +419,8 @@ CREATE TABLE IF NOT EXISTS "products" (
                      CHECK (product_status IN ('draft','active','inactive','archived')),
   created_at         TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at         TEXT NOT NULL DEFAULT (datetime('now')), brand TEXT, short_description TEXT, slug TEXT, mrp NUMERIC, badge TEXT, return_policy_id INTEGER REFERENCES return_policies(policy_id) ON UPDATE CASCADE ON DELETE SET NULL,
+  pack_size          TEXT,
+  pack_unit          TEXT,
   FOREIGN KEY (supplier_id) REFERENCES "suppliers"(supplier_id)
     ON UPDATE CASCADE ON DELETE RESTRICT,
   FOREIGN KEY (category_id) REFERENCES "categories"(category_id)
@@ -607,6 +659,7 @@ CREATE TABLE IF NOT EXISTS "users" (
                      CHECK (role IN ('customer','supplier','admin')),
   status             TEXT NOT NULL DEFAULT 'active'
                      CHECK (status IN ('active','inactive','suspended')),
+  session_version    INTEGER NOT NULL DEFAULT 0,
   created_at         TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at         TEXT NOT NULL DEFAULT (datetime('now'))
 );

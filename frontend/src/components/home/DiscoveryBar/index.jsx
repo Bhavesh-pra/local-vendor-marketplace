@@ -2,7 +2,24 @@ import { useState, useEffect, useRef } from 'react';
 import { Search, ChevronDown, SlidersHorizontal, X } from 'lucide-react';
 import { getProductSuggestions } from '../../../services/productService.js';
 import { useTelemetry } from '../../../hooks/useTelemetry.js';
+import { useLanguage } from '../../../context/useLanguage.js';
 import './index.css';
+
+const readRecentSearches = () => {
+  try {
+    const value = JSON.parse(localStorage.getItem('recentSearches') || '[]');
+    return Array.isArray(value)
+      ? value.filter((term) => typeof term === 'string' && term.trim()).slice(0, 5)
+      : [];
+  } catch {
+    try { localStorage.removeItem('recentSearches'); } catch { /* Storage may be unavailable in private mode. */ }
+    return [];
+  }
+};
+
+const writeRecentSearches = (searches) => {
+  try { localStorage.setItem('recentSearches', JSON.stringify(searches)); } catch { /* Search history is optional. */ }
+};
 
 /**
  * DiscoveryBar — cohesive shop control panel containing Search, Sort, Category Chips, and Product Count.
@@ -20,22 +37,29 @@ export function DiscoveryBar({
   searchQuery,
   setSearchQuery,
   categories = [],
+  categoriesLoading = false,
+  categoriesError = false,
+  onRetryCategories,
   activeCategory,
   setActiveCategory,
   resultCount,
   isFiltersOpen,
+  isSortOpen = false,
   activeFiltersCount = 0,
   onToggleFilters,
   onOpenSort,
 }) {
   const { trackEvent } = useTelemetry();
+  const { t, tCategory } = useLanguage();
   const sentinelRef = useRef(null);
   const containerRef = useRef(null);
   const suggestionsAbortRef = useRef(null);
   const [isSticky, setIsSticky] = useState(false);
   const [headerHeight, setHeaderHeight] = useState(72);
+  const searchInputRef = useRef(null);
   
   const [suggestions, setSuggestions] = useState([]);
+  const [suggestionsLoading, setSuggestionsLoading] = useState(false);
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [recentSearches, setRecentSearches] = useState([]);
   const [activeSuggestionIndex, setActiveSuggestionIndex] = useState(-1);
@@ -78,14 +102,14 @@ export function DiscoveryBar({
 
   // Load recent searches from localStorage
   useEffect(() => {
-    const stored = JSON.parse(localStorage.getItem('recentSearches') || '[]');
-    setRecentSearches(stored);
+    setRecentSearches(readRecentSearches());
   }, [showSuggestions]);
 
   // Debounced search suggestions fetch
   useEffect(() => {
     if (!searchQuery || searchQuery.trim().length < 3) {
       setSuggestions([]);
+      setSuggestionsLoading(false);
       return;
     }
 
@@ -96,15 +120,20 @@ export function DiscoveryBar({
 
       const controller = new AbortController();
       suggestionsAbortRef.current = controller;
+      setSuggestionsLoading(true);
 
       try {
         const data = await getProductSuggestions(searchQuery, { signal: controller.signal });
-        setSuggestions(data);
+        setSuggestions(Array.isArray(data)
+          ? data.filter((suggestion) => typeof suggestion === 'string' && suggestion.trim())
+          : []);
       } catch (err) {
         if (err.name === 'CanceledError' || err.name === 'AbortError' || err.message === 'canceled') {
           return;
         }
-        console.error('Failed to load suggestions:', err);
+        setSuggestions([]);
+      } finally {
+        if (!controller.signal.aborted) setSuggestionsLoading(false);
       }
     }, 200);
 
@@ -113,6 +142,7 @@ export function DiscoveryBar({
       if (suggestionsAbortRef.current) {
         suggestionsAbortRef.current.abort();
       }
+      setSuggestionsLoading(false);
     };
   }, [searchQuery]);
 
@@ -130,9 +160,9 @@ export function DiscoveryBar({
   const saveRecentSearch = (term) => {
     if (!term || !term.trim()) return;
     const clean = term.trim();
-    const stored = JSON.parse(localStorage.getItem('recentSearches') || '[]');
+    const stored = readRecentSearches();
     const updated = [clean, ...stored.filter(x => x !== clean)].slice(0, 5);
-    localStorage.setItem('recentSearches', JSON.stringify(updated));
+    writeRecentSearches(updated);
     setRecentSearches(updated);
   };
 
@@ -145,9 +175,15 @@ export function DiscoveryBar({
     });
   };
 
+  const handleClearSearch = () => {
+    setSearchQuery('');
+    setShowSuggestions(false);
+    requestAnimationFrame(() => searchInputRef.current?.focus({ preventScroll: true }));
+  };
+
   const handleClearRecent = (e) => {
     e.stopPropagation();
-    localStorage.removeItem('recentSearches');
+    try { localStorage.removeItem('recentSearches'); } catch { /* Search history is optional. */ }
     setRecentSearches([]);
   };
 
@@ -176,24 +212,35 @@ export function DiscoveryBar({
     }
   };
 
+  const visibleSuggestions = searchQuery.trim().length >= 3 ? suggestions : recentSearches;
+  const hasSuggestionList = showSuggestions && visibleSuggestions.length > 0;
+  const hasSuggestionPopup = hasSuggestionList || (showSuggestions && searchQuery.trim().length >= 3 && suggestionsLoading);
+  const activeSuggestionId = hasSuggestionList
+    && activeSuggestionIndex >= 0
+    && activeSuggestionIndex < visibleSuggestions.length
+    ? `discovery-suggestion-${activeSuggestionIndex}`
+    : undefined;
+
   return (
-    <section className="discovery-bar" aria-label="Product Search and Filter Controls">
+    <section className="discovery-bar" aria-label={t('productSearchControls')}>
       {/* Sentinel for sticky detection */}
       <div ref={sentinelRef} className="discovery-bar__sentinel" />
 
       {/* Sticky Row Wrapper */}
       <div className={`discovery-bar__sticky-row-wrapper ${isSticky ? 'discovery-bar__sticky-row-wrapper--sticky' : ''}`}>
         <div className="discovery-bar__container">
-          <div className="discovery-bar__search-sort-row">
+          <div className={`discovery-bar__search-sort-row ${categoriesError ? 'discovery-bar__search-sort-row--category-error' : ''}`}>
             
             {/* Search Input Box */}
             <div ref={containerRef} className="discovery-bar__search-container">
               <Search className="discovery-bar__search-icon" size={18} aria-hidden="true" />
               <input
                 id="discovery-search"
+                ref={searchInputRef}
                 type="search"
                 className="discovery-bar__search-input"
-                placeholder="Search for fashion, electronics and more..."
+                name="q"
+                placeholder={t('searchPlaceholder')}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 onFocus={() => setShowSuggestions(true)}
@@ -202,13 +249,18 @@ export function DiscoveryBar({
                 spellCheck={false}
                 enterKeyHint="search"
                 inputMode="search"
-                aria-label="Search products"
+                aria-autocomplete="list"
+                aria-expanded={hasSuggestionPopup}
+                aria-busy={suggestionsLoading}
+                aria-controls={hasSuggestionList ? 'discovery-suggestions-list' : undefined}
+                aria-activedescendant={activeSuggestionId}
+                aria-label={t('searchProducts')}
               />
               {searchQuery && (
                 <button
                   className="discovery-bar__search-clear"
-                  onClick={() => setSearchQuery('')}
-                  aria-label="Clear search"
+                  onClick={handleClearSearch}
+                  aria-label={t('clearSearch')}
                   type="button"
                 >
                   <X size={16} aria-hidden="true" />
@@ -217,39 +269,45 @@ export function DiscoveryBar({
 
               {/* Suggestions / Recent Searches Dropdown */}
               {showSuggestions && (
-                ((searchQuery.trim().length >= 3 && suggestions.length > 0) ||
+                ((searchQuery.trim().length >= 3 && (suggestionsLoading || suggestions.length > 0)) ||
                  (searchQuery.trim().length < 3 && recentSearches.length > 0)) && (
                   <div className="discovery-bar__suggestions-dropdown">
                     {searchQuery.trim().length >= 3 ? (
-                      <ul className="discovery-bar__suggestions-list" role="listbox">
-                        {suggestions.map((sug, idx) => (
-                          <li
-                            key={idx}
-                            className={`discovery-bar__suggestion-item ${activeSuggestionIndex === idx ? 'discovery-bar__suggestion-item--active' : ''}`}
-                            role="option"
-                            aria-selected={activeSuggestionIndex === idx ? 'true' : 'false'}
-                            onClick={() => handleSuggestionClick(sug)}
-                          >
-                            <Search size={14} aria-hidden="true" style={{ opacity: 0.5 }} />
-                            <span>{sug}</span>
-                          </li>
-                        ))}
-                      </ul>
+                      suggestionsLoading ? (
+                        <div className="discovery-bar__suggestions-status" role="status">{t('loadingSuggestions')}</div>
+                      ) : (
+                        <ul id="discovery-suggestions-list" className="discovery-bar__suggestions-list" role="listbox">
+                          {suggestions.map((sug, idx) => (
+                            <li
+                              id={`discovery-suggestion-${idx}`}
+                              key={idx}
+                              className={`discovery-bar__suggestion-item ${activeSuggestionIndex === idx ? 'discovery-bar__suggestion-item--active' : ''}`}
+                              role="option"
+                              aria-selected={activeSuggestionIndex === idx ? 'true' : 'false'}
+                              onClick={() => handleSuggestionClick(sug)}
+                            >
+                              <Search size={14} aria-hidden="true" style={{ opacity: 0.5 }} />
+                              <span>{sug}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      )
                     ) : (
                       <>
                         <div className="discovery-bar__suggestions-header">
-                          <span>Recent Searches</span>
+                          <span>{t('recentSearches')}</span>
                           <button
                             type="button"
                             className="discovery-bar__clear-searches-btn"
                             onClick={handleClearRecent}
                           >
-                            Clear
+                            {t('clear')}
                           </button>
                         </div>
-                        <ul className="discovery-bar__suggestions-list" role="listbox">
+                        <ul id="discovery-suggestions-list" className="discovery-bar__suggestions-list" role="listbox">
                           {recentSearches.map((sug, idx) => (
                             <li
+                              id={`discovery-suggestion-${idx}`}
                               key={idx}
                               className={`discovery-bar__suggestion-item ${activeSuggestionIndex === idx ? 'discovery-bar__suggestion-item--active' : ''}`}
                               role="option"
@@ -275,29 +333,41 @@ export function DiscoveryBar({
                 className="discovery-bar__sort-select"
                 value={activeCategory}
                 onChange={(e) => setActiveCategory(e.target.value)}
-                aria-label="Filter by category"
+                aria-label={t('filterByCategory')}
+                aria-busy={categoriesLoading}
+                aria-describedby={categoriesError ? 'discovery-category-error' : undefined}
+                disabled={categoriesLoading || categoriesError}
               >
-                {categories.map((cat) => (
+                {categoriesLoading ? (
+                  <option value="all">{t('loadingCategories')}</option>
+                ) : categories.map((cat) => (
                   <option key={cat.id} value={cat.slug}>
-                    {cat.name}
+                    {tCategory(cat.name, cat.slug)}
                   </option>
                 ))}
               </select>
               <ChevronDown className="discovery-bar__sort-chevron" size={16} aria-hidden="true" />
             </div>
+            {categoriesError && (
+              <div className="discovery-bar__category-error" id="discovery-category-error" role="alert">
+                <span>{t('categoriesLoadError')}</span>
+                <button type="button" onClick={onRetryCategories}>{t('tryAgain')}</button>
+              </div>
+            )}
 
             {/* Filters Toggle Button */}
             {onToggleFilters && (
               <button
                 className={`discovery-bar__toggle-sidebar-btn ${isFiltersOpen ? 'discovery-bar__toggle-sidebar-btn--active' : ''}`}
                 onClick={onToggleFilters}
-                aria-label={isFiltersOpen ? 'Hide filters' : 'Show filters'}
+                aria-label={isFiltersOpen ? t('hideFilters') : t('showFilters')}
                 aria-expanded={isFiltersOpen}
+                aria-controls="mobile-filter-drawer"
                 type="button"
               >
                 <SlidersHorizontal size={18} aria-hidden="true" />
                 <span className="discovery-bar__toggle-label">
-                  {isFiltersOpen ? 'Hide Filters' : 'Show Filters'}{activeFiltersCount > 0 ? ` (${activeFiltersCount})` : ''}
+                  {isFiltersOpen ? t('hideFilters') : t('showFilters')}{activeFiltersCount > 0 ? ` (${activeFiltersCount})` : ''}
                 </span>
               </button>
             )}
@@ -307,7 +377,9 @@ export function DiscoveryBar({
               <button
                 className="discovery-bar__mobile-sort-btn"
                 onClick={onOpenSort}
-                aria-label="Open sorting options"
+                aria-label={t('openSort')}
+                aria-expanded={isSortOpen}
+                aria-controls="mobile-sort-sheet"
                 type="button"
               >
                 <SlidersHorizontal size={18} aria-hidden="true" style={{ transform: 'rotate(90deg)' }} />
@@ -321,15 +393,15 @@ export function DiscoveryBar({
       {/* Non-sticky Controls */}
       <div className="discovery-bar__container">
         {/* Product Count (Left aligned, natural casing) */}
-        {resultCount != null && (
+        {resultCount > 0 && (
           <div className="discovery-bar__count" aria-live="polite" aria-atomic="true">
             {searchQuery.trim() !== '' ? (
               <>
-                Showing {resultCount} result{resultCount !== 1 ? 's' : ''} for &ldquo;{searchQuery}&rdquo;
+                {t('showingResults').replace('{count}', resultCount).replace('{query}', searchQuery)}
               </>
             ) : (
               <>
-                Showing {resultCount} product{resultCount !== 1 ? 's' : ''}
+                {t('showingProducts').replace('{count}', resultCount)}
               </>
             )}
           </div>

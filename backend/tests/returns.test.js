@@ -101,7 +101,7 @@ async function runTests() {
   const deliveredRecent = new Date();
   deliveredRecent.setDate(deliveredRecent.getDate() - 2);
   await db.run(
-    'INSERT INTO orders (order_id, user_id, order_number, status, total_amount, payment_status, payment_method, customer_name, customer_email, delivered_at) VALUES (9901, 999, "ORD-9901", "delivered", 1000, "paid", "CARD", "Test User", "test@user.com", ?)',
+    'INSERT INTO orders (order_id, user_id, order_number, status, total_amount, payment_status, payment_method, customer_name, customer_email, delivered_at) VALUES (9901, 999, "ORD-9901", "completed", 1000, "paid", "CARD", "Test User", "test@user.com", ?)',
     [deliveredRecent.toISOString()]
   );
   await db.run(
@@ -112,7 +112,7 @@ async function runTests() {
   const deliveredOld = new Date();
   deliveredOld.setDate(deliveredOld.getDate() - 15);
   await db.run(
-    'INSERT INTO orders (order_id, user_id, order_number, status, total_amount, payment_status, payment_method, customer_name, customer_email, delivered_at) VALUES (9902, 999, "ORD-9902", "delivered", 500, "paid", "CARD", "Test User", "test@user.com", ?)',
+    'INSERT INTO orders (order_id, user_id, order_number, status, total_amount, payment_status, payment_method, customer_name, customer_email, delivered_at) VALUES (9902, 999, "ORD-9902", "completed", 500, "paid", "CARD", "Test User", "test@user.com", ?)',
     [deliveredOld.toISOString()]
   );
   await db.run(
@@ -121,7 +121,7 @@ async function runTests() {
 
   // Order 9903: Shipped (not delivered)
   await db.run(
-    'INSERT INTO orders (order_id, user_id, order_number, status, total_amount, payment_status, payment_method, customer_name, customer_email) VALUES (9903, 999, "ORD-9903", "shipped", 10, "paid", "CARD", "Test User", "test@user.com")'
+    'INSERT INTO orders (order_id, user_id, order_number, status, total_amount, payment_status, payment_method, customer_name, customer_email) VALUES (9903, 999, "ORD-9903", "out_for_delivery", 10, "paid", "CARD", "Test User", "test@user.com")'
   );
   await db.run(
     'INSERT INTO order_items (order_item_id, order_id, variant_id, quantity, unit_price, line_total, supplier_id) VALUES (99031, 9903, 99031, 1, 10, 10, 1)'
@@ -129,7 +129,7 @@ async function runTests() {
 
   // Order 9904: Delivered, but delivered_at is null (testing DELIVERY_DATE_MISSING)
   await db.run(
-    'INSERT INTO orders (order_id, user_id, order_number, status, total_amount, payment_status, payment_method, customer_name, customer_email, delivered_at) VALUES (9904, 999, "ORD-9904", "delivered", 1000, "paid", "CARD", "Test User", "test@user.com", NULL)'
+    'INSERT INTO orders (order_id, user_id, order_number, status, total_amount, payment_status, payment_method, customer_name, customer_email, delivered_at) VALUES (9904, 999, "ORD-9904", "completed", 1000, "paid", "CARD", "Test User", "test@user.com", NULL)'
   );
   await db.run(
     'INSERT INTO order_items (order_item_id, order_id, variant_id, quantity, unit_price, line_total, supplier_id) VALUES (99041, 9904, 99011, 1, 1000, 1000, 1)'
@@ -222,14 +222,16 @@ async function runTests() {
   await orderCtrl.getItemEligibility({ params: { id: 9901, variant_id: 99011 }, userId: 999, role: 'user' }, mockRes);
   expect(mockRes.data && mockRes.data.status === 'RETURN_ELIGIBLE' && mockRes.data.message.startsWith('Eligible for return until'), 'getItemEligibility standalone endpoint correct.', mockRes.data);
 
-  // Test 11: Admin Controller - updateOrderStatus records delivered_at on transition to delivered
-  console.log('\nAsserting delivered_at transitions...');
+  // Test 11: Admin Controller records delivered_at after the valid delivery lifecycle
+  console.log('\nAsserting completed-order delivered_at transitions...');
   const adminCtrl = createAdminController(db);
   // Insert order in pending status
-  await db.run('INSERT INTO orders (order_id, user_id, order_number, status, total_amount, payment_status, payment_method, customer_name, customer_email, delivered_at) VALUES (9910, 999, "ORD-9910", "pending", 50, "paid", "CARD", "Test User", "test@user.com", NULL)');
-  await adminCtrl.updateOrderStatus({ params: { id: 9910 }, body: { status: 'delivered' } }, mockRes);
+  await db.run('INSERT INTO orders (order_id, user_id, order_number, status, fulfillment_method, total_amount, payment_status, payment_method, customer_name, customer_email, delivered_at) VALUES (9910, 999, "ORD-9910", "pending", "delivery", 50, "paid", "CARD", "Test User", "test@user.com", NULL)');
+  for (const status of ['confirmed', 'packed', 'out_for_delivery', 'completed']) {
+    await adminCtrl.updateOrderStatus({ params: { id: 9910 }, body: { status } }, mockRes);
+  }
   const updatedOrder = await db.get('SELECT status, delivered_at FROM orders WHERE order_id = 9910');
-  expect(updatedOrder && updatedOrder.status === 'delivered' && updatedOrder.delivered_at, 'status transitioned to delivered and delivered_at timestamp recorded successfully.', updatedOrder);
+  expect(updatedOrder && updatedOrder.status === 'completed' && updatedOrder.delivered_at, 'status transitioned to completed and delivered_at timestamp recorded successfully.', updatedOrder);
 
   // Clean up
   await db.close();
@@ -244,4 +246,5 @@ async function runTests() {
 
 runTests().catch(err => {
   console.error('Unhandled test run error:', err);
+  process.exitCode = 1;
 });

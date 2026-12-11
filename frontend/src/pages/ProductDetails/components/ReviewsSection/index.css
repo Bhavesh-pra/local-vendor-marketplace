@@ -47,8 +47,8 @@
   color: var(--color-text-body);
   font-size: 0.82rem;
   padding: var(--space-1) var(--space-3);
+  min-height: 44px;
   cursor: pointer;
-  outline: none;
   transition: border-color 100ms ease;
 }
 
@@ -134,7 +134,8 @@
   font-weight: var(--font-weight-semibold);
   font-size: var(--font-size-sm);
   cursor: pointer;
-  padding: 0;
+  min-height: 44px;
+  padding: 0 var(--space-2);
   margin-left: var(--space-1);
   text-decoration: underline;
 }
@@ -160,9 +161,12 @@
   color: var(--color-text-muted);
   font-size: 0.72rem;
   font-weight: 500;
-  padding: 3px 8px;
+  min-height: 44px;
+  padding: 0 12px;
   cursor: pointer;
-  transition: all 100ms ease;
+  transition:
+    border-color 100ms ease,
+    color 100ms ease;
 }
 
 .reviews-section__helpful-btn:hover {
@@ -211,6 +215,21 @@
   max-width: 800px;
 }
 
+.reviews-section__error {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-raised);
+  color: var(--color-text-body);
+}
+
+.reviews-section__error p {
+  margin: 0;
+}
+
 .reviews-section__pagination-info {
   font-size: var(--font-size-sm);
   color: var(--color-text-muted);
@@ -230,7 +249,10 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: all 0.2s ease;
+  transition:
+    border-color 0.2s ease,
+    color 0.2s ease,
+    background-color 0.2s ease;
 }
 
 .reviews-section__load-btn:hover {
@@ -336,7 +358,7 @@
   justify-content: center;
   cursor: pointer;
   z-index: 1010;
-  transition: all var(--duration-fast) var(--easing-out);
+  transition: background-color var(--duration-fast) var(--easing-out);
 }
 
 .reviews-lightbox__nav:hover {
@@ -357,6 +379,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  overscroll-behavior: contain;
 }
 
 .reviews-lightbox__content img {

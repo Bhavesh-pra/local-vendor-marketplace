@@ -63,7 +63,6 @@
   font-weight: bold;
   font-size: 0.9rem;
   cursor: pointer;
-  outline: none;
   transition: background-color 100ms;
 }
 

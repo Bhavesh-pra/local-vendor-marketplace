@@ -54,14 +54,14 @@ const adjustInventory = async (database, { variant_id, actor_user_id, movement_t
 
     // Update inventory
     await database.run(
-      'UPDATE inventory SET available_stock = ?, updated_at = (datetime(\'now\')) WHERE variant_id = ?',
+      'UPDATE inventory SET available_stock = ?, updated_at = CURRENT_TIMESTAMP WHERE variant_id = ?',
       [new_quantity, variant_id]
     );
 
     // Insert inventory movement
     const result = await database.run(`
       INSERT INTO inventory_movements (variant_id, actor_user_id, movement_type, quantity_change, previous_quantity, new_quantity, notes, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, (datetime('now')))
+      VALUES (?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
     `, [variant_id, actor_user_id, movement_type, change, previous_quantity, new_quantity, notes || null]);
 
     if (!skipTransaction) {
@@ -87,7 +87,7 @@ const createInventoryMovement = async (database, movementData) => {
   const { variant_id, actor_user_id, movement_type, quantity_change, previous_quantity, new_quantity, notes } = movementData;
   const result = await database.run(`
     INSERT INTO inventory_movements (variant_id, actor_user_id, movement_type, quantity_change, previous_quantity, new_quantity, notes, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, (datetime('now')))
+    VALUES (?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
   `, [variant_id, actor_user_id, movement_type, quantity_change, previous_quantity, new_quantity, notes || null]);
   return result.lastID;
 };

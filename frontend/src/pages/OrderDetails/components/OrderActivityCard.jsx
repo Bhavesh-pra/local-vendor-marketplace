@@ -1,10 +1,14 @@
-import React from 'react';
 import { ShoppingBag, CheckCircle2, Box, Truck, XCircle, RotateCcw, Activity } from 'lucide-react';
+import { useLanguage } from '../../../context/useLanguage.js';
 import './OrderActivityCard.css';
 
 const ICON_MAP = {
   placed: ShoppingBag,
   confirmed: CheckCircle2,
+  packed: Box,
+  ready_for_pickup: CheckCircle2,
+  out_for_delivery: Truck,
+  completed: CheckCircle2,
   processing: Box,
   shipped: Truck,
   delivered: CheckCircle2,
@@ -12,7 +16,22 @@ const ICON_MAP = {
   returned: RotateCcw
 };
 
-export default function OrderActivityCard({ events }) {
+const EVENT_MESSAGE_KEYS = {
+  placed: 'orderMessagePending',
+  confirmed: 'orderMessagePreparing',
+  processing: 'orderMessagePreparing',
+  packed: 'orderMessagePacked',
+  ready_for_pickup: 'orderMessageReadyPickup',
+  out_for_delivery: 'orderMessageOutForDelivery',
+  shipped: 'orderMessageShipped',
+  completed: 'orderMessageCompleted',
+  delivered: 'orderMessageDelivered',
+  cancelled: 'orderMessageCancelled',
+  returned: 'orderMessageReturned'
+};
+
+export default function OrderActivityCard({ events, error = false, onRetry }) {
+  const { t, language } = useLanguage();
   const formatEventTime = (dateStr) => {
     if (!dateStr) return '—';
     try {
@@ -21,8 +40,9 @@ export default function OrderActivityCard({ events }) {
       
       const optionsDate = { month: 'short', day: 'numeric' };
       const optionsTime = { hour: 'numeric', minute: '2-digit', hour12: true };
-      const datePart = date.toLocaleDateString('en-US', optionsDate);
-      const timePart = date.toLocaleTimeString('en-US', optionsTime);
+      const locale = language === 'mr' ? 'mr-IN' : 'en-IN';
+      const datePart = date.toLocaleDateString(locale, optionsDate);
+      const timePart = date.toLocaleTimeString(locale, optionsTime);
       return `${datePart}, ${timePart}`;
     } catch {
       return String(dateStr);
@@ -35,12 +55,17 @@ export default function OrderActivityCard({ events }) {
     <div className="order-activity-card">
       <div className="order-activity-card__title">
         <Activity size={16} />
-        <span>Order Activity</span>
+        <span>{t('orderActivity')}</span>
       </div>
 
       <div className="order-activity-card__content">
-        {!hasEvents ? (
-          <p className="order-activity-card__empty">No order updates yet.</p>
+        {error ? (
+          <div className="order-activity-card__empty" role="alert">
+            <p>{t('orderActivityLoadError')}</p>
+            <button type="button" className="order-activity-card__retry" onClick={onRetry}>{t('retryLoad')}</button>
+          </div>
+        ) : !hasEvents ? (
+          <p className="order-activity-card__empty">{t('noOrderUpdates')}</p>
         ) : (
           <div className="order-activity-card__timeline">
             {events.map((event, idx) => {
@@ -65,7 +90,7 @@ export default function OrderActivityCard({ events }) {
                       {formatEventTime(event.created_at)}
                     </span>
                     <p className="order-activity-card__event-msg">
-                      {event.message}
+                      {EVENT_MESSAGE_KEYS[statusKey] ? t(EVENT_MESSAGE_KEYS[statusKey]) : event.message}
                     </p>
                   </div>
                 </div>

@@ -1,5 +1,5 @@
-import { useState, useEffect } from 'react';
-import { Search, Star, EyeOff, Check, Image as ImageIcon } from 'lucide-react';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { Search, Star, EyeOff, Check } from 'lucide-react';
 import { adminService } from '../../../services/adminService.js';
 import { useToast } from '../../../hooks/useToast.js';
 import { useDocumentTitle } from '../../../hooks/useDocumentTitle.js';
@@ -13,7 +13,7 @@ const TABS = [
 ];
 
 export default function Reviews() {
-  useDocumentTitle('Reviews Moderation — ShopCart Admin');
+  useDocumentTitle('Reviews Moderation — Admin');
   const { showToast } = useToast();
 
   const [reviews, setReviews] = useState([]);
@@ -27,12 +27,65 @@ export default function Reviews() {
   // { review_id, status, notes }
   const [moderatingReview, setModeratingReview] = useState(null);
   const [actionLoading, setActionLoading] = useState(false);
+  const moderationNotesRef = useRef(null);
+  const moderationDialogRef = useRef(null);
+  const moderationFocusRef = useRef(null);
+  const actionLoadingRef = useRef(actionLoading);
+  const moderatingReviewId = moderatingReview?.review_id;
 
-  const fetchReviews = async () => {
+  useEffect(() => {
+    actionLoadingRef.current = actionLoading;
+  }, [actionLoading]);
+
+  useEffect(() => {
+    if (moderatingReviewId == null) return undefined;
+
+    const focusFrame = window.requestAnimationFrame(() => moderationNotesRef.current?.focus());
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape' && !actionLoadingRef.current) {
+        event.preventDefault();
+        setModeratingReview(null);
+        return;
+      }
+      if (event.key !== 'Tab') return;
+
+      const focusable = Array.from(moderationDialogRef.current?.querySelectorAll(
+        'button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), a[href]'
+      ) ?? []);
+      if (!focusable.length) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+
+    return () => {
+      window.cancelAnimationFrame(focusFrame);
+      document.removeEventListener('keydown', handleKeyDown);
+      window.requestAnimationFrame(() => {
+        if (moderationFocusRef.current?.isConnected) {
+          moderationFocusRef.current.focus();
+          return;
+        }
+        const row = Array.from(document.querySelectorAll('[data-review-id]'))
+          .find((element) => element.dataset.reviewId === String(moderatingReviewId));
+        row?.querySelector('button')?.focus();
+      });
+    };
+  }, [moderatingReviewId]);
+
+  const fetchReviews = useCallback(async () => {
     try {
       setLoading(true);
       const data = await adminService.getAllReviews();
-      setReviews(data);
+      if (!Array.isArray(data)) throw new Error('The reviews response was invalid. Refresh and try again.');
+      setReviews(data.filter((review) => review && typeof review === 'object'));
       setError(null);
     } catch (err) {
       const errMsg = extractErrorMessage(err, 'Failed to fetch reviews');
@@ -41,15 +94,15 @@ export default function Reviews() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [showToast]);
 
   useEffect(() => {
     fetchReviews();
-  }, []);
+  }, [fetchReviews]);
 
   const handleModerationSubmit = async (e) => {
     e.preventDefault();
-    if (!moderatingReview) return;
+    if (!moderatingReview || actionLoading) return;
 
     setActionLoading(true);
     try {
@@ -73,11 +126,8 @@ export default function Reviews() {
     const matchesTab = r.status === activeTab;
 
     const term = searchQuery.toLowerCase();
-    const matchesSearch =
-      r.product_name.toLowerCase().includes(term) ||
-      r.username.toLowerCase().includes(term) ||
-      (r.title && r.title.toLowerCase().includes(term)) ||
-      (r.comment && r.comment.toLowerCase().includes(term));
+    const matchesSearch = [r.product_name, r.username, r.title, r.comment]
+      .some((value) => String(value ?? '').toLocaleLowerCase().includes(term));
 
     const matchesRating =
       ratingFilter === 'all' || r.rating === parseInt(ratingFilter, 10);
@@ -132,14 +182,13 @@ export default function Reviews() {
       ) : !error && (
         <div className="ap-card">
           {/* Moderation Tabs */}
-          <div className="reviews-page__tabs" role="tablist">
+          <div className="reviews-page__tabs" role="group" aria-label="Filter reviews by status">
             {TABS.map((tab) => {
               const count = reviews.filter(r => r.status === tab.id).length;
               return (
                 <button
                   key={tab.id}
-                  role="tab"
-                  aria-selected={activeTab === tab.id}
+                  aria-pressed={activeTab === tab.id}
                   className={`reviews-page__tab ${activeTab === tab.id ? 'reviews-page__tab--active' : ''}`}
                   onClick={() => {
                     setActiveTab(tab.id);
@@ -159,6 +208,7 @@ export default function Reviews() {
               <input
                 type="text"
                 placeholder="Search by product, customer, title or comment..."
+                aria-label="Search reviews by product, customer, title, or comment"
                 className="ap-input"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
@@ -167,6 +217,7 @@ export default function Reviews() {
             <div className="reviews-page__filters">
               <select
                 className="ap-select reviews-page__filter-rating"
+                aria-label="Filter reviews by rating"
                 value={ratingFilter}
                 onChange={(e) => setRatingFilter(e.target.value)}
               >
@@ -203,7 +254,7 @@ export default function Reviews() {
                 </thead>
                 <tbody>
                   {filteredReviews.map((r) => (
-                    <tr key={r.review_id}>
+                    <tr key={r.review_id} data-review-id={r.review_id}>
                       <td style={{ fontWeight: '500', maxWidth: '160px' }}>
                         <div style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={r.product_name}>
                           {r.product_name}
@@ -223,7 +274,7 @@ export default function Reviews() {
                         </div>
                       </td>
                       <td>
-                        {r.images && r.images.length > 0 ? (
+        {Array.isArray(r.images) && r.images.length > 0 ? (
                           <div className="reviews-page__images-gallery">
                             {r.images.map((img) => (
                               <a
@@ -233,7 +284,7 @@ export default function Reviews() {
                                 rel="noreferrer"
                                 className="reviews-page__image-thumb"
                               >
-                                <img src={`${import.meta.env.VITE_API_BASE_URL || ''}${img.image_url}`} alt="Review attachment" />
+                                <img src={`${import.meta.env.VITE_API_BASE_URL || ''}${img.image_url}`} alt="Review attachment" width="40" height="40" loading="lazy" decoding="async" />
                               </a>
                             ))}
                           </div>
@@ -247,11 +298,14 @@ export default function Reviews() {
                           {r.status === 'approved' ? (
                             <button
                               className="ap-btn ap-btn--sm ap-btn--danger"
-                              onClick={() => setModeratingReview({
+                              onClick={(event) => {
+                                moderationFocusRef.current = event.currentTarget;
+                                setModeratingReview({
                                 review_id: r.review_id,
                                 status: 'hidden',
                                 notes: ''
-                              })}
+                                });
+                              }}
                             >
                               <EyeOff size={14} />
                               <span>Hide Review</span>
@@ -259,11 +313,14 @@ export default function Reviews() {
                           ) : (
                             <button
                               className="ap-btn ap-btn--sm ap-btn--success"
-                              onClick={() => setModeratingReview({
+                              onClick={(event) => {
+                                moderationFocusRef.current = event.currentTarget;
+                                setModeratingReview({
                                 review_id: r.review_id,
                                 status: 'approved',
                                 notes: ''
-                              })}
+                                });
+                              }}
                             >
                               <Check size={14} />
                               <span>Restore Review</span>
@@ -282,16 +339,26 @@ export default function Reviews() {
 
       {/* Moderation Notes Dialog */}
       {moderatingReview && (
-        <div className="reviews-moderation-modal-overlay" role="dialog" aria-modal="true">
+        <div
+          className="reviews-moderation-modal-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="reviews-moderation-title"
+          ref={moderationDialogRef}
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !actionLoading) setModeratingReview(null);
+          }}
+        >
           <div className="reviews-moderation-modal">
             <header className="reviews-moderation-modal__header">
-              <h3>Moderate Review: Mark as {moderatingReview.status === 'hidden' ? 'Hidden' : 'Approved'}</h3>
+              <h3 id="reviews-moderation-title">Moderate Review: Mark as {moderatingReview.status === 'hidden' ? 'Hidden' : 'Approved'}</h3>
             </header>
             <form onSubmit={handleModerationSubmit} className="reviews-moderation-modal__form">
               <div className="reviews-moderation-modal__field">
                 <label htmlFor="moderation-notes">Moderation Reason / Log Notes *</label>
                 <textarea
                   id="moderation-notes"
+                  ref={moderationNotesRef}
                   placeholder="Enter logs or update notes for this moderation action..."
                   rows={4}
                   value={moderatingReview.notes}

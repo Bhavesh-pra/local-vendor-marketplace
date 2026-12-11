@@ -127,17 +127,31 @@
 }
 
 .product-card__name {
-  font-size: 0.94rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  font-size: 0.9rem;
   font-weight: 700;
   color: var(--color-text-heading);
-  line-height: 1.25;
-  display: -webkit-box;
-  -webkit-line-clamp: 1;
-  -webkit-box-orient: vertical;
+  line-height: 1.2;
   overflow: hidden;
-  height: 1.25rem;
+  min-height: 2.25rem;
+  max-height: 2.25rem;
   transition: color 120ms var(--easing-out);
   margin: 0;
+}
+
+.product-card__name-primary,
+.product-card__name-secondary {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.product-card__name-secondary {
+  font-size: 0.76rem;
+  font-weight: 500;
+  color: var(--color-text-muted);
 }
 
 .product-card__name-link:hover .product-card__name {
@@ -331,3 +345,16 @@
     background-clip: padding-box;
   }
 }
+.product-card__pack-size { margin: 4px 0 8px; color: var(--color-text-muted, #6b7280); font-size: 0.875rem; }
+
+/* Figma grocery row: image and product information above a compact action. */
+.product-card { display: grid; grid-template-columns: 80px minmax(0, 1fr); gap: 12px; height: auto; min-height: 148px; min-width: 0; max-width: none; padding: 12px; border-radius: 12px; background: #FFFFFF; border-color: #E0BFB9; }
+.product-card:hover { transform: none; box-shadow: none; border-color: #E0BFB9; }
+.product-card__image-link, .product-card__image-wrap { width: 80px; height: 80px; min-height: 0; padding: 0; border-radius: 8px; background: #FFF8F6; overflow: hidden; }
+.product-card__image { width: 80px; height: 80px; object-fit: cover; transform: none; }
+.product-card__body { padding: 0; min-width: 0; gap: 4px; }
+.product-card__name { color: #251816; font-family: 'Instrument Sans', sans-serif; font-size: 16px; line-height: 20px; }
+.product-card__description { display: none; }
+.product-card .price-current { font-family: 'Spline Sans Mono', monospace; color: #251816; font-size: 14px; }
+.product-card__cta-block { margin-top: 8px; padding-top: 8px; border-top: 1px solid #E0BFB9; }
+.product-card__cta-block .btn { min-height: 44px; height: 44px; border-radius: 8px; background: #96220E; color: #FFFFFF; box-shadow: none; font-family: 'Instrument Sans', sans-serif; }

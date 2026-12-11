@@ -1,6 +1,6 @@
-import { useState, useEffect } from 'react';
-import { useNavigate, useParams, Link } from 'react-router-dom';
-import { ArrowLeft, ShoppingBag, User, CreditCard, MapPin, ClipboardList, CheckCircle2, Truck, ArrowRightLeft, XCircle, RefreshCw, Banknote } from 'lucide-react';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { useParams, Link } from 'react-router-dom';
+import { ArrowLeft, ShoppingBag, User, CreditCard, MapPin, ClipboardList, CheckCircle2, Truck, XCircle, RefreshCw, Banknote, Phone, MessageCircle } from 'lucide-react';
 import { adminService } from '../../../../services/adminService.js';
 import { markCodCollected } from '../../../../services/paymentService.js';
 import { ROUTES } from '../../../../constants/routes.js';
@@ -8,13 +8,12 @@ import { useToast } from '../../../../hooks/useToast.js';
 import { useDocumentTitle } from '../../../../hooks/useDocumentTitle.js';
 import { Spinner } from '../../../../components/ui/Spinner/index.jsx';
 import { extractErrorMessage } from '../../../../utils/extractErrorMessage.js';
-import { STATUS_MAP } from '../index.jsx';
+import { STATUS_MAP } from '../statusMap.js';
 import './index.css';
 
 export default function OrderDetail() {
-  useDocumentTitle('Order Details — ShopCart Admin');
+  useDocumentTitle('Order Details — Admin');
   const { id } = useParams();
-  const navigate = useNavigate();
   const { showToast } = useToast();
 
   const [order, setOrder] = useState(null);
@@ -23,25 +22,38 @@ export default function OrderDetail() {
   const [error, setError] = useState(null);
   const [codNotes, setCodNotes] = useState('');
   const [collectingCod, setCollectingCod] = useState(false);
+  const loadRequestRef = useRef(0);
 
-  const fetchOrderDetail = async () => {
+  const fetchOrderDetail = useCallback(async () => {
+    const requestId = ++loadRequestRef.current;
     try {
       setLoading(true);
-      const data = await adminService.getOrderById(id);
-      setOrder(data);
       setError(null);
+      const data = await adminService.getOrderById(id);
+      const validOrder = data && typeof data === 'object' && !Array.isArray(data)
+        && String(data.order_id) === String(id)
+        && typeof data.status === 'string' && data.status.length > 0
+        && Array.isArray(data.items) && Array.isArray(data.requests)
+        && ['subtotal_amount', 'shipping_amount', 'tax_amount', 'total_amount']
+          .every((key) => Number.isFinite(Number(data[key])));
+      if (!validOrder) throw new Error('Order details are incomplete. Retry loading this order.');
+      if (requestId !== loadRequestRef.current) return;
+      setOrder(data);
     } catch (err) {
-      const errMsg = extractErrorMessage(err, 'Failed to fetch order details');
+      if (requestId !== loadRequestRef.current) return;
+      const errMsg = err?.message === 'Order details are incomplete. Retry loading this order.'
+        ? err.message
+        : extractErrorMessage(err, 'Failed to fetch order details');
       setError(errMsg);
       showToast('error', errMsg);
     } finally {
-      setLoading(false);
+      if (requestId === loadRequestRef.current) setLoading(false);
     }
-  };
+  }, [id, showToast]);
 
   useEffect(() => {
     fetchOrderDetail();
-  }, [id]);
+  }, [fetchOrderDetail]);
 
   const handleMarkCodPaid = async () => {
     try {
@@ -91,52 +103,74 @@ export default function OrderDetail() {
           <span>Back to Orders</span>
         </Link>
         <div className="ap-card ap-empty" style={{ borderColor: 'var(--color-danger)', marginTop: '20px' }}>
-          <p style={{ color: 'var(--color-danger)' }}>{error || 'Order not found'}</p>
+          <p role="alert" style={{ color: 'var(--color-danger)' }}>{error || 'Order not found'}</p>
+          <button type="button" className="ap-btn ap-btn--ghost order-detail__retry" onClick={fetchOrderDetail}>
+            <RefreshCw size={16} aria-hidden="true" />
+            Retry loading order
+          </button>
         </div>
       </div>
     );
   }
 
   const currentStatusConfig = STATUS_MAP[order.status] || { label: order.status, badgeClass: 'ap-badge--gray' };
+  const nextStatus = ({
+    placed: 'confirmed',
+    pending: 'confirmed',
+    confirmed: 'packed',
+    packed: order.fulfillment_method === 'pickup' ? 'ready_for_pickup' : 'out_for_delivery',
+    ready_for_pickup: 'completed',
+    out_for_delivery: 'completed',
+  })[order.status];
+  const nextStatusLabel = ({
+    confirmed: 'Confirm order',
+    packed: 'Mark packed',
+    ready_for_pickup: 'Mark ready for pickup',
+    out_for_delivery: 'Mark out for delivery',
+    completed: 'Complete order',
+  })[nextStatus];
+  const customerPhone = String(order.customer_phone || '').trim();
+  const digits = customerPhone.replace(/\D/g, '');
+  const whatsappNumber = digits.length === 10 ? `91${digits}` : digits;
 
-  // Calculate timeline steps: Placed -> Processing -> Shipped -> Delivered -> Returned
   const getTimelineSteps = (status) => {
+    const handoffLabel = order.fulfillment_method === 'pickup' ? 'Ready for pickup' : 'Out for delivery';
+    const active = status === 'processing' ? 'confirmed' : status === 'shipped' ? 'out_for_delivery' : status === 'delivered' ? 'completed' : status;
     return [
       {
         key: 'placed',
         label: 'Placed',
         done: true,
-        active: status === 'pending',
+        active: active === 'placed' || active === 'pending',
         icon: ShoppingBag
       },
       {
-        key: 'processing',
-        label: 'Processing',
-        done: ['processing', 'shipped', 'delivered', 'returned'].includes(status),
-        active: status === 'processing',
+        key: 'confirmed',
+        label: 'Confirmed',
+        done: ['packed', 'ready_for_pickup', 'out_for_delivery', 'completed', 'returned'].includes(active),
+        active: active === 'confirmed',
         icon: ClipboardList
       },
       {
-        key: 'shipped',
-        label: 'Shipped',
-        done: ['shipped', 'delivered', 'returned'].includes(status),
-        active: status === 'shipped',
-        icon: Truck
-      },
-      {
-        key: 'delivered',
-        label: 'Delivered',
-        done: ['delivered', 'returned'].includes(status),
-        active: status === 'delivered',
+        key: 'packed',
+        label: 'Packed',
+        done: ['ready_for_pickup', 'out_for_delivery', 'completed', 'returned'].includes(active),
+        active: active === 'packed',
         icon: CheckCircle2
       },
       {
-        key: 'returned',
-        label: 'Returned',
-        done: status === 'returned',
-        active: status === 'returned',
-        icon: ArrowRightLeft,
-        isSpecial: true
+        key: 'handoff',
+        label: handoffLabel,
+        done: ['completed', 'returned'].includes(active),
+        active: active === 'ready_for_pickup' || active === 'out_for_delivery',
+        icon: Truck
+      },
+      {
+        key: 'completed',
+        label: 'Completed',
+        done: active === 'completed' || active === 'returned',
+        active: active === 'completed',
+        icon: CheckCircle2
       }
     ];
   };
@@ -261,6 +295,10 @@ export default function OrderDetail() {
                             src={item.image_url || '/placeholder-product.svg'}
                             alt={item.product_name}
                             className="order-detail__img"
+                            width="60"
+                            height="60"
+                            loading="lazy"
+                            decoding="async"
                             onError={(e) => {
                               e.target.src = '/placeholder-product.svg';
                             }}
@@ -367,74 +405,29 @@ export default function OrderDetail() {
               <RefreshCw size={18} />
               <span>Fulfillment Actions</span>
             </h2>
+            <div className="order-detail__operations">
+              <p><strong>Fulfillment:</strong> {order.fulfillment_method === 'pickup' ? 'Store pickup' : 'Local delivery'}</p>
+              {order.fulfillment_method === 'delivery' && <>
+                <p><strong>Village:</strong> {[order.delivery_village, order.delivery_landmark, order.delivery_pincode].filter(Boolean).join(' · ') || order.address_line_1 || 'Not provided'}</p>
+                {order.delivery_run_date && <p><strong>Delivery run:</strong> {order.delivery_run_date} · {order.delivery_run_time}</p>}
+              </>}
+              <p><strong>Unavailable items:</strong> {order.substitution_preference === 'no_substitutes' ? 'Do not substitute' : 'Contact customer first'}</p>
+              <p><strong>Payment:</strong> {order.payment_method} · {order.payment_status}</p>
+              {customerPhone && <div className="order-detail__contact-actions">
+                <a className="ap-btn ap-btn--ghost" href={`tel:${customerPhone.replace(/[^\d+]/g, '')}`}><Phone size={15}/> Call customer</a>
+                {whatsappNumber && <a className="ap-btn ap-btn--ghost" href={`https://wa.me/${whatsappNumber}`} target="_blank" rel="noreferrer"><MessageCircle size={15}/> WhatsApp</a>}
+              </div>}
+            </div>
             <div className="order-detail__actions-block" style={{ marginTop: '16px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
-              {/* PENDING -> Process or Cancel */}
-              {order.status === 'pending' && (
-                <>
-                  <button
-                    className="ap-btn ap-btn--primary"
-                    disabled={updating}
-                    onClick={() => handleQuickStatusUpdate('processing')}
-                  >
-                    Process Order
-                  </button>
-                  <button
-                    className="ap-btn ap-btn--danger"
-                    disabled={updating}
-                    onClick={() => handleQuickStatusUpdate('cancelled')}
-                  >
-                    Cancel Order
-                  </button>
-                </>
+              {nextStatus && <button className="ap-btn ap-btn--primary" disabled={updating} onClick={() => handleQuickStatusUpdate(nextStatus)}>
+                {nextStatusLabel}
+              </button>}
+              {['placed', 'pending', 'confirmed', 'packed', 'ready_for_pickup'].includes(order.status) && (
+                <button className="ap-btn ap-btn--danger" disabled={updating} onClick={() => handleQuickStatusUpdate('cancelled')}>Cancel order</button>
               )}
-
-              {/* PROCESSING -> Ship or Cancel */}
-              {order.status === 'processing' && (
-                <>
-                  <button
-                    className="ap-btn ap-btn--primary"
-                    disabled={updating}
-                    onClick={() => handleQuickStatusUpdate('shipped')}
-                  >
-                    Ship Order
-                  </button>
-                  <button
-                    className="ap-btn ap-btn--danger"
-                    disabled={updating}
-                    onClick={() => handleQuickStatusUpdate('cancelled')}
-                  >
-                    Cancel Order
-                  </button>
-                </>
-              )}
-
-              {/* SHIPPED -> Confirm Delivery */}
-              {order.status === 'shipped' && (
-                <button
-                  className="ap-btn ap-btn--success"
-                  disabled={updating}
-                  onClick={() => handleQuickStatusUpdate('delivered')}
-                >
-                  Confirm Delivery
-                </button>
-              )}
-
-              {/* DELIVERED -> Return Order */}
-              {order.status === 'delivered' && (
-                <button
-                  className="ap-btn ap-btn--warning"
-                  disabled={updating}
-                  onClick={() => handleQuickStatusUpdate('returned')}
-                  style={{ color: '#fff', background: 'var(--color-warning)' }}
-                >
-                  Return Order
-                </button>
-              )}
-
-              {/* CANCELLED or RETURNED -> No actions */}
-              {['cancelled', 'returned'].includes(order.status) && (
+              {!nextStatus && !['placed', 'pending', 'confirmed', 'packed', 'ready_for_pickup'].includes(order.status) && (
                 <p style={{ color: 'var(--color-text-muted)', fontSize: '13px', textAlign: 'center', padding: '12px 0', border: '1px dashed var(--color-border)', borderRadius: '6px' }}>
-                  Lifecycle finished. No actions available.
+                  No further fulfillment actions are available.
                 </p>
               )}
 

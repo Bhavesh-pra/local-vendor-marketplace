@@ -1,46 +1,51 @@
-import React from 'react';
 import { Clock, RefreshCw, Truck, CheckCircle2, XCircle, RotateCcw } from 'lucide-react';
+import { useLanguage } from '../../../context/useLanguage.js';
 import './OrderStatusMessage.css';
 
 const MESSAGE_CONFIG = {
   pending: {
-    text: "Your order has been received and is awaiting confirmation.",
+    textKey: 'orderMessagePending',
     icon: Clock,
     className: "order-status-message--pending"
   },
   confirmed: {
-    text: "Your order is currently being prepared.",
+    textKey: 'orderMessagePreparing',
     icon: RefreshCw,
     className: "order-status-message--processing"
   },
+  packed: { textKey: 'orderMessagePacked', icon: RefreshCw, className: 'order-status-message--processing' },
+  ready_for_pickup: { textKey: 'orderMessageReadyPickup', icon: CheckCircle2, className: 'order-status-message--delivered' },
+  out_for_delivery: { textKey: 'orderMessageOutForDelivery', icon: Truck, className: 'order-status-message--shipped' },
+  completed: { textKey: 'orderMessageCompleted', icon: CheckCircle2, className: 'order-status-message--delivered' },
   processing: {
-    text: "Your order is currently being prepared.",
+    textKey: 'orderMessagePreparing',
     icon: RefreshCw,
     className: "order-status-message--processing"
   },
   shipped: {
-    text: "Your package is on the way.",
+    textKey: 'orderMessageShipped',
     icon: Truck,
     className: "order-status-message--shipped"
   },
   delivered: {
-    text: "Delivered successfully.",
+    textKey: 'orderMessageDelivered',
     icon: CheckCircle2,
     className: "order-status-message--delivered"
   },
   cancelled: {
-    text: "This order was cancelled.",
+    textKey: 'orderMessageCancelled',
     icon: XCircle,
     className: "order-status-message--cancelled"
   },
   returned: {
-    text: "This order has been returned.",
+    textKey: 'orderMessageReturned',
     icon: RotateCcw,
     className: "order-status-message--returned"
   }
 };
 
 export default function OrderStatusMessage({ status }) {
+  const { t } = useLanguage();
   const normalizedStatus = status?.toLowerCase() || 'pending';
   const config = MESSAGE_CONFIG[normalizedStatus] || MESSAGE_CONFIG.pending;
   const Icon = config.icon;
@@ -48,7 +53,7 @@ export default function OrderStatusMessage({ status }) {
   return (
     <div className={`order-status-message ${config.className}`}>
       <Icon size={14} className="order-status-message__icon" />
-      <span className="order-status-message__text">{config.text}</span>
+      <span className="order-status-message__text">{t(config.textKey)}</span>
     </div>
   );
 }

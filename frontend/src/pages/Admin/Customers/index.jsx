@@ -1,6 +1,6 @@
 import { Search, ShieldAlert, ShieldCheck, Eye, Users } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { adminService } from '../../../services/adminService.js';
 import { useToast } from '../../../hooks/useToast.js';
 import { useDocumentTitle } from '../../../hooks/useDocumentTitle.js';
@@ -10,7 +10,7 @@ import { getCustomerType } from '../../../utils/customerHelper.js';
 import './index.css';
 
 export default function Customers() {
-  useDocumentTitle('Customers — ShopCart Admin');
+  useDocumentTitle('Customers — Admin');
   const { showToast } = useToast();
 
   const [customers, setCustomers] = useState([]);
@@ -19,7 +19,7 @@ export default function Customers() {
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all'); // all | active | inactive
 
-  const fetchCustomers = async () => {
+  const fetchCustomers = useCallback(async () => {
     try {
       setLoading(true);
       const data = await adminService.getAllCustomers();
@@ -32,11 +32,11 @@ export default function Customers() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [showToast]);
 
   useEffect(() => {
     fetchCustomers();
-  }, []);
+  }, [fetchCustomers]);
 
   const handleToggleBlock = async (id, currentStatus) => {
     // Note: status in DB is active or inactive (which means blocked)
@@ -113,6 +113,7 @@ export default function Customers() {
               <input
                 type="text"
                 placeholder="Search by name or email..."
+                aria-label="Search customers by name or email"
                 className="ap-input"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
@@ -121,6 +122,7 @@ export default function Customers() {
             <div className="customers-page__filters">
               <select
                 className="ap-select"
+                aria-label="Filter customers by status"
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
               >

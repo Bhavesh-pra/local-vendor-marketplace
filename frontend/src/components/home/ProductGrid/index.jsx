@@ -1,8 +1,9 @@
 import { useState, useEffect } from 'react';
-import { ShoppingCart, SearchX } from 'lucide-react';
+import { SearchX, ShoppingBasket } from 'lucide-react';
 import { ProductCard } from '../ProductCard/index.jsx';
 import { ProductCardSkeleton } from '../ProductCardSkeleton/index.jsx';
 import { ErrorState } from '../../ui/ErrorState/index.jsx';
+import { useLanguage } from '../../../context/useLanguage.js';
 import './index.css';
 
 /**
@@ -28,12 +29,15 @@ export function ProductGrid({
   onSearch = () => {},
 }) {
   const [recentSearches, setRecentSearches] = useState([]);
+  const { t } = useLanguage();
 
   useEffect(() => {
     try {
       const stored = JSON.parse(localStorage.getItem('recentSearches') || '[]');
       setRecentSearches(stored.slice(0, 5));
-    } catch (_) {}
+    } catch {
+      // Product grid analytics are best-effort and must not block browsing.
+    }
   }, [products]);
 
   if (error) {
@@ -66,15 +70,15 @@ export function ProductGrid({
       return (
         <div className="product-grid-empty">
           <SearchX size={40} className="product-grid-empty__icon" strokeWidth={1.5} />
-          <h3 className="product-grid-empty__heading">No products found</h3>
+          <h3 className="product-grid-empty__heading">{t('noProductsFound')}</h3>
           <p className="product-grid-empty__body">
-            Try removing filters, changing search terms, or browsing categories.
+            {t('noProductsHint')}
           </p>
 
           {/* Typo Correction Recovery Option */}
           {didYouMean && (
             <div className="empty-state__recovery-item empty-state__typo">
-              <span>Did you mean: </span>
+              <span>{t('didYouMean')} </span>
               <button
                 type="button"
                 className="empty-state__typo-link"
@@ -87,9 +91,9 @@ export function ProductGrid({
 
           {/* Popular Searches Recovery Option */}
           <div className="empty-state__recovery-item empty-state__popular">
-            <h4 className="empty-state__recovery-title">Popular Searches</h4>
+            <h4 className="empty-state__recovery-title">{t('popularSearches')}</h4>
             <div className="empty-state__tags">
-              {['iPhone', 'Samsung', 'Earbuds', 'Shoes'].map(tag => (
+              {['गव्हाचे पीठ', 'तांदूळ', 'साखर', 'चहा'].map(tag => (
                 <button
                   key={tag}
                   type="button"
@@ -105,7 +109,7 @@ export function ProductGrid({
           {/* Recent Searches Recovery Option */}
           {recentSearches.length > 0 && (
             <div className="empty-state__recovery-item empty-state__recents">
-              <h4 className="empty-state__recovery-title">Recent Searches</h4>
+            <h4 className="empty-state__recovery-title">{t('recentSearches')}</h4>
               <div className="empty-state__tags">
                 {recentSearches.map(tag => (
                   <button
@@ -128,14 +132,14 @@ export function ProductGrid({
               className="product-grid-empty__clear-btn"
               onClick={onClearFilters}
             >
-              Clear All Filters
+              {t('clearFilters')}
             </button>
           )}
 
           {/* Trending Products Recovery Option */}
           {trending && trending.length > 0 && (
             <div className="empty-state__recovery-item empty-state__trending">
-              <h4 className="empty-state__recovery-title">Trending Products</h4>
+              <h4 className="empty-state__recovery-title">{t('trendingProducts')}</h4>
               <div className="empty-state__trending-grid">
                 {trending.map(prod => (
                   <ProductCard
@@ -156,9 +160,9 @@ export function ProductGrid({
       return (
         <div className="product-grid-empty">
           <SearchX size={40} className="product-grid-empty__icon" strokeWidth={1.5} />
-          <h3 className="product-grid-empty__heading">No products available</h3>
+          <h3 className="product-grid-empty__heading">{t('noProductsAvailable')}</h3>
           <p className="product-grid-empty__body">
-            This category currently has no products.
+            {t('emptyCategory')}
           </p>
           {onClearFilters && (
             <button
@@ -166,7 +170,7 @@ export function ProductGrid({
               className="product-grid-empty__clear-btn"
               onClick={onClearFilters}
             >
-              Return to Catalogue
+              {t('browseGroceries')}
             </button>
           )}
         </div>
@@ -175,11 +179,11 @@ export function ProductGrid({
 
     // Catalogue is empty
     return (
-      <div className="product-grid-empty">
-        <SearchX size={40} className="product-grid-empty__icon" strokeWidth={1.5} />
-        <h3 className="product-grid-empty__heading">Catalogue Empty</h3>
+      <div className="product-grid-empty product-grid-empty--catalog">
+        <ShoppingBasket size={32} className="product-grid-empty__icon" strokeWidth={1.5} />
+        <h3 className="product-grid-empty__heading">{t('noGroceries')}</h3>
         <p className="product-grid-empty__body">
-          There are currently no products available in the shop catalogue.
+          {t('emptyCatalog')}
         </p>
       </div>
     );

@@ -1,15 +1,5 @@
-import { useState, useEffect } from 'react';
-import {
-  TrendingUp,
-  ShoppingBag,
-  Package,
-  AlertTriangle,
-  DollarSign,
-  Activity,
-  ArrowRight,
-  Info,
-  Layers
-} from 'lucide-react';
+import { useState, useEffect, useCallback } from 'react';
+import { TrendingUp, AlertTriangle, Activity } from 'lucide-react';
 import { adminService } from '../../../services/adminService.js';
 import { useAuth } from '../../../hooks/useAuth.js';
 import { useToast } from '../../../hooks/useToast.js';
@@ -21,7 +11,7 @@ import './index.css';
 import { getSupplierPayouts } from '../../../services/paymentService.js';
 
 export default function SupplierAnalytics() {
-  useDocumentTitle('Vendor Analytics — ShopCart');
+  useDocumentTitle('Vendor Analytics');
   const { user } = useAuth();
   const { showToast } = useToast();
 
@@ -31,13 +21,24 @@ export default function SupplierAnalytics() {
   const [activeTab, setActiveTab] = useState('performance'); // performance, payouts
   const [payoutsData, setPayoutsData] = useState(null);
   const [loadingPayouts, setLoadingPayouts] = useState(false);
+  const [payoutsError, setPayoutsError] = useState(null);
 
-  const fetchSupplierData = async () => {
+  const fetchSupplierData = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
       const stats = await adminService.getSupplierAnalytics();
-      setData(stats);
+      if (!stats || typeof stats !== 'object' || !stats.summary || typeof stats.summary !== 'object') {
+        throw new Error('Analytics data is incomplete. Please retry.');
+      }
+      setData({
+        ...stats,
+        summary: stats.summary,
+        bestSellers: Array.isArray(stats.bestSellers) ? stats.bestSellers : [],
+        lowStock: Array.isArray(stats.lowStock) ? stats.lowStock : [],
+        outOfStock: Array.isArray(stats.outOfStock) ? stats.outOfStock : [],
+        conversionRates: Array.isArray(stats.conversionRates) ? stats.conversionRates : [],
+      });
     } catch (err) {
       const msg = extractErrorMessage(err, 'Failed to fetch vendor analytics');
       setError(msg);
@@ -45,29 +46,35 @@ export default function SupplierAnalytics() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [showToast]);
 
-  const fetchPayouts = async () => {
+  const fetchPayouts = useCallback(async () => {
     setLoadingPayouts(true);
+    setPayoutsError(null);
     try {
       const res = await getSupplierPayouts();
+      if (!res || typeof res !== 'object' || !res.summary || typeof res.summary !== 'object' || !Array.isArray(res.payouts)) {
+        throw new Error('Payout data is incomplete. Please retry.');
+      }
       setPayoutsData(res);
     } catch (err) {
-      showToast('error', 'Failed to fetch payouts log.');
+      const msg = extractErrorMessage(err, 'Failed to fetch payouts log.');
+      setPayoutsError(msg);
+      showToast('error', msg);
     } finally {
       setLoadingPayouts(false);
     }
-  };
+  }, [showToast]);
 
   useEffect(() => {
     fetchSupplierData();
-  }, []);
+  }, [fetchSupplierData]);
 
   useEffect(() => {
     if (activeTab === 'payouts') {
       fetchPayouts();
     }
-  }, [activeTab]);
+  }, [activeTab, fetchPayouts]);
 
   const fmtCurrency = (v) => {
     return `₹${Number(v ?? 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
@@ -165,7 +172,7 @@ export default function SupplierAnalytics() {
               <p className="ap-stat-card__label">Gross Profit</p>
               <p className="ap-stat-card__value">{fmtCurrency(summary.gross_profit)}</p>
               <span style={{ fontSize: '12px', color: 'var(--color-brand-primary)', fontWeight: '600' }}>
-                Margin: {summary.gross_margin_pct.toFixed(1)}%
+                Margin: {Number(summary.gross_margin_pct || 0).toFixed(1)}%
               </span>
             </div>
 
@@ -173,7 +180,7 @@ export default function SupplierAnalytics() {
               <p className="ap-stat-card__label">Orders Fulfilled</p>
               <p className="ap-stat-card__value">{summary.orders}</p>
               <span style={{ fontSize: '11px', color: 'var(--color-text-muted)' }}>
-                Cancelled: {summary.cancellation_rate.toFixed(1)}% | Returned: {summary.refund_rate.toFixed(1)}%
+                Cancelled: {Number(summary.cancellation_rate || 0).toFixed(1)}% | Returned: {Number(summary.refund_rate || 0).toFixed(1)}%
               </span>
             </div>
           </div>
@@ -257,7 +264,7 @@ export default function SupplierAnalytics() {
                           <td style={{ textAlign: 'right' }}>{prod.views}</td>
                           <td style={{ textAlign: 'right' }}>{prod.sales}</td>
                           <td style={{ textAlign: 'right', fontWeight: '700', color: 'var(--color-brand-primary)' }}>
-                            {prod.conversion_rate.toFixed(1)}%
+                            {Number(prod.conversion_rate || 0).toFixed(1)}%
                           </td>
                         </tr>
                       ))}
@@ -275,8 +282,14 @@ export default function SupplierAnalytics() {
               <Spinner size="md" />
               <span>Fetching ledger data…</span>
             </div>
+          ) : payoutsError ? (
+            <div className="ap-empty" role="alert" style={{ padding: '32px 20px', textAlign: 'center' }}>
+              <p className="ap-empty__title">Could not load payout history</p>
+              <p className="ap-empty__desc" style={{ margin: '8px 0 16px' }}>{payoutsError}</p>
+              <button type="button" className="ap-btn ap-btn--primary" onClick={fetchPayouts} style={{ minHeight: '44px', padding: '0 24px' }}>Retry</button>
+            </div>
           ) : !payoutsData ? (
-            <p>No payout data retrieved.</p>
+            <div className="ap-empty" role="status"><p>No payout data available.</p></div>
           ) : (
             <>
               {/* Payout metrics cards */}

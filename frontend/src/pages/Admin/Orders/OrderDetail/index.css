@@ -66,7 +66,7 @@
   background: hsl(220, 18%, 15%);
   border: 2px solid hsl(220, 18%, 20%);
   color: var(--color-text-muted);
-  transition: all 0.3s ease;
+  transition: color 0.3s ease, background-color 0.3s ease, border-color 0.3s ease, box-shadow 0.3s ease, transform 0.3s ease, opacity 0.3s ease, filter 0.3s ease;
 }
 
 .step--done .order-timeline__node {
@@ -244,3 +244,16 @@
     height: calc(100% + 20px);
   }
 }
+.order-detail__operations {
+  display: grid;
+  gap: 8px;
+  margin-top: 14px;
+  color: var(--color-text-muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.order-detail__operations p { margin: 0; }
+.order-detail__contact-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.order-detail__contact-actions .ap-btn { min-height: 44px; }
+.order-detail__actions-block > .ap-btn { min-height: 44px; }
+.order-detail__retry { min-height: 44px; }

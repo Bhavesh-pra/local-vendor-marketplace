@@ -8,6 +8,7 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
+  overscroll-behavior: contain;
   animation: ivmFadeIn 250ms ease-out forwards;
   user-select: none;
 }
@@ -48,12 +49,17 @@
 }
 
 .ivm-zoom-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   background: transparent;
   border: none;
   color: rgba(255,255,255,0.7);
   font-size: 0.78rem;
   font-weight: 600;
   padding: 5px 10px;
+  min-width: 44px;
+  min-height: 44px;
   border-radius: 5px;
   cursor: pointer;
   transition: background 150ms ease, color 150ms ease;
@@ -73,6 +79,7 @@
 .ivm-reset-btn {
   font-size: 1rem;
   padding: 4px 8px;
+  min-width: 44px;
 }
 
 .ivm-close-btn {
@@ -80,8 +87,8 @@
   border: none;
   color: #fff;
   font-size: 1.25rem;
-  width: 36px;
-  height: 36px;
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
   cursor: pointer;
   display: flex;
@@ -190,15 +197,43 @@
 
 /* Mobile adjustments */
 @media (max-width: 600px) {
+  .ivm-controls-top {
+    display: grid;
+    grid-template-columns: minmax(48px, 1fr) 44px;
+    grid-template-areas:
+      "counter close"
+      "zoom zoom";
+    align-items: center;
+    padding: 12px;
+    gap: 8px;
+  }
+
+  .ivm-counter { grid-area: counter; }
+
+  .ivm-close-btn {
+    grid-area: close;
+    justify-self: end;
+  }
+
+  .ivm-zoom-bar {
+    grid-area: zoom;
+    justify-self: center;
+    width: min(100%, 248px);
+    justify-content: center;
+    gap: 2px;
+  }
+
   .ivm-image-area {
-    padding: 72px 8px 80px;
+    padding: 128px 8px 80px;
   }
 
   .ivm-nav-prev { left: 6px; }
   .ivm-nav-next { right: 6px; }
 
   .ivm-zoom-btn {
-    padding: 4px 7px;
+    padding: 0 4px;
     font-size: 0.72rem;
   }
+
+  .ivm-reset-btn { padding: 0; }
 }

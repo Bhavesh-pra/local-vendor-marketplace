@@ -15,3 +15,9 @@ export async function login(payload) {
   const response = await axiosInstance.post('/login/', payload);
   return response.data;
 }
+
+/** @param {{ currentPassword: string, newPassword: string }} payload */
+export async function changePassword(payload) {
+  const response = await axiosInstance.post('/change-password/', payload);
+  return response.data;
+}

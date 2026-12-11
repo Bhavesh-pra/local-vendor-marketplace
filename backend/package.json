@@ -6,14 +6,17 @@
   "scripts": {
     "start": "node index.js",
     "dev": "nodemon index.js",
+    "report:payments": "node scripts/export_payment_reconciliation.js",
     "seed:phase4-discovery": "node scripts/seedPhase4DiscoveryDataset.js",
     "test": "node scripts/runRegression.js",
     "test:phase5": "node tests/returns.test.js && node tests/returnsWorkflow.test.js && node tests/reviewTrust.test.js && node tests/coupons.test.js && node tests/notifications.test.js && node tests/trust.test.js",
     "test:hardening": "node tests/hardening.test.js && node tests/securityHeaders.test.js && node tests/authRegression.test.js",
     "test:coupons": "node tests/coupons.test.js",
+    "test:delivery": "node tests/deliveryPricing.test.js",
+    "test:udhari": "node --test tests/udhari.test.js",
     "test:notifications": "node tests/notifications.test.js",
     "test:legacy": "npm run test:phase5 && node tests/dashboard.test.js && node tests/inventory.test.js && node tests/purchaseOrders.test.js && node tests/supplierPerformance.test.js && node tests/forecasting.test.js && node tests/operationsMetrics.test.js && node tests/analytics.test.js && node tests/operational.test.js && node tests/supplierAnalytics.test.js && node tests/payments.test.js && npm run test:hardening",
-    "test:security": "node --test tests/criticalSecurity.test.js tests/checkoutRegression.test.js tests/razorpayIntegration.test.js"
+    "test:security": "node --test tests/criticalSecurity.test.js tests/checkoutRegression.test.js tests/razorpayIntegration.test.js tests/passwordChange.test.js tests/supabaseSecurityMigration.test.js"
   },
   "keywords": [],
   "author": "",

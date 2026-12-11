@@ -4,6 +4,7 @@ const { authenticateHeader, optionalAuthenticateHeader } = require('../middlewar
 
 const createProductRoutes = (productController) => {
   router.post('/products/', authenticateHeader, productController.addProduct);
+  router.get('/store/categories', productController.getStoreCategories);
   router.get('/products/', productController.getProducts);
   router.get('/products/suggestions', productController.getProductSuggestions);
   router.get('/products/:product_id', optionalAuthenticateHeader, productController.getProduct);

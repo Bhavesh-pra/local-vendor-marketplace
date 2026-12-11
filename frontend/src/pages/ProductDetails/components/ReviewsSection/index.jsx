@@ -1,5 +1,5 @@
-import { useState, useMemo } from 'react';
-import { MessageSquare, Star, ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { useState, useMemo, useEffect, useRef } from 'react';
+import { MessageSquare, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { StarRating } from '../../../../components/ui/StarRating/index.jsx';
 import { Skeleton } from '../../../../components/ui/Skeleton/index.jsx';
 import { EmptyState } from '../../../../components/ui/EmptyState/index.jsx';
@@ -7,26 +7,75 @@ import { formatDate } from '../../../../utils/formatters.js';
 import { voteHelpful } from '../../../../services/reviewService.js';
 import { useToast } from '../../../../hooks/useToast.js';
 import { useAuth } from '../../../../hooks/useAuth.js';
+import { useLanguage } from '../../../../context/useLanguage.js';
 import './index.css';
 
 const SORT_OPTIONS = [
-  { value: 'newest',   label: 'Newest' },
-  { value: 'oldest',   label: 'Oldest' },
-  { value: 'highest',  label: 'Highest Rated' },
-  { value: 'lowest',   label: 'Lowest Rated' },
-  { value: 'helpful',  label: 'Most Helpful' },
+  { value: 'newest', label: 'newestReview' },
+  { value: 'oldest', label: 'oldestReview' },
+  { value: 'highest', label: 'highestRated' },
+  { value: 'lowest', label: 'lowestRated' },
+  { value: 'helpful', label: 'mostHelpful' },
 ];
 
 /**
  * ReviewItem — individual review card with expandable comment, helpful button, and verified badge.
  */
 function ReviewItem({ review }) {
+  const { t } = useLanguage();
   const { isAuthenticated } = useAuth();
   const { showToast } = useToast();
   const [isExpanded, setIsExpanded] = useState(false);
-  const [helpfulCount, setHelpfulCount] = useState(review.helpful_count ?? 0);
+  const [helpfulCount, setHelpfulCount] = useState(
+    Number.isFinite(Number(review.helpful_count)) ? Number(review.helpful_count) : 0
+  );
   const [markedHelpful, setMarkedHelpful] = useState(!!review.user_marked_helpful);
+  const [isVoting, setIsVoting] = useState(false);
+  const votingRef = useRef(false);
   const [activeImageIdx, setActiveImageIdx] = useState(null);
+  const imageTriggerRef = useRef(null);
+  const lightboxCloseRef = useRef(null);
+
+  const closeImageViewer = () => {
+    setActiveImageIdx(null);
+    requestAnimationFrame(() => imageTriggerRef.current?.focus());
+  };
+
+  useEffect(() => {
+    if (activeImageIdx === null) return undefined;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        closeImageViewer();
+      } else if (event.key === 'ArrowLeft' && review.images.length > 1) {
+        event.preventDefault();
+        setActiveImageIdx((index) => index > 0 ? index - 1 : review.images.length - 1);
+      } else if (event.key === 'ArrowRight' && review.images.length > 1) {
+        event.preventDefault();
+        setActiveImageIdx((index) => index < review.images.length - 1 ? index + 1 : 0);
+      } else if (event.key === 'Tab') {
+        const dialog = document.querySelector('.reviews-lightbox');
+        const focusable = Array.from(dialog?.querySelectorAll('button:not([disabled])') || []);
+        if (focusable.length === 0) return;
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [activeImageIdx, review.images.length]);
 
   const isLongText = review.comment && review.comment.length > 180;
   const displayComment = isLongText && !isExpanded
@@ -34,16 +83,26 @@ function ReviewItem({ review }) {
     : review.comment;
 
   const handleHelpful = async () => {
+    if (votingRef.current) return;
     if (!isAuthenticated) {
       showToast('info', 'Please log in to vote reviews as helpful.');
       return;
     }
+    votingRef.current = true;
+    setIsVoting(true);
     try {
       const data = await voteHelpful(review.review_id);
-      setHelpfulCount(data.helpful_count);
+      const nextHelpfulCount = Number(data?.helpful_count);
+      if (!Number.isFinite(nextHelpfulCount) || typeof data?.user_marked_helpful !== 'boolean') {
+        throw new Error('The helpful-vote response was incomplete.');
+      }
+      setHelpfulCount(nextHelpfulCount);
       setMarkedHelpful(data.user_marked_helpful);
-    } catch (err) {
+    } catch {
       showToast('error', 'Failed to update helpful vote');
+    } finally {
+      votingRef.current = false;
+      setIsVoting(false);
     }
   };
 
@@ -66,7 +125,7 @@ function ReviewItem({ review }) {
           <span className="reviews-section__date">{formatDate(review.created_at)}</span>
         </div>
         {review.verified_purchase && (
-          <span className="reviews-section__verified-badge">✓ Verified Purchase</span>
+          <span className="reviews-section__verified-badge">✓ {t('verifiedPurchase')}</span>
         )}
       </header>
 
@@ -82,7 +141,7 @@ function ReviewItem({ review }) {
             className="reviews-section__comment-expand-btn"
             onClick={() => setIsExpanded(!isExpanded)}
           >
-            {isExpanded ? ' Show less' : ' Read more'}
+            {isExpanded ? ` ${t('showLess')}` : ` ${t('readMore')}`}
           </button>
         )}
       </p>
@@ -95,9 +154,14 @@ function ReviewItem({ review }) {
               key={img.image_id}
               type="button"
               className="reviews-section__media-thumb"
-              onClick={() => setActiveImageIdx(idx)}
+              aria-label={t('viewReviewImage').replace('{count}', String(idx + 1))}
+              onClick={(event) => {
+                imageTriggerRef.current = event.currentTarget;
+                setActiveImageIdx(idx);
+                requestAnimationFrame(() => lightboxCloseRef.current?.focus());
+              }}
             >
-              <img src={`${import.meta.env.VITE_API_BASE_URL || ''}${img.image_url}`} alt="Attached review media" />
+              <img src={`${import.meta.env.VITE_API_BASE_URL || ''}${img.image_url}`} alt="" width="120" height="120" loading="lazy" />
             </button>
           ))}
         </div>
@@ -109,29 +173,31 @@ function ReviewItem({ review }) {
           className={`reviews-section__helpful-btn ${markedHelpful ? 'reviews-section__helpful-btn--active' : ''}`}
           onClick={handleHelpful}
           aria-pressed={markedHelpful}
+          aria-busy={isVoting}
+          disabled={isVoting}
         >
-          <span>👍 Helpful</span> {helpfulCount > 0 && <span className="helpful-count">({helpfulCount})</span>}
+          <span>👍 {t('helpful')}</span> {helpfulCount > 0 && <span className="helpful-count">({helpfulCount})</span>}
         </button>
       </div>
 
       {/* Media Lightbox overlay dialog */}
       {activeImageIdx !== null && (
-        <div className="reviews-lightbox" role="dialog" aria-modal="true" onClick={() => setActiveImageIdx(null)}>
-          <button className="reviews-lightbox__close" onClick={() => setActiveImageIdx(null)}>
+        <div className="reviews-lightbox" role="dialog" aria-modal="true" aria-label={t('reviewImageViewer')} onClick={(event) => { if (event.target === event.currentTarget) closeImageViewer(); }}>
+          <button ref={lightboxCloseRef} type="button" className="reviews-lightbox__close" aria-label={t('closeReviewImage')} onClick={closeImageViewer}>
             <X size={24} />
           </button>
           {review.images.length > 1 && (
             <>
-              <button className="reviews-lightbox__nav reviews-lightbox__nav--prev" onClick={handlePrevImage}>
+              <button type="button" className="reviews-lightbox__nav reviews-lightbox__nav--prev" aria-label={t('previousImage')} onClick={handlePrevImage}>
                 <ChevronLeft size={28} />
               </button>
-              <button className="reviews-lightbox__nav reviews-lightbox__nav--next" onClick={handleNextImage}>
+              <button type="button" className="reviews-lightbox__nav reviews-lightbox__nav--next" aria-label={t('nextImage')} onClick={handleNextImage}>
                 <ChevronRight size={28} />
               </button>
             </>
           )}
           <div className="reviews-lightbox__content" onClick={(e) => e.stopPropagation()}>
-            <img src={`${import.meta.env.VITE_API_BASE_URL || ''}${review.images[activeImageIdx].image_url}`} alt="Enlarged review media" />
+            <img src={`${import.meta.env.VITE_API_BASE_URL || ''}${review.images[activeImageIdx].image_url}`} alt="Enlarged review media" width="800" height="600" />
           </div>
         </div>
       )}
@@ -145,12 +211,15 @@ function ReviewItem({ review }) {
 export function ReviewsSection({
   reviews,
   loading,
+  error = '',
+  onRetry,
   visibleCount = 3,
   hasNext = false,
   totalCount = 0,
   onLoadMore,
   onShowLess
 }) {
+  const { t } = useLanguage();
   const [sortBy, setSortBy] = useState('newest');
 
   const sortedReviews = useMemo(() => {
@@ -177,7 +246,7 @@ export function ReviewsSection({
   if (loading) {
     return (
       <div className="reviews-section">
-        <h2 className="reviews-section__title">Customer Reviews</h2>
+        <h2 className="reviews-section__title">{t('reviews')}</h2>
         <div className="reviews-section__list">
           {Array.from({ length: 2 }, (_, i) => (
             <div key={i} className="reviews-section__item-skeleton">
@@ -198,12 +267,12 @@ export function ReviewsSection({
     <div className="reviews-section">
       <div className="reviews-section__header-row">
         <h2 className="reviews-section__title">
-          Customer Reviews {totalCount > 0 && `(${totalCount})`}
+          {t('reviews')} {totalCount > 0 && `(${totalCount})`}
         </h2>
 
         {reviews.length > 1 && (
           <div className="reviews-section__sort-wrap">
-            <label htmlFor="reviews-sort" className="reviews-section__sort-label">Sort by</label>
+            <label htmlFor="reviews-sort" className="reviews-section__sort-label">{t('sortReviews')}</label>
             <select
               id="reviews-sort"
               className="reviews-section__sort-select"
@@ -211,18 +280,27 @@ export function ReviewsSection({
               onChange={(e) => setSortBy(e.target.value)}
             >
               {SORT_OPTIONS.map(opt => (
-                <option key={opt.value} value={opt.value}>{opt.label}</option>
+              <option key={opt.value} value={opt.value}>{t(opt.label)}</option>
               ))}
             </select>
           </div>
         )}
       </div>
 
-      {sortedReviews.length === 0 ? (
+      {error ? (
+        <div className="reviews-section__error" role="alert">
+          <p>{error}</p>
+          {onRetry && (
+            <button type="button" className="reviews-section__load-btn" onClick={onRetry}>
+              {t('tryAgain')}
+            </button>
+          )}
+        </div>
+      ) : sortedReviews.length === 0 ? (
         <EmptyState
           icon={MessageSquare}
-          heading="No reviews yet"
-          body="Be the first to share your experience with this product!"
+          heading={t('noReviews')}
+          body={t('firstReview')}
         />
       ) : (
         <div className="reviews-section__list">
@@ -232,7 +310,7 @@ export function ReviewsSection({
 
           <div className="reviews-section__pagination">
             <p className="reviews-section__pagination-info">
-              Showing {Math.min(visibleCount, totalCount)} of {totalCount} reviews
+              {t('showingReviews').replace('{visible}', Math.min(visibleCount, totalCount)).replace('{total}', totalCount)}
             </p>
             {hasNext ? (
               <button
@@ -240,7 +318,7 @@ export function ReviewsSection({
                 className="reviews-section__load-btn"
                 onClick={onLoadMore}
               >
-                Load More Reviews
+                {t('loadMoreReviews')}
               </button>
             ) : totalCount > 3 ? (
               <button
@@ -248,7 +326,7 @@ export function ReviewsSection({
                 className="reviews-section__load-btn"
                 onClick={onShowLess}
               >
-                Show Less
+                {t('showLess')}
               </button>
             ) : null}
           </div>

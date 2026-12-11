@@ -5,8 +5,14 @@ const { checkReviewEligibility } = require('../services/reviewEligibility');
 const createReviewController = (database) => ({
   getReviews: async (req, res) => {
     const { product_id } = req.params;
-    const page = parseInt(req.query.page, 10) || 1;
-    const limit = parseInt(req.query.limit, 10) || 10;
+    const requestedPage = Number.parseInt(req.query?.page, 10);
+    const requestedLimit = Number.parseInt(req.query?.limit, 10);
+    const page = Number.isSafeInteger(requestedPage) && requestedPage > 0
+      ? Math.min(requestedPage, 1_000_000)
+      : 1;
+    const limit = Number.isSafeInteger(requestedLimit)
+      ? Math.min(50, Math.max(1, requestedLimit))
+      : 10;
     const offset = (page - 1) * limit;
     const sortBy = req.query.sort || 'newest';
     const userId = req.userId || null;
