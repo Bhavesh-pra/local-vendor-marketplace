@@ -3,7 +3,7 @@ import process from 'node:process';
 import { render } from '../server/storefront.mjs';
 
 export default async function handler(req, res) {
-  const shell = await readFile('dist/app.html', 'utf8');
+  const shell = await readFile(new URL('../server/app.generated.html', import.meta.url), 'utf8');
   const params = new URL(req.url, 'https://localhost').searchParams;
   const path = String(req.query.pagePath || '/');
   try {
