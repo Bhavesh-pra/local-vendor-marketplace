@@ -1,9 +1,23 @@
-import { useState, useMemo, useCallback } from 'react';
+import { useAuth } from '../hooks/useAuth.js';
+import { readBasket } from '../lib/guestBasket.js';
+import { useEffect, useState, useMemo, useCallback } from 'react';
 import { CartContext } from './cartContext.js';
 
 export function CartProvider({ children }) {
   const [cartId, setCartIdState] = useState(null);
-  const [itemCount, setItemCountState] = useState(0);
+  const [accountCount, setItemCountState] = useState(0);
+  const { isAuthenticated } = useAuth();
+  const [basket, setBasket] = useState(readBasket);
+  const itemCount = isAuthenticated ? accountCount : basket.reduce((n, r) => n + r.quantity, 0);
+  useEffect(() => {
+    const refresh = () => setBasket(readBasket());
+    window.addEventListener('basket-change', refresh);
+    window.addEventListener('storage', refresh);
+    return () => {
+      window.removeEventListener('basket-change', refresh);
+      window.removeEventListener('storage', refresh);
+    };
+  }, []);
 
   const setCartId = useCallback((id) => {
     setCartIdState(id ?? null);

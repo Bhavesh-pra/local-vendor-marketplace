@@ -1,0 +1,11 @@
+.env*
+backups/
+reports/
+uploads/
+*.sqbpro
+*.db
+*.sqlite*
+scripts/
+tests/
+migrations/
+certs/

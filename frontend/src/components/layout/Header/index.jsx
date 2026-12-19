@@ -7,6 +7,7 @@ import { ROUTES } from '../../../constants/routes.js';
 import { STORE } from '../../../config/store.js';
 import { useLanguage } from '../../../context/useLanguage.js';
 import { useStoreProfile } from '../../../context/useStoreProfile.js';
+import { InstallApp } from '../Footer/InstallApp.jsx';
 import { getNotifications, markAsRead, markAllAsRead } from '../../../services/notificationService.js';
 import './index.css';
 
@@ -202,12 +203,49 @@ export function Header() {
       <a href="#main-content" className="skip-link">{t('skipContent')}</a>
 
       <header className={`header ${isScrolled ? 'header--scrolled' : ''}`} role="banner">
+        <div className="header__botanical-bg" aria-hidden="true">
+          <svg
+            className="header__botanical-wave"
+            viewBox="0 0 1440 64"
+            preserveAspectRatio="none"
+            fill="none"
+          >
+            <path
+              d="M0 44C220 12 420 56 680 30C940 4 1180 48 1440 18V64H0V44Z"
+              fill="#F0F5E9"
+              fillOpacity="0.65"
+            />
+          </svg>
+          <svg
+            className="header__botanical-leaves"
+            viewBox="0 0 180 64"
+            fill="none"
+          >
+            <path
+              d="M174 8C152 14 134 28 124 46C144 46 164 32 174 8Z"
+              fill="#4E8B62"
+              fillOpacity="0.16"
+            />
+            <path
+              d="M138 4C126 14 120 26 118 38C130 34 138 20 138 4Z"
+              fill="#A3D977"
+              fillOpacity="0.28"
+            />
+            <path
+              d="M108 16C94 22 86 34 84 48C98 44 108 32 108 16Z"
+              fill="#4E8B62"
+              fillOpacity="0.12"
+            />
+          </svg>
+        </div>
         <div className="header__inner container">
 
           {/* Left group: Brand + Nav */}
           <div className="header__left">
             <Link to={ROUTES.HOME} className="header__logo" aria-label={`${profile.storeName || STORE.name} home`}>
+              <span className="header__basket" aria-hidden="true" />
               <span className="header__logo-text">{profile.storeName || 'HariOm'}</span>
+              <span className="header__logo-short" aria-hidden="true">HariOm</span>
               <span className="header__logo-accent" aria-hidden="true" />
             </Link>
 
@@ -247,7 +285,21 @@ export function Header() {
             </nav>
           </div>
 
-          {/* Desktop actions (Cart + Profile) */}
+          <InstallApp language={language} />
+          <Link
+            to={ROUTES.CART}
+            className="header__action-btn header__cart-btn"
+            aria-label={`${t('cart')}, ${itemCount}`}
+          >
+            <ShoppingCart size={23} aria-hidden="true" />
+            {itemCount > 0 && (
+              <span className="header__cart-badge" aria-hidden="true">
+                {itemCount > 99 ? '99+' : itemCount}
+              </span>
+            )}
+          </Link>
+
+          {/* Desktop actions */}
           <div className="header__actions">
             <label className="header__language-select">
               <span className="sr-only">{t('language')}</span>
@@ -257,20 +309,6 @@ export function Header() {
                 <option value="hi">हिन्दी</option>
               </select>
             </label>
-            {/* Cart Link (Always visible, redirects if protected) */}
-            <Link
-              to={ROUTES.CART}
-              className="header__action-btn header__cart-btn"
-              aria-label={`${t('cart')}, ${itemCount}`}
-            >
-              <ShoppingCart size={20} aria-hidden="true" />
-              {itemCount > 0 && (
-                <span className="header__cart-badge" aria-hidden="true">
-                  {itemCount > 99 ? '99+' : itemCount}
-                </span>
-              )}
-            </Link>
-
             {/* Notification Bell */}
             {isAuthenticated && (
               <div className="header__bell-container" ref={bellContainerRef}>
@@ -441,8 +479,9 @@ export function Header() {
             }
           </button>
         </div>
+      </header>
 
-        {/* Mobile drawer backdrop */}
+      {/* Mobile drawer backdrop */}
         {drawerOpen && (
           <div
             className="header__backdrop"
@@ -461,6 +500,7 @@ export function Header() {
         >
           <div className="header__drawer-header">
             <div className="header__drawer-brand">
+              <span className="header__basket" aria-hidden="true" />
               <span className="header__logo-text">{profile.storeName || 'HariOm'}</span>
               <span className="header__logo-accent" aria-hidden="true" />
             </div>
@@ -527,7 +567,6 @@ export function Header() {
             )}
           </div>
         </nav>
-      </header>
     </>
   );
 }

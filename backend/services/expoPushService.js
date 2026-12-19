@@ -1,5 +1,11 @@
 const sendExpoPush = async (database, userId, notification) => {
-  const rows=await database.all('SELECT token_id,expo_push_token FROM expo_push_tokens WHERE user_id=?',[userId]);
+  let rows;
+  try {
+    rows = await database.all('SELECT token_id,expo_push_token FROM expo_push_tokens WHERE user_id=?', [userId]);
+  } catch {
+    console.warn('[expo push] Token lookup unavailable');
+    return;
+  }
   if(!rows.length)return;
   const messages=rows.map(row=>({to:row.expo_push_token,sound:'default',title:String(notification.title||'HariOm Kirana').slice(0,100),body:String(notification.body||'').slice(0,220),data:notification.data||{},channelId:'orders'}));
   const chunks=[];

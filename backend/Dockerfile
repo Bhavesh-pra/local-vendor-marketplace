@@ -1,7 +1,7 @@
 # Production Dockerfile for Backend
 FROM node:20-alpine
 
-# Install build dependencies for native binaries (bcrypt, sqlite3)
+# Install build dependencies for native binaries (bcrypt)
 RUN apk add --no-cache python3 make g++
 
 WORKDIR /app

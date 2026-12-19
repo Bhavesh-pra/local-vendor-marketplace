@@ -12,7 +12,9 @@ const today = () => {
 };
 const money = (n) => `₹${Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`;
 
+import { useLanguage } from '../../../context/useLanguage.js';
 export default function Udhari() {
+  const {language} = useLanguage();
   useDocumentTitle('Udhari Ledger — Admin');
   const { showToast } = useToast();
   const [customers, setCustomers] = useState([]);
@@ -36,7 +38,7 @@ export default function Udhari() {
   const [markPaidLoading, setMarkPaidLoading] = useState(false);
   const [reviewingRequestId, setReviewingRequestId] = useState(null);
   const [correctingEntryId, setCorrectingEntryId] = useState(null);
-  const [customerForm, setCustomerForm] = useState({ customer_name: '', phone: '', village: '', due_cycle: 'month_end', user_id: '' });
+  const [customerForm, setCustomerForm] = useState({ customer_name: '', phone: '', village: '', due_cycle: 'month_end', user_id: '', udhari_enabled: false });
   const [entryForm, setEntryForm] = useState({ entry_type: 'debit', amount: '', entry_date: today(), due_date: '', note: '', reference: '' });
   const customersRequestRef = useRef(0);
   const detailRequestRef = useRef(0);
@@ -107,7 +109,7 @@ export default function Udhari() {
     setCustomerSaving(true);
     try {
       const created = await adminService.createUdhariCustomer({ ...customerForm, user_id: customerForm.user_id || undefined });
-      setShowCreate(false); setCustomerForm({ customer_name: '', phone: '', village: '', due_cycle: 'month_end', user_id: '' });
+      setShowCreate(false); setCustomerForm({ customer_name: '', phone: '', village: '', due_cycle: 'month_end', user_id: '', udhari_enabled: false });
       await loadCustomers(); setSelected(created.store_customer_id); showToast('success', 'Customer record created.');
     } catch (err) { showToast('error', extractErrorMessage(err, 'Could not create customer.')); }
     finally { setCustomerSaving(false); }
@@ -162,7 +164,7 @@ export default function Udhari() {
     const rawPhone=String(customer.phone||'').replace(/\D/g,'').replace(/^0+/,'');
     const phone=rawPhone.length===10?`91${rawPhone}`:rawPhone;
     if(!phone){showToast('error','This customer has no phone number.');return;}
-    const message=`नमस्कार ${customer.customer_name}, तुमची किराणा उधारी ${money(customer.balance)} बाकी आहे. सोयीने दुकानात भरणा करा. धन्यवाद — HariOm Kirana Store`;
+    const message=language !== 'mr' ? `Hello ${customer.customer_name}, your grocery balance is ${money(customer.balance)}. Please pay at the store. Thank you, HariOm Kirana Store` : `नमस्कार ${customer.customer_name}, तुमची किराणा उधारी ${money(customer.balance)} बाकी आहे. सोयीने दुकानात भरणा करा. धन्यवाद — HariOm Kirana Store`;
     window.open(`https://wa.me/${phone}?text=${encodeURIComponent(message)}`,'_blank','noopener,noreferrer');
   };
   const visibleCustomers = [...customers].filter((customer) => filter==='today' ? Number(customer.today_due_balance)>0 : filter==='overdue' ? Number(customer.overdue_7_balance)>0 : true)
@@ -184,6 +186,7 @@ export default function Udhari() {
       {accountsLoading && <p className="udhari-muted" role="status">Loading website customer accounts…</p>}
       {accountsError && <div role="alert"><p>{accountsError}</p><button type="button" className="ap-btn ap-btn--ghost" onClick={loadAccounts}>Retry accounts</button></div>}
       <label className="udhari-field">Website account <select className="ap-select" value={customerForm.user_id} onChange={e=>setCustomerForm({...customerForm,user_id:e.target.value})}><option value="">Offline record (not linked)</option>{accounts.map(a=><option key={a.user_id} value={a.user_id}>Link: {a.username} · {a.phone || a.email}</option>)}</select></label>
+      {customerForm.user_id && <label className="udhari-field"><input type="checkbox" checked={customerForm.udhari_enabled} onChange={e=>setCustomerForm({...customerForm,udhari_enabled:e.target.checked})}/> Allow this account to order using Udhari</label>}
       <label className="udhari-field">Due cycle <select className="ap-select" value={customerForm.due_cycle} onChange={e=>setCustomerForm({...customerForm,due_cycle:e.target.value})}><option value="month_start">Month start</option><option value="month_end">Month end</option></select></label>
       <button type="submit" className="ap-btn ap-btn--primary" disabled={customerSaving}>{customerSaving ? 'Creating…' : 'Create record'}</button>
     </form>}
@@ -197,6 +200,7 @@ export default function Udhari() {
     </aside>
     <main className="udhari-main">{detailLoading ? <div className="ap-card udhari-empty" role="status">Loading customer ledger…</div> : detailError ? <div className="ap-card udhari-empty" role="alert"><p>{detailError}</p><button className="ap-btn ap-btn--ghost" onClick={() => loadDetail(selected)}>Retry ledger</button></div> : detail ? <>
       <div className="ap-card udhari-profile"><div><h2>{detail.customer.customer_name}</h2><p>{detail.customer.phone} · {detail.customer.village}{detail.customer.account_name ? ` · Linked to ${detail.customer.account_name}` : ''}</p></div><strong>Outstanding {money(detail.customer.balance)}<small className="udhari-block">Due {money(detail.customer.due_balance)} · Overdue {money(detail.customer.overdue_balance)}</small></strong>
+        {detail.customer.user_id && <button type="button" className="ap-btn ap-btn--primary" onClick={async()=>{try{await adminService.setUdhariAllowance(selected, !detail.customer.udhari_enabled);await loadDetail(selected);showToast('success','Udhari allowance updated.')}catch(err){showToast('error',extractErrorMessage(err,'Could not update allowance.'))}}}>{detail.customer.udhari_enabled ? 'Disable Udhari ordering' : 'Allow Udhari ordering'}</button>}
         <label>Due cycle <select className="ap-select" value={detail.customer.due_cycle} onChange={e=>changeCycle(e.target.value)}><option value="month_start">Month start</option><option value="month_end">Month end</option></select></label></div>
       <form className="ap-card udhari-form" onSubmit={saveEntry}><h2><BookOpen size={18}/> Record ledger entry</h2><div className="udhari-quick-actions"><button type="button" className="ap-btn ap-btn--primary" disabled={Number(detail.customer.balance)<=0||markPaidLoading||entrySaving} onClick={markPaid}>{markPaidLoading?'Recording…':<><Check size={15}/> Mark paid in full</>}</button><button type="button" className="ap-btn ap-btn--ghost" disabled={entrySaving||markPaidLoading} onClick={()=>setEntryForm({entry_type:'credit',amount:'',entry_date:today(),due_date:'',note:'Partial repayment',reference:''})}><CreditCard size={15}/> Add partial payment</button>{detail.customer.phone&&<button type="button" className="ap-btn ap-btn--ghost" onClick={()=>remindOnWhatsApp(detail.customer)}><MessageCircle size={15}/> WhatsApp reminder</button>}</div><label className="udhari-field">Entry type<select className="ap-select" name="entry_type" value={entryForm.entry_type} onChange={e=>setEntryForm({...entryForm,entry_type:e.target.value})}><option value="debit">Purchase (debit)</option><option value="credit">Repayment (credit)</option></select></label>
         <label className="udhari-field">Amount (₹) *<input className="ap-input" name="amount" type="number" inputMode="decimal" min="0.01" step="0.01" required value={entryForm.amount} onChange={e=>setEntryForm({...entryForm,amount:e.target.value})}/></label>

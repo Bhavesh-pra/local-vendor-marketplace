@@ -40,6 +40,26 @@ export default function DeliverySettings() {
 
   useEffect(() => { load(); }, [load]);
 
+  const saveSettings = async (event, area) => {
+    event.preventDefault();
+    const values = new FormData(event.currentTarget);
+    setSaving(true);
+    try {
+      if (area) {
+        await adminService.updateDeliveryArea(area.delivery_area_id, {
+          fixed_fee: values.get('fixed_fee') || null, free_above: values.get('free_above') || null,
+        });
+      } else {
+        await adminService.savePickupSlot({
+          pickup_time: values.get('time'), capacity: Number(values.get('capacity')), enabled: values.has('enabled'),
+        });
+      }
+      await load();
+      showToast('success','Settings saved.');
+    } catch (err) { showToast('error',err.response?.data?.message || 'Could not save settings.'); }
+    finally { setSaving(false); }
+  };
+
   const saveRate = async (event) => {
     event.preventDefault();
     setSaving(true);
@@ -135,7 +155,7 @@ export default function DeliverySettings() {
         <div className="delivery-settings-grid">
           <section className="ap-card delivery-settings-card">
             <div className="settings-card__header"><Truck size={18} /><h2>Delivery rate</h2></div>
-            <p className="delivery-settings-help">Delivery stays unavailable until the base fee, additional-kilometre rate, at least one village, and a discount tier are configured.</p>
+            <p className="delivery-settings-help">Distance pricing needs a base fee, a kilometre rate and a discount tier. Villages with fixed fees work independently.</p>
             <form onSubmit={saveBaseFee} className="delivery-settings-inline-form">
               <label className="ap-field"><span className="ap-label">Base fee (first kilometre, ₹)</span>
                 <input className="ap-input" type="number" min="0" max="100000" step="0.01" required value={baseFee} onChange={(event) => setBaseFee(event.target.value)} />
@@ -163,7 +183,24 @@ export default function DeliverySettings() {
           </section>
 
           <section className="ap-card delivery-settings-card">
+            <div className="settings-card__header"><Clock size={18}/><h2>Daily pickup times</h2></div>
+            <p className="delivery-settings-help">Customers can book today or tomorrow until 10 minutes before pickup (IST). Disabling a time preserves existing bookings.</p>
+            {[...(data.pickups || []), null].map(slot => <form className="delivery-settings-form-row" key={slot?.pickup_time || 'new'} onSubmit={e=>saveSettings(e)}>
+              <label>Time<input className="ap-input" name="time" type="time" required readOnly={!!slot} defaultValue={slot?.pickup_time}/></label>
+              <label>Orders per day at this time<input className="ap-input" type="number" name="capacity" required min="1" max="1000" defaultValue={slot?.capacity || 10}/></label>
+              <label><input type="checkbox" name="enabled" defaultChecked={slot?.enabled ?? true}/> Active</label>
+              <button className="ap-btn ap-btn--primary" disabled={saving}>{slot?'Save':'Add or update'}</button>
+            </form>)}
+          </section>
+          <section className="ap-card delivery-settings-card">
             <div className="settings-card__header"><MapPin size={18} /><h2>Delivery villages</h2></div>
+            <p className="delivery-settings-help">Leave the fixed fee blank for distance pricing and discount tiers. A fixed fee replaces both. Free delivery starts at the specified merchandise subtotal, before coupons.</p>
+            {data.areas.map(area=><form className="delivery-settings-form-row" key={area.delivery_area_id} onSubmit={e=>saveSettings(e,area)}>
+              <strong>{area.village_name} · {area.pincode}</strong>
+              <label>Fixed fee (₹)<input className="ap-input" name="fixed_fee" type="number" min="0" step="0.01" defaultValue={area.fixed_fee ?? ''} placeholder="Distance rate"/></label>
+              <label>Free from (₹)<input className="ap-input" name="free_above" type="number" min="0" step="0.01" defaultValue={area.free_above ?? ''} placeholder="Optional"/></label>
+              <button className="ap-btn ap-btn--primary" disabled={saving}>Save fees</button>
+            </form>)}
             <form onSubmit={addArea} className="delivery-settings-form-row">
               <label className="ap-field"><span className="ap-label">Village/locality</span><input className="ap-input" required maxLength="100" value={areaForm.village_name} onChange={(e) => setAreaForm({ ...areaForm, village_name: e.target.value })} /></label>
               <label className="ap-field"><span className="ap-label">Pincode</span><input className="ap-input" required inputMode="numeric" pattern="[0-9]{6}" maxLength="6" value={areaForm.pincode} onChange={(e) => setAreaForm({ ...areaForm, pincode: e.target.value.replace(/\D/g, '').slice(0, 6) })} /></label>

@@ -1,7 +1,3 @@
-`seedPhase4DiscoveryDataset.js` expands the local catalog to a discovery-ready dataset.
+`seedPhase4DiscoveryDataset.js` is retained as historical source but is disabled. It writes synthetic business rows to the protected `backend/ecommerce.sqlite` file and creates persistent local upload media, which is incompatible with the Supabase-only application target. Do not remove the guard or run the legacy implementation. Use isolated PostgreSQL test fixtures and reviewed Supabase Storage staging for future non-production test data.
 
-It:
-- adds roughly 60 active products in total across existing categories,
-- writes multiple uploaded gallery images per product,
-- creates realistic variants, inventory, reviews, orders, and analytics events,
-- avoids schema changes and works against the current SQLite database.
+`source_grocery_images.py` and `source_additional_grocery_images.py` are also disabled. They previously downloaded demo images directly into `backend/uploads`; retain existing assets for the controlled migration, and use the reviewed Storage staging process for any future media ingestion.

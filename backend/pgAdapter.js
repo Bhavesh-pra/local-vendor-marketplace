@@ -93,6 +93,10 @@ const PRIMARY_KEYS = {
   "refund_disbursements": "id",
   "wallet_transactions": "id",
   "supplier_payouts": "payout_id",
+  "store_customers": "store_customer_id",
+  "udhari_requests": "request_id",
+  "udhari_entries": "entry_id",
+  "udhari_audit_log": "audit_id",
   "financial_events": "event_id",
   "notifications": "notification_id",
   "refresh_tokens": "id",
@@ -102,18 +106,43 @@ const PRIMARY_KEYS = {
   "analytics_events": "id"
 };
 
+const isClientQueryTimeout = (error) => error?.message === 'Query read timeout';
+const isConnectionError = (error) =>
+  typeof error?.code === 'string' && (error.code.startsWith('08') || /^(ECONN|EPIPE|ETIMEDOUT)/.test(error.code));
+
+const normalizePostgresError = (error) => {
+  if (error?.code !== '57014' && !/timeout/i.test(error?.message || '')) return error;
+  const timeout = new Error('PostgreSQL operation timed out.', { cause: error });
+  timeout.name = 'DatabaseTimeoutError';
+  timeout.code = 'DATABASE_TIMEOUT';
+  timeout.status = 503;
+  return timeout;
+};
+
 function createPgAdapter(pool) {
   const contexts = new AsyncLocalStorage();
-  const query = async (sql, params = []) => {
+
+  const acquireClient = async () => {
+    try {
+      return await pool.connect();
+    } catch (error) {
+      throw normalizePostgresError(error);
+    }
+  };
+
+  const query = async (sql, params = [], options = {}) => {
     const context = contexts.getStore();
     if (/^BEGIN(?: TRANSACTION)?;?$/i.test(sql.trim())) {
       if (!context) throw new Error('Transactions require database.withContext(callback)');
       if (context.client) throw new Error('Nested transactions are not supported');
-      context.client = await pool.connect();
+      const client = await acquireClient();
+      context.client = client;
       try {
-        return await context.client.query('BEGIN ISOLATION LEVEL SERIALIZABLE');
+        return await client.query('BEGIN ISOLATION LEVEL SERIALIZABLE');
       } catch (error) {
-        context.client.release(); context.client = null; throw error;
+        context.client = null;
+        client.release(true);
+        throw normalizePostgresError(error);
       }
     }
     if (/^(COMMIT|ROLLBACK);?$/i.test(sql.trim())) {
@@ -122,11 +151,49 @@ function createPgAdapter(pool) {
         throw new Error('No active transaction');
       }
       const client = context.client;
-      try { return await client.query(sql); }
-      finally { context.client = null; client.release(); }
+      context.client = null;
+      let result;
+      try {
+        result = await client.query(sql);
+      } catch (error) {
+        // A failed COMMIT has an uncertain outcome; a failed ROLLBACK may leave
+        // transaction state behind. Never return either client to the pool.
+        client.release(true);
+        throw normalizePostgresError(error);
+      }
+      client.release();
+      return result;
     }
-    return (context?.client || pool).query(sql, params);
+
+    if (context?.client) {
+      const client = context.client;
+      try {
+        return await clientQuery(client, sql, params, options);
+      } catch (error) {
+        if (isClientQueryTimeout(error) || isConnectionError(error)) {
+          context.client = null;
+          client.release(true);
+        }
+        throw normalizePostgresError(error);
+      }
+    }
+
+    // Use an explicit checkout so a client-side query timeout or connection
+    // failure can destroy that client instead of returning it to the pool.
+    const client = await acquireClient();
+    let destroyClient = false;
+    try {
+      return await clientQuery(client, sql, params, options);
+    } catch (error) {
+      destroyClient = isClientQueryTimeout(error) || isConnectionError(error);
+      throw normalizePostgresError(error);
+    } finally {
+      client.release(destroyClient);
+    }
   };
+  const clientQuery = (client, sql, params, options) => options.queryTimeoutMs
+    ? client.query({ text: sql, values: params, query_timeout: options.queryTimeoutMs })
+    : client.query(sql, params);
   const prepare = (sql, params) => [convertPlaceholders(normalizeSql(sql)), Array.isArray(params) ? params : [params]];
   return {
     isPostgres: true,
@@ -134,18 +201,41 @@ function createPgAdapter(pool) {
     withContext: async (callback) => {
       if (contexts.getStore()) return callback();
       return contexts.run({ client: null }, async () => {
+        let callbackError;
         try { return await callback(); }
+        catch (error) { callbackError = error; throw error; }
         finally {
           const context = contexts.getStore();
           if (context.client) {
             const client = context.client; context.client = null;
-            try { await client.query('ROLLBACK'); } finally { client.release(); }
+            try {
+              await client.query('ROLLBACK');
+            } catch (rollbackError) {
+              client.release(true);
+              const normalizedRollbackError = normalizePostgresError(rollbackError);
+              if (callbackError) {
+                const combined = new AggregateError(
+                  [callbackError, normalizedRollbackError],
+                  'Database operation failed and transaction rollback also failed.',
+                  { cause: callbackError },
+                );
+                combined.code = 'DATABASE_TRANSACTION_CLEANUP_FAILED';
+                combined.status = 500;
+                throw combined;
+              }
+              throw normalizedRollbackError;
+            }
+            client.release();
           }
         }
       });
     },
-    get: async (sql, params = []) => (await query(...prepare(sql, params))).rows[0],
-    all: async (sql, params = []) => (await query(...prepare(sql, params))).rows || [],
+    get: async (sql, params = [], options = {}) => (await query(...prepare(sql, params), options)).rows[0],
+    all: async (sql, params = [], options = {}) => (await query(...prepare(sql, params), options)).rows || [],
+    getWithTimeout: async (sql, params = [], queryTimeoutMs) =>
+      (await query(...prepare(sql, params), { queryTimeoutMs })).rows[0],
+    allWithTimeout: async (sql, params = [], queryTimeoutMs) =>
+      (await query(...prepare(sql, params), { queryTimeoutMs })).rows || [],
     run: async (sql, params = []) => {
       let [queryText, queryParams] = prepare(sql, params);
       const insert = queryText.match(/^INSERT\s+INTO\s+"?(\w+)"?/i);
@@ -161,4 +251,4 @@ function createPgAdapter(pool) {
     close: async () => pool.end(),
   };
 }
-module.exports = { createPgAdapter, convertPlaceholders, normalizeSql };
+module.exports = { createPgAdapter, convertPlaceholders, normalizeSql, normalizePostgresError };

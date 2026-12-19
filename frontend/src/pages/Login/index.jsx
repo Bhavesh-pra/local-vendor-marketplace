@@ -8,6 +8,7 @@ import { useLanguage } from '../../context/useLanguage.js';
 import { useToast } from '../../hooks/useToast.js';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle.js';
 import { Eye, EyeOff } from 'lucide-react';
+import { PhoneSignIn } from '../../components/PhoneSignIn.jsx';
 import { login } from '../../services/authService.js';
 import { ROUTES } from '../../constants/routes.js';
 import { validateEmail, validatePassword } from '../../utils/validators.js';
@@ -30,6 +31,7 @@ export default function Login() {
     email: '',
     password: '',
   });
+  const [phoneMode, setPhoneMode] = useState(false);
   const [errors, setErrors] = useState({});
   const [submitting, setSubmitting] = useState(false);
   const [backendError, setBackendError] = useState(null);
@@ -53,6 +55,25 @@ export default function Login() {
     setFormData((prev) => ({ ...prev, [id]: value }));
     setErrors((prev) => ({ ...prev, [id]: null }));
   };
+
+  function acceptSession(data) {
+    setUser({
+      userId: data.userId,
+      username: data.username,
+      role: data.role,
+      token: data.jwtToken,
+      refreshToken: data.refreshToken,
+    });
+
+    const greeting = language === 'mr'
+      ? `पुन्हा स्वागत आहे, ${data.username}!`
+      : language === 'hi'
+        ? `वापसी पर स्वागत है, ${data.username}!`
+        : `Welcome back, ${data.username}!`;
+    showToast('success', greeting);
+    const target = data.role === 'admin' ? ROUTES.ADMIN : (from === ROUTES.HOME ? ROUTES.HOME : from);
+    navigate(target, { replace: true });
+  }
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -79,23 +100,7 @@ export default function Login() {
         password: formData.password,
       });
 
-      // Call context setUser with correct keys
-      setUser({
-        userId: data.userId,
-        username: data.username,
-        role: data.role,
-        token: data.jwtToken,
-        refreshToken: data.refreshToken,
-      });
-
-      const greeting = language === 'mr'
-        ? `पुन्हा स्वागत आहे, ${data.username}!`
-        : language === 'hi'
-          ? `वापसी पर स्वागत है, ${data.username}!`
-          : `Welcome back, ${data.username}!`;
-      showToast('success', greeting);
-      const target = data.role === 'admin' ? ROUTES.ADMIN : (from === ROUTES.HOME ? ROUTES.HOME : from);
-      navigate(target, { replace: true });
+      acceptSession(data);
     } catch (err) {
       const errorMsg = extractErrorMessage(err, 'Failed to sign in. Please try again.');
       setBackendError(errorMsg);
@@ -119,7 +124,10 @@ export default function Login() {
             </div>
           )}
 
-          <form className="login-page__form" onSubmit={handleSubmit} noValidate>
+          <button className="login-page__link" type="button" disabled={submitting} onClick={() => {setPhoneMode(!phoneMode); setBackendError(null);}}>
+            {phoneMode ? t('otpPassword') : t('otpLogin')}
+          </button>
+          {phoneMode ? <PhoneSignIn onSession={acceptSession} /> : <form className="login-page__form" onSubmit={handleSubmit} noValidate>
             {/* Email field */}
             <InputField
               id="email"
@@ -173,7 +181,7 @@ export default function Login() {
             >
               {t('signInTitle')}
             </Button>
-          </form>
+          </form>}
 
           <footer className="login-page__footer">
             <p className="login-page__footer-text">

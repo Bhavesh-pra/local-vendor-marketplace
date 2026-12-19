@@ -399,15 +399,26 @@ export function FilterSidebar({
         </div>
 
         {/* Footer */}
-        {hasFilters && (
+        {(hasFilters || isOpen) && (
           <div className="filter-sidebar__footer">
-            <button
-              type="button"
-              className="filter-sidebar__clear-all-btn"
-              onClick={onClearAll}
-            >
-              {t('clearFilters')}
-            </button>
+            {hasFilters && (
+              <button
+                type="button"
+                className="filter-sidebar__clear-all-btn"
+                onClick={onClearAll}
+              >
+                {t('clearFilters')}
+              </button>
+            )}
+            {isOpen && (
+              <button
+                type="button"
+                className="filter-sidebar__mobile-apply-btn"
+                onClick={onClose}
+              >
+                {t('shopEssentials')}
+              </button>
+            )}
           </div>
         )}
       </aside>

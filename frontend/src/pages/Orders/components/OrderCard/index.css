@@ -24,6 +24,8 @@
 }
 
 .order-list-card__header-info {
+  min-width: 0;
+  overflow-wrap: anywhere;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -86,6 +88,7 @@
 }
 
 .order-list-card__meta-info {
+  flex-wrap: wrap;
   display: flex;
   align-items: center;
   gap: var(--space-2);

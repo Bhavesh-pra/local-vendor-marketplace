@@ -9,7 +9,7 @@ import { Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
 import { DollarSign, Percent, AlertOctagon, HelpCircle, Check, X, CreditCard } from 'lucide-react';
 import './index.css';
 
-const COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#ec4899'];
+const COLORS = ['#173F35', '#4E8B62', '#A3D977', '#E9A23B'];
 const FINANCE_METRIC_KEYS = ['tpv', 'successRate', 'failedCount', 'pendingCount', 'refundsIssued', 'refundRate', 'platformCommissions'];
 const hasFiniteFields = (value, keys) => value && typeof value === 'object'
   && keys.every((key) => Number.isFinite(Number(value[key])));

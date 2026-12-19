@@ -1,4 +1,3 @@
-require('dotenv').config();
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
@@ -6,6 +5,7 @@ const { open } = require('sqlite');
 const sqlite3 = require('sqlite3');
 const { Client } = require('pg');
 const { postgresTlsOptions } = require('../securityConfig');
+const { requireNonProductionPostgresTarget } = require('./nonProductionTarget');
 
 // Tables in strict foreign-key dependency order
 const MIGRATION_TABLES = [
@@ -40,6 +40,14 @@ const MIGRATION_TABLES = [
 ];
 
 async function runMigration(dryRun = false) {
+  const targetUrl = requireNonProductionPostgresTarget({
+    url: process.env.PG_IMPORT_TEST_URL,
+    projectRef: process.env.PG_IMPORT_PROJECT_REF,
+    approved: process.env.PG_IMPORT_APPROVED,
+  });
+  if (!dryRun && !process.argv.includes('--confirm-import-to-non-production')) {
+    throw new Error('A non-production import requires the explicit --confirm-import-to-non-production flag.');
+  }
   console.log('=====================================================');
   console.log(`SHOPCART DATA MIGRATION: SQLite -> Supabase PostgreSQL`);
   console.log(`MODE: ${dryRun ? 'DRY-RUN (No changes committed)' : 'LIVE EXECUTION'}`);
@@ -57,7 +65,7 @@ async function runMigration(dryRun = false) {
   });
 
   const pgClient = new Client({
-    connectionString: process.env.DATABASE_URL,
+    connectionString: targetUrl,
     ssl: postgresTlsOptions()
   });
   await pgClient.connect();
@@ -281,7 +289,7 @@ async function runMigration(dryRun = false) {
 }
 
 if (require.main === module) {
-  const isDryRun = process.argv.includes('--dry-run');
+  const isDryRun = !process.argv.includes('--confirm-import-to-non-production') || process.argv.includes('--dry-run');
   runMigration(isDryRun).catch(err => {
     console.error('Fatal error during migration:', err);
     process.exit(1);

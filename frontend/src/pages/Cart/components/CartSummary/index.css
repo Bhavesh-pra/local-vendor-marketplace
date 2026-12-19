@@ -230,20 +230,68 @@
   color: var(--color-text-brand);
 }
 
-/* Checkout Button (refined saturation and hovers) */
+/* Checkout Button — Forest Green + Lime Shimmer */
 .cart-summary-card__checkout-btn.btn--primary {
+  position: relative;
+  overflow: hidden;
   width: 100%;
   display: flex;
   justify-content: space-between;
   align-items: center;
-  background: hsl(243, 60%, 54%); /* Slightly lower saturation purple */
-  transition: background-color 180ms ease, transform 180ms ease, box-shadow 180ms ease;
-  box-shadow: 0 4px 12px rgba(79, 70, 229, 0.1);
+  background: linear-gradient(135deg, #173F35 0%, #245B49 55%, #173F35 100%);
+  border: 1px solid rgba(163, 217, 119, 0.45);
+  color: #FFFFFF;
+  box-shadow: 0 6px 18px rgba(23, 63, 53, 0.28), 0 0 0 0 rgba(163, 217, 119, 0.45);
+  transition: transform 180ms ease, box-shadow 180ms ease, filter 180ms ease;
+  animation: cart-cta-glow 2.8s ease-in-out infinite;
+}
+
+.cart-summary-card__checkout-btn.btn--primary::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 55%;
+  background: linear-gradient(
+    110deg,
+    transparent 0%,
+    rgba(163, 217, 119, 0.28) 45%,
+    rgba(255, 255, 255, 0.38) 52%,
+    transparent 100%
+  );
+  transform: translateX(-160%);
+  animation: cart-cta-shimmer 2.8s ease-in-out infinite;
+  pointer-events: none;
 }
 
 .cart-summary-card__checkout-btn.btn--primary:hover:not(:disabled) {
-  background: hsl(243, 60%, 46%);
-  box-shadow: 0 6px 16px rgba(79, 70, 229, 0.2);
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+  box-shadow: 0 10px 24px rgba(23, 63, 53, 0.34), 0 0 0 4px rgba(163, 217, 119, 0.28);
+}
+
+@keyframes cart-cta-shimmer {
+  0% {
+    transform: translateX(-160%);
+  }
+  55%, 100% {
+    transform: translateX(260%);
+  }
+}
+
+@keyframes cart-cta-glow {
+  0%, 100% {
+    box-shadow: 0 6px 18px rgba(23, 63, 53, 0.28), 0 0 0 0 rgba(163, 217, 119, 0.4);
+  }
+  50% {
+    box-shadow: 0 8px 22px rgba(23, 63, 53, 0.36), 0 0 0 5px rgba(163, 217, 119, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cart-summary-card__checkout-btn.btn--primary,
+  .cart-summary-card__checkout-btn.btn--primary::before {
+    animation: none;
+  }
 }
 
 .cart-summary-card__checkout-btn:disabled,

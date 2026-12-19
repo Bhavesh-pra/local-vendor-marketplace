@@ -1,13 +1,22 @@
 require('dotenv').config({ quiet: true });
+const apply = process.argv.includes('--apply');
+if (apply) {
+  throw new Error('Demo catalog writes are disabled because this legacy utility creates local /uploads references. Use the reviewed Supabase Storage staging workflow before inserting demo media.');
+}
 const fs = require('fs');
 const path = require('path');
 const { Pool } = require('pg');
 const tls = require('../securityConfig').postgresTlsOptions();
+const { requireNonProductionPostgresTarget } = require('./nonProductionTarget');
+const databaseUrl = requireNonProductionPostgresTarget({
+  url: process.env.PG_DEMO_DATABASE_URL,
+  projectRef: process.env.PG_DEMO_PROJECT_REF,
+  approved: process.env.PG_DEMO_APPROVED,
+});
 const catalogPath = path.join(__dirname, '../../docs/product/grocery-demo-catalog-addition.json');
 const catalog = JSON.parse(fs.readFileSync(catalogPath, 'utf8'));
 const imageDir = path.join(__dirname, '../uploads/products/grocery-demo');
-const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: tls });
-const apply = process.argv.includes('--apply');
+const pool = new Pool({ connectionString: databaseUrl, ssl: tls });
 
 function slugify(value) {
   return value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')

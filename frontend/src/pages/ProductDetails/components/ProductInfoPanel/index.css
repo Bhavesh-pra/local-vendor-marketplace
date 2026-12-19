@@ -214,7 +214,7 @@
 }
 
 .product-info-panel__highlight-icon {
-  color: #EAB308;
+  color: var(--color-brand-secondary);
   flex-shrink: 0;
 }
 

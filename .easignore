@@ -1,0 +1,18 @@
+# EAS uses the repository root when building from the mobile subdirectory.
+/*
+!/mobile/
+/mobile/*
+!/mobile/app/
+!/mobile/assets/
+!/mobile/src/
+!/mobile/app.config.js
+!/mobile/app.json
+!/mobile/babel.config.js
+!/mobile/eas.json
+!/mobile/package.json
+!/mobile/package-lock.json
+node_modules/
+.env*
+*.keystore
+*.jks
+credentials.json

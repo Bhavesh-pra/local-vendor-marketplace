@@ -1,7 +1,26 @@
 {
   "cli": {"version": ">= 16.0.0", "appVersionSource": "local"},
   "build": {
-    "preview": {"distribution": "internal", "android": {"buildType": "apk"}, "channel": "preview"},
-    "production": {"android": {"buildType": "app-bundle"}, "channel": "production"}
+    "ios-simulator": {
+      "extends": "production",
+      "distribution": "internal",
+      "ios": {"simulator": true}
+    },
+    "ios-testflight": {
+      "extends": "production",
+      "distribution": "store",
+      "ios": {"credentialsSource": "remote", "buildConfiguration": "Release"}
+    },
+    "preview": {"extends": "release-apk", "environment": "preview"},
+    "release-apk": {
+      "extends": "production",
+      "distribution": "internal",
+      "environment": "production",
+      "android": {"buildType": "apk", "credentialsSource": "remote"}
+    },
+    "production": {
+      "env": {"EXPO_PUBLIC_API_URL": "https://hariom-kirana-api.vercel.app"},
+      "android": {"buildType": "app-bundle"}
+    }
   }
 }

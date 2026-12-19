@@ -16,6 +16,7 @@ import OrderAddressCard from './components/OrderAddressCard.jsx';
 import OrderItemsList from './components/OrderItemsList.jsx';
 import OrderPaymentCard from './components/OrderPaymentCard.jsx';
 import OrderSummaryCard from './components/OrderSummaryCard.jsx';
+import { PickupDetails } from '../../components/Pickup.jsx';
 import OrderDeliveryCard from './components/OrderDeliveryCard.jsx';
 import OrderStatusBadge from '../Orders/components/OrderStatusBadge.jsx';
 
@@ -199,7 +200,7 @@ export default function OrderDetails() {
     );
   }
 
-  const paddedOrderId = `SC-${String(order.order_id).padStart(6, '0')}`;
+  const paddedOrderId = order.order_number || `SC-${String(order.order_id).padStart(6, '0')}`;
   const lowerStatus = order.status?.toLowerCase();
   const placedDate = order.placed_at || order.created_at || order.updated_at || null;
 
@@ -251,6 +252,7 @@ export default function OrderDetails() {
           {/* Right Column: Sidebar ordered layout */}
           <div className="order-details-page__sidebar-col">
             {/* 1. Delivery Card */}
+            <PickupDetails order={order} reload={()=>fetchOrderDetails(id)}/>
             <OrderDeliveryCard
               status={order.status}
               placedAt={placedDate}
@@ -276,7 +278,7 @@ export default function OrderDetails() {
             {/* 6. Action Bar & Support Card */}
             <div className="order-details-actions">
               {/* Cancel option for pending orders only */}
-              {lowerStatus === 'pending' && (
+              {['placed', 'pending'].includes(lowerStatus) && (
                 <div className="order-details-actions__wrap">
                   <button
                     type="button"

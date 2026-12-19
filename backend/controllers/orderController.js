@@ -1,3 +1,6 @@
+const lifecycle = require('../services/orderLifecycle');
+const { guestTransaction } = require('../services/guestPickup');
+const { safeErrorMetadata } = require('../middleware/logger');
 const { validateCouponAndCalculateDiscount } = require('../services/couponService');
 const { createNotification } = require('../services/notificationService');
 const { sendExpoPush } = require('../services/expoPushService');
@@ -17,30 +20,31 @@ const createOrderController = (database, sendOrderEmail) => ({
           o.subtotal_amount AS subtotal, 
           o.total_amount,
           o.payment_method,
+          o.payment_status,
           o.payment_mode,
           o.fulfillment_method,
           SUM(oi.quantity) AS item_count,
           (
-            SELECT p.product_name 
+            SELECT CASE WHEN oi2.product_snapshot IS NULL THEN p.product_name ELSE oi2.product_snapshot->>'product_name' END 
             FROM order_items oi2
             JOIN product_variants pv ON oi2.variant_id = pv.variant_id
             JOIN products p ON pv.product_id = p.product_id
-            WHERE oi2.order_id = o.order_id
+            WHERE oi2.order_id = o.order_id ORDER BY oi2.order_item_id
             LIMIT 1
           ) AS first_product_name,
           (
-            SELECT p.image_url 
+            SELECT CASE WHEN oi2.product_snapshot IS NULL THEN p.image_url ELSE oi2.product_snapshot->>'image_url' END 
             FROM order_items oi2
             JOIN product_variants pv ON oi2.variant_id = pv.variant_id
             JOIN products p ON pv.product_id = p.product_id
-            WHERE oi2.order_id = o.order_id
+            WHERE oi2.order_id = o.order_id ORDER BY oi2.order_item_id
             LIMIT 1
           ) AS first_product_image
         FROM orders o
         LEFT JOIN order_items oi ON o.order_id = oi.order_id
         WHERE o.user_id = ?
         GROUP BY o.order_id
-        ORDER BY o.placed_at DESC`,
+        ORDER BY o.placed_at DESC, o.order_id DESC`,
         [req.userId]
       );
       res.json(ordersList);
@@ -63,11 +67,15 @@ const createOrderController = (database, sendOrderEmail) => ({
         return res.status(403).json({ message: 'Forbidden' });
       }
       const items = await database.all(
-        `SELECT oi.*, pv.product_id, pv.size, pv.color, p.product_name, p.product_name_mr, p.image_url
+        `SELECT oi.*, pv.product_id, CASE WHEN oi.product_snapshot IS NULL THEN pv.size ELSE oi.product_snapshot->>'size' END AS size,
+          CASE WHEN oi.product_snapshot IS NULL THEN pv.color ELSE oi.product_snapshot->>'color' END AS color,
+          CASE WHEN oi.product_snapshot IS NULL THEN p.product_name ELSE oi.product_snapshot->>'product_name' END AS product_name,
+          CASE WHEN oi.product_snapshot IS NULL THEN p.product_name_mr ELSE oi.product_snapshot->>'product_name_mr' END AS product_name_mr,
+          CASE WHEN oi.product_snapshot IS NULL THEN p.image_url ELSE oi.product_snapshot->>'image_url' END AS image_url
          FROM order_items oi
          JOIN product_variants pv ON oi.variant_id = pv.variant_id
          JOIN products p ON pv.product_id = p.product_id
-         WHERE oi.order_id = ?`,
+         WHERE oi.order_id = ? ORDER BY oi.order_item_id`,
         [id]
       );
 
@@ -99,63 +107,14 @@ const createOrderController = (database, sendOrderEmail) => ({
       }
 
       const status = order.status ? order.status.toLowerCase() : '';
-      if (status !== 'pending') {
+      if (!['pending', 'placed'].includes(status)) {
         return res.status(400).json({ message: 'Order cannot be cancelled at its current status: ' + order.status });
       }
 
       await withDbContext(database, async () => {
       await database.run('BEGIN TRANSACTION');
       try {
-        await database.run(
-          `UPDATE orders 
-           SET status = 'cancelled', updated_at = CURRENT_TIMESTAMP
-           WHERE order_id = ?`,
-          [id]
-        );
-
-        // Insert event record
-        await database.run(
-          `INSERT INTO order_events (order_id, status, message)
-           VALUES (?, 'cancelled', 'Order cancelled by customer.')`,
-          [id]
-        );
-
-        // Generate transactional notification
-        await createNotification(database, {
-          user_id: order.user_id,
-          type: 'ORDER_CANCELLED',
-          title: 'Order Cancelled',
-          message: `Your order ${order.order_number} has been cancelled.`,
-          metadata: { order_id: Number(id), order_number: order.order_number },
-          event_key: `ORDER_CANCELLED:${id}`
-        });
-
-        // Fetch order items to restock
-        const items = await database.all(
-          `SELECT variant_id, quantity FROM order_items WHERE order_id = ?`,
-          [id]
-        );
-
-        // Increment variant available stock & log movement
-        for (const item of items) {
-          const invBefore = await database.get('SELECT available_stock FROM inventory WHERE variant_id = ?', [item.variant_id]);
-          const previous_quantity = invBefore ? invBefore.available_stock : 0;
-          const new_quantity = previous_quantity + item.quantity;
-
-          await database.run(
-            `UPDATE inventory 
-             SET available_stock = ?, updated_at = CURRENT_TIMESTAMP
-             WHERE variant_id = ?`,
-            [new_quantity, item.variant_id]
-          );
-
-          await database.run(
-            `INSERT INTO inventory_movements (variant_id, actor_user_id, movement_type, quantity_change, previous_quantity, new_quantity, notes, created_at)
-             VALUES (?, ?, 'ORDER_CANCELLATION_RESTOCK', ?, ?, ?, ?, CURRENT_TIMESTAMP)`,
-            [item.variant_id, req.userId, item.quantity, previous_quantity, new_quantity, `Order cancelled: ${order.order_number}`]
-          );
-        }
-
+        await lifecycle.cancelOrder(database, id, req.userId, 'Order cancelled by customer.', req.role !== 'admin');
         await database.run('COMMIT');
         res.json({ message: 'Order cancelled successfully' });
       } catch (txErr) {
@@ -164,7 +123,7 @@ const createOrderController = (database, sendOrderEmail) => ({
       }
       });
     } catch (err) {
-      res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
+      return lifecycle.lifecycleError(res, err);
     }
   },
 
@@ -180,7 +139,7 @@ const createOrderController = (database, sendOrderEmail) => ({
       return response.status(400).json({ message: 'cart_id is required.' });
     }
 
-    if (!name || !paymentMethod) {
+    if (typeof name !== 'string' || !name.trim() || !paymentMethod) {
       return response.status(400).json({ message: 'Customer name and payment method are required.' });
     }
     const customerEmail = typeof email === 'string' ? email.trim() : '';
@@ -218,6 +177,8 @@ const createOrderController = (database, sendOrderEmail) => ({
         return response.status(400).json({ message: 'Online payment is currently unavailable. Please choose cash payment.' });
       }
 
+      // Price, stock, and the cart claim share one serializable checkout snapshot.
+      if (!request[guestTransaction]) await database.run('BEGIN TRANSACTION');
       const activeCart = await database.get(
         `SELECT cart_id FROM cart WHERE cart_id = ? AND user_id = ? AND status = 'active'`,
         [cart_id, request.userId]
@@ -229,7 +190,7 @@ const createOrderController = (database, sendOrderEmail) => ({
 
       const cartItems = await database.all(`
         SELECT ci.variant_id, ci.quantity, ci.unit_price,
-               p.product_name, p.product_id, p.supplier_id, p.sku AS product_sku,
+               p.product_name, p.product_name_mr, p.image_url, pv.size, pv.color, p.product_id, p.supplier_id, p.sku AS product_sku,
                i.available_stock, pv.sku, p.product_status, pv.status AS variant_status,
                COALESCE(pv.price_override, p.selling_price) AS current_price,
                IFNULL(ps.free_shipping, 0) AS free_shipping
@@ -245,6 +206,8 @@ const createOrderController = (database, sendOrderEmail) => ({
         return response.status(400).json({ message: 'Cart is empty' });
       }
 
+      const testOrder = cartItems.some(item => String(item.product_sku).startsWith('TEST-GROCERY-'));
+      if (testOrder && paymentMethod !== 'COD') return response.status(409).json({message:'Testing products require cash payment.'});
       for (const item of cartItems) {
         if (String(item.product_sku || '').startsWith('DEMO-GROCERY-')) {
           return response.status(409).json({ message: 'This demo catalog is for preview only; ordering is disabled.' });
@@ -271,7 +234,7 @@ const createOrderController = (database, sendOrderEmail) => ({
         pincode: delivery_pincode,
         delivery_run: { delivery_run_id, date: delivery_run_date },
       };
-      const summaryResult = await calculateOrderSummary(database, request.userId, coupon_code, deliveryInput);
+      const summaryResult = await calculateOrderSummary(database, request.userId, coupon_code, deliveryInput, activeCart.cart_id);
       if (fulfillment_method === 'delivery' && String(delivery_pincode) !== String(summaryResult.delivery_pincode)) {
         return response.status(400).json({ message: 'Pincode does not match the selected delivery village.' });
       }
@@ -308,10 +271,9 @@ const createOrderController = (database, sendOrderEmail) => ({
       const paymentMode = paymentMethod === 'UDHARI' ? 'udhari' : 'standard';
 
       await withDbContext(database, async () => {
-      await database.run('BEGIN TRANSACTION');
       try {
         const consumed = await database.run("UPDATE cart SET status = 'converted' WHERE cart_id = ? AND user_id = ? AND status = 'active'", [activeCart.cart_id, request.userId]);
-        if (consumed.changes !== 1) throw new Error('This cart has already been ordered.');
+        if (consumed.changes !== 1) throw Object.assign(new Error('Cart changed'), { code: '40001' });
         const createOrderQuery = `
           INSERT INTO orders
             (user_id, order_number, status, payment_method, payment_status, payment_mode,
@@ -337,7 +299,7 @@ const createOrderController = (database, sendOrderEmail) => ({
           shipping,
           tax,
           total,
-          name,
+          name.trim(),
           customerEmail,
           savedAddress,
           phone || '',
@@ -364,6 +326,7 @@ const createOrderController = (database, sendOrderEmail) => ({
           substitution_preference,
         ]);
         const order_id = result.lastID;
+        if (fulfillment_method === 'pickup') await require('../services/pickupService').reserve(database,order_id,request.body);
 
         if (paymentMode === 'udhari') {
           await database.run(`INSERT INTO udhari_entries (store_customer_id,entry_type,amount,entry_date,due_date,note,reference,created_by)
@@ -391,9 +354,11 @@ const createOrderController = (database, sendOrderEmail) => ({
         for (const item of cartItems) {
           const line_total = item.unit_price * item.quantity;
           await database.run(
-            `INSERT INTO order_items (order_id, variant_id, supplier_id, quantity, unit_price, line_total)
-             VALUES (?, ?, ?, ?, ?, ?)`,
-            [order_id, item.variant_id, item.supplier_id, item.quantity, item.unit_price, line_total]
+            `INSERT INTO order_items (order_id, variant_id, supplier_id, quantity, unit_price, line_total, product_snapshot)
+             VALUES (?, ?, ?, ?, ?, ?, ?)`,
+            [order_id, item.variant_id, item.supplier_id, item.quantity, item.unit_price, line_total,
+              JSON.stringify({ product_name: item.product_name, product_name_mr: item.product_name_mr,
+                image_url: item.image_url, size: item.size, color: item.color, sku: item.sku })]
           );
 
           const invBefore = await database.get('SELECT available_stock FROM inventory WHERE variant_id = ?', [item.variant_id]);
@@ -483,18 +448,20 @@ const createOrderController = (database, sendOrderEmail) => ({
         await database.run('DELETE FROM cart_items WHERE cart_id = ?', [activeCart.cart_id]);
         await database.run("UPDATE cart SET status = 'converted', updated_at = CURRENT_TIMESTAMP WHERE cart_id = ?", [activeCart.cart_id]);
 
-        await database.run('COMMIT');
+        if (!request[guestTransaction]) await database.run('COMMIT');
 
-        try {
+        if (!testOrder && !request[guestTransaction]) try {
           await sendOrderEmail(orderNumber, name, customerEmail, address, dbMethod, emailItems, total, phone || '');
         } catch (emailErr) {
-          console.error('Email notification failed (order preserved):', emailErr.message);
+          console.error('Email notification failed (order preserved):', safeErrorMetadata(emailErr));
         }
-        await sendExpoPush(database,request.userId,{title:'तुमची ऑर्डर मिळाली आहे',body:`ऑर्डर ${orderNumber} दुकानाला मिळाली आहे.`,data:{order_id,screen:'orders'}});
+        if (!testOrder && !request[guestTransaction]) await sendExpoPush(database,request.userId,{title:'Order received',body:`The store received order ${orderNumber}.`,data:{order_id,screen:'orders'}});
 
         const orderResponse = {
           message: 'Order placed successfully', order_id, order_number: orderNumber,
           fulfillment_method,
+          pickup_date: fulfillment_method === 'pickup' ? request.body.pickup_date : null,
+          pickup_time: fulfillment_method === 'pickup' ? request.body.pickup_time : null,
           delivery_run_date: summaryResult.delivery_run_date,
           delivery_run_time: summaryResult.delivery_run_time,
         };
@@ -503,12 +470,16 @@ const createOrderController = (database, sendOrderEmail) => ({
         }
         response.status(201).json(orderResponse);
       } catch (txErr) {
-        await database.run('ROLLBACK');
+        if (!request[guestTransaction]) await database.run('ROLLBACK');
         throw txErr;
       }
       });
     } catch (err) {
-      if (err.code) {
+      if (err.code === '40001' || err.code === '40P01') {
+        return response.status(409).json({ message: 'Cart or stock changed. Refresh your cart before retrying.' });
+      }
+      if (err.code === 'PICKUP_CONFLICT') return response.status(409).json({message:err.message,code:err.code});
+      if (['NO_DELIVERY_RUN', 'INVALID_FULFILLMENT', 'DELIVERY_NOT_CONFIGURED', 'INVALID_DELIVERY_AREA', 'INVALID_DELIVERY_PINCODE'].includes(err.code)) {
         const status = err.code === 'DELIVERY_NOT_CONFIGURED' ? 409 : 400;
         return response.status(status).json({ message: err.message, code: err.code });
       }
@@ -573,10 +544,12 @@ const createOrderController = (database, sendOrderEmail) => ({
       }
 
       const events = await database.all(
-        'SELECT status, message, created_at FROM order_events WHERE order_id = ? ORDER BY created_at ASC',
+        'SELECT status, message, created_at FROM order_events WHERE order_id = ? ORDER BY created_at ASC, id ASC',
         [id]
       );
-      res.json(events);
+      res.json(events.map(event => event.message?.startsWith('COD cash collected by admin')
+        ? { ...event, event_type: 'cash_collected', message: 'Cash collected' }
+        : event));
     } catch (err) {
       res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }

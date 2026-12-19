@@ -41,7 +41,7 @@ export default function OrderDeliveryCard({ status, placedAt, updatedAt, order }
         <div className="order-delivery-card__info">
           <span className="order-delivery-card__label">{isPickup ? t('pickupCompleted') : t('deliveryConfirmed')}</span>
           <h3 className="order-delivery-card__date">
-            {isPickup ? t('collectedOn') : t('completedOn')} {formatDateShort(updatedAt || placedAt)}
+            {isPickup ? t('collectedOn') : t('completedOn')} {formatDateShort(order?.delivered_at || updatedAt || placedAt)}
           </h3>
         </div>
       </div>

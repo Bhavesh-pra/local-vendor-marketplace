@@ -736,8 +736,8 @@ export default function ProductWizard({ mode = 'create', productId = null }) {
                 </div>
 
                 <div className="ap-field">
-                  <label className="ap-label" htmlFor="product_name_mr">Marathi name (ग्राहकांसाठी)</label>
-                  <input id="product_name_mr" type="text" name="product_name_mr" className="ap-input" placeholder="उदा. तांदूळ" value={formData.product_name_mr} onChange={handleInputChange} />
+                  <label className="ap-label" htmlFor="product_name_mr">Marathi name (customer display)</label>
+                  <input id="product_name_mr" type="text" name="product_name_mr" className="ap-input" placeholder="Enter the Marathi name" value={formData.product_name_mr} onChange={handleInputChange} />
                 </div>
 
                 <div className="create-product__row">
@@ -1835,9 +1835,9 @@ export default function ProductWizard({ mode = 'create', productId = null }) {
                     </div>
 
                     <span className="prod-preview-brand">{formData.brand || 'HariOm Kirana Store'}</span>
-                    <h1 className="product-info-panel__name">{formData.product_name_mr || formData.product_name || 'My New Product'}</h1>
+                    <h1 className="product-info-panel__name">{formData.product_name || formData.product_name_mr || 'My New Product'}</h1>
                     {formData.product_name_mr && formData.product_name && (
-                      <p className="product-info-panel__name-english">{formData.product_name}</p>
+                      <p className="product-info-panel__name-english">{formData.product_name_mr}</p>
                     )}
 
                     <div className="product-info-panel__price-box">

@@ -36,7 +36,7 @@
 }
 
 .active-chips__chip:hover {
-  border-color: var(--color-text-brand, #EAB308);
+  border-color: var(--color-brand-secondary);
   color: var(--color-text-heading);
 }
 
@@ -56,14 +56,14 @@
 }
 
 .active-chips__chip-remove-btn:hover {
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--color-surface-elevated);
   color: var(--color-text-heading);
 }
 
 .active-chips__clear-all-btn {
   background: none;
   border: none;
-  color: var(--color-text-brand, #EAB308);
+  color: var(--color-brand-primary);
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-semibold);
   cursor: pointer;

@@ -1,24 +1,16 @@
 require('dotenv').config();
+const onVercel = process.env.VERCEL === '1';
+if (onVercel) process.env.PORT ||= '3000';
 
 // 1. Startup environment variable validation
-const requiredEnv = ['JWT_SECRET', 'DATABASE_PATH', 'FRONTEND_URL', 'PORT', 'NODE_ENV'];
-for (const key of requiredEnv) {
-  if (!process.env[key]) {
-    console.error(`FATAL ERROR: Environment variable ${key} is missing.`);
-    process.exit(1);
-  }
-}
-
-if (process.env.USE_POSTGRES === 'true' && !process.env.DATABASE_URL) {
-  console.error('FATAL ERROR: DATABASE_URL is required when USE_POSTGRES=true.');
+try {
+  require('./config').validateEnvironment();
+} catch (error) {
+  console.error(`FATAL ERROR: ${error.message}`);
   process.exit(1);
 }
 
-require('./securityConfig').validateJwtSecret(process.env.JWT_SECRET);
-
 const express = require('express');
-const path = require('path');
-const fs = require('fs');
 const { initDb } = require('./db');
 const { createAuthController }    = require('./controllers/authController');
 const { createProductController } = require('./controllers/productController');
@@ -55,8 +47,26 @@ const { createUdhariRoutes } = require('./routes/udhariRoutes');
 const { securityHeaders, corsMiddleware, limiter } = require('./middleware/security');
 const { requestLogger, logger } = require('./middleware/logger');
 const errorHandler = require('./middleware/errorHandler');
+const { createApiMetricsMiddleware } = require('./apiMetrics');
+const { registerHealthRoutes } = require('./health');
+const { createGracefulShutdown, getStartupFailureEvent } = require('./lifecycle');
+const { safeErrorMetadata, classifyDatabaseError } = require('./middleware/logger');
 
 const app = express();
+if (onVercel) {
+  app.set('trust proxy', 1);
+  // Wait for schema validation and route registration on a cold start.
+  app.use(async (req, res, next) => {
+    try {
+      startupPromise ||= initializeDbAndServer();
+      await startupPromise;
+      next();
+    } catch {
+      startupPromise = undefined;
+      res.status(503).json({ success: false, code: 'STARTUP_FAILED' });
+    }
+  });
+}
 
 // Wire up structured logging, security headers, CORS, rate limiter
 app.use(requestLogger);
@@ -75,91 +85,35 @@ app.use(express.json({
 }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
-app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 
-// ─── Health Check Endpoints ─────────────────────────────────────────
-
-// /api/health confirms the process is alive
-app.get('/api/health', (req, res) => {
-  res.status(200).json({ success: true, status: 'OK', uptime: process.uptime() });
-});
-
-// /api/live confirms the application is not deadlocked (event loop/memory)
-app.get('/api/live', (req, res) => {
-  const start = Date.now();
-  setTimeout(() => {
-    const delay = Date.now() - start;
-    const memoryUsage = process.memoryUsage();
-    // Event loop healthy if delay < 100ms, memory healthy if RSS < 1GB
-    const isHealthy = delay < 100 && memoryUsage.rss < 1024 * 1024 * 1024;
-    
-    if (isHealthy) {
-      res.status(200).json({
-        success: true,
-        status: 'live',
-        event_loop_delay_ms: delay,
-        memory: {
-          rss_mb: Math.round(memoryUsage.rss / 1024 / 1024),
-          heap_used_mb: Math.round(memoryUsage.heapUsed / 1024 / 1024)
-        }
-      });
-    } else {
-      res.status(503).json({
-        success: false,
-        status: 'unhealthy',
-        reason: 'Resource limit or event loop delay detected',
-        event_loop_delay_ms: delay
-      });
-    }
-  }, 0);
-});
-
-// /api/ready checks database connection, missing migrations, write access
-app.get('/api/ready', async (req, res) => {
-  try {
-    const db = require('./db').getDb();
-    if (!db) {
-      return res.status(503).json({ success: false, status: 'not ready', reason: 'Database connection offline' });
-    }
-    
-    // DB Check
-    await db.get('SELECT 1');
-
-    // Migrations check
-    const migrationsTable = db.isPostgres
-      ? await db.get("SELECT to_regclass('public.schema_versions') AS table_name")
-      : await db.get("SELECT name FROM sqlite_master WHERE type='table' AND name='schema_versions'");
-    if (db.isPostgres ? !migrationsTable?.table_name : !migrationsTable) {
-      return res.status(503).json({ success: false, status: 'not ready', reason: 'Database migrations table missing' });
-    }
-    const migration = await db.get("SELECT version FROM schema_versions WHERE version='v1.0.0'");
-    if (!migration) {
-      return res.status(503).json({ success: false, status: 'not ready', reason: 'Pending migrations' });
-    }
-
-    // Disk write check
-    try {
-      const uploadsDir = path.join(__dirname, 'uploads');
-      if (!fs.existsSync(uploadsDir)) {
-        fs.mkdirSync(uploadsDir, { recursive: true });
-      }
-      fs.accessSync(uploadsDir, fs.constants.W_OK);
-    } catch (e) {
-      return res.status(503).json({ success: false, status: 'not ready', reason: 'Uploads directory not writable' });
-    }
-
-    res.status(200).json({ success: true, status: 'ready' });
-  } catch (err) {
-    res.status(503).json({ success: false, status: 'not ready', reason: err.message });
-  }
+// Health probes precede telemetry so infrastructure checks never create API metric writes.
+registerHealthRoutes(app, {
+  getDatabase: () => require('./db').getDb(),
+  checkStorage: () => require('./services/supabaseStorage').checkStorageReady(),
 });
 
 let server;
+let shutdownRequested = false;
+let startupPromise;
+
+const closeDatabase = async () => {
+  const database = require('./db').getDb();
+  if (database) await database.close();
+};
+
+const gracefulShutdown = createGracefulShutdown({
+  getServer: () => server,
+  waitForStartup: () => startupPromise,
+  closeDatabase,
+  logger,
+  exit: code => process.exit(code),
+});
 
 const initializeDbAndServer = async () => {
   try {
     const database = await initDb();
     app.locals.database = database;
+    if (shutdownRequested) return;
 
     const authController    = createAuthController(database);
     const productController = createProductController(database);
@@ -176,32 +130,17 @@ const initializeDbAndServer = async () => {
     const payoutController = createPayoutController(database);
     const deliveryController = createDeliveryController(database);
 
-    // ─── Phase 7 API Response Time Telemetry Middleware ─────────────────
-    app.use((req, res, next) => {
-      const start = process.hrtime();
-      res.on('finish', () => {
-        const diff = process.hrtime(start);
-        const durationMs = (diff[0] * 1e3 + diff[1] * 1e-6);
-        const path = req.path;
-        if (!path.startsWith('/uploads') && !path.startsWith('/static') && path !== '/favicon.ico') {
-          database.run(`
-            INSERT INTO api_metrics (method, path, status_code, duration_ms)
-            VALUES (?, ?, ?, ?)
-          `, [req.method, path, res.statusCode, durationMs]).catch((err) => {
-            // Silently absorb logging failures in production
-          });
-        }
-      });
-      next();
-    });
+    // Keep one metric row per application request while excluding health probes.
+    app.use(createApiMetricsMiddleware(database));
 
     // Auth routes manage their own route-specific rate limits
     app.use(createAuthRoutes(authController));
+    app.use(require('./routes/profileRoutes').createProfileRoutes(database));
 
     app.use(createProductRoutes(productController));
     app.use(createReviewRoutes(reviewController));
     app.use(createCartRoutes(cartController));
-    app.use(createOrderRoutes(orderController));
+    app.use(createOrderRoutes(orderController, database));
     app.use(createDeliveryRoutes(deliveryController));
     app.use(createUdhariRoutes(createUdhariController(database)));
     app.use(createAdminRoutes(adminController));
@@ -215,47 +154,47 @@ const initializeDbAndServer = async () => {
     // Fallback error handler
     app.use(errorHandler);
 
+    if (onVercel) return;
     const PORT = process.env.PORT || 3000;
-    server = app.listen(PORT, () =>
+    server = app.listen(PORT);
+    server.once('listening', () =>
       logger.info('SERVER_STARTED', { url: `http://localhost:${PORT}/`, port: PORT })
     );
+    server.on('error', error => {
+      logger.error('HTTP_SERVER_ERROR', safeErrorMetadata(error));
+      void gracefulShutdown('SERVER_ERROR');
+    });
   } catch (error) {
-    logger.error('DB_CONNECTION_ERROR', { error: error.message });
+    const startupStage = typeof error?.startupStage === 'string' ? error.startupStage : 'database_initialization';
+    logger.error(getStartupFailureEvent(startupStage), {
+      startup_stage: startupStage,
+      database_error_category: classifyDatabaseError(error),
+      ...safeErrorMetadata(error),
+    });
+    try { await closeDatabase(); } catch (closeError) {
+      logger.error('STARTUP_DATABASE_CLEANUP_FAILED', safeErrorMetadata(closeError));
+    }
+    if (onVercel) throw error;
     process.exit(1);
   }
 };
 
-initializeDbAndServer();
+if (onVercel) {
+  module.exports = app;
+} else {
+  startupPromise = initializeDbAndServer();
 
 // Graceful Shutdown
-const gracefulShutdown = (signal) => {
-  logger.info('SHUTDOWN_SIGNAL_RECEIVED', { signal });
-  if (server) {
-    server.close(async () => {
-      logger.info('HTTP_SERVER_CLOSED');
-      try {
-        const db = require('./db').getDb();
-        if (db) {
-          await db.close();
-          logger.info('DATABASE_CLOSED');
-        }
-        logger.info('GRACEFUL_SHUTDOWN_COMPLETE');
-        process.exit(0);
-      } catch (err) {
-        logger.error('SHUTDOWN_ERROR', { error: err.message });
-        process.exit(1);
-      }
-    });
-
-    // Force terminate after 10s if hanging
-    setTimeout(() => {
-      logger.warn('SHUTDOWN_FORCED', { reason: 'Timeout closing server' });
-      process.exit(1);
-    }, 10000);
-  } else {
-    process.exit(0);
-  }
-};
-
-process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
-process.on('SIGINT', () => gracefulShutdown('SIGINT'));
+process.on('SIGTERM', () => { shutdownRequested = true; void gracefulShutdown('SIGTERM'); });
+process.on('SIGINT', () => { shutdownRequested = true; void gracefulShutdown('SIGINT'); });
+process.on('unhandledRejection', reason => {
+  shutdownRequested = true;
+  logger.error('UNHANDLED_REJECTION', safeErrorMetadata(reason));
+  void gracefulShutdown('UNHANDLED_REJECTION');
+});
+process.on('uncaughtException', error => {
+  shutdownRequested = true;
+  logger.error('UNCAUGHT_EXCEPTION', safeErrorMetadata(error));
+  void gracefulShutdown('UNCAUGHT_EXCEPTION');
+});
+}

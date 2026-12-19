@@ -1,3 +1,4 @@
+import { useAuth } from './hooks/useAuth.js';
 import { lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext.jsx';
@@ -86,6 +87,7 @@ function LazyRoute({ element: Element }) {
 
 // ─── Route tree ───────────────────────────────────────────────────────────────
 function AppRoutes() {
+  const { isAuthenticated } = useAuth();
   useScrollRestoration();
 
   return (
@@ -97,10 +99,14 @@ function AppRoutes() {
       <Route path={ROUTES.LOGIN}           element={<LazyRoute element={LazyLogin} />} />
       <Route path={ROUTES.REGISTER}        element={<LazyRoute element={LazyRegister} />} />
 
+      <Route path={ROUTES.CART} element={<LazyRoute element={LazyCart} />} />
+
+      <Route path={ROUTES.CHECKOUT} element={
+        <LazyRoute element={isAuthenticated ? LazyCheckout : LazyCart} />
+      } />
+
       {/* Customer-protected routes */}
       <Route element={<ProtectedRoute />}>
-        <Route path={ROUTES.CART}     element={<LazyRoute element={LazyCart} />} />
-        <Route path={ROUTES.CHECKOUT} element={<LazyRoute element={LazyCheckout} />} />
         <Route path={ROUTES.ORDERS}   element={<LazyRoute element={LazyOrders} />} />
         <Route path={ROUTES.ORDER_DETAILS} element={<LazyRoute element={LazyOrderDetail} />} />
         <Route path={ROUTES.PROFILE}  element={<LazyRoute element={LazyProfile} />} />

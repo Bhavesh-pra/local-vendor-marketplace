@@ -10,7 +10,7 @@
 .search-bar__icon {
   position: absolute;
   left: var(--space-3);
-  color: var(--color-text-muted);
+  color: var(--color-brand-primary);
   pointer-events: none;
   flex-shrink: 0;
 }
@@ -19,9 +19,9 @@
   width: 100%;
   height: var(--touch-target-min);
   padding-inline: calc(var(--space-3) + 18px + var(--space-2)) var(--space-4);
-  background: var(--color-surface-elevated);
+  background: var(--color-surface-raised);
   border: 1.5px solid var(--color-border-default);
-  border-radius: var(--radius-full);
+  border-radius: var(--radius-lg);
   color: var(--color-text-heading);
   font-size: var(--font-size-base);
   transition:
@@ -32,8 +32,8 @@
   color: var(--color-text-muted);
 }
 .search-bar__input:focus {
-  border-color: var(--color-brand-primary);
-  box-shadow: 0 0 0 3px hsla(243, 75%, 59%, 0.2);
+  border-color: var(--color-brand-secondary);
+  box-shadow: var(--shadow-brand);
 }
 /* Hide browser search cancel button */
 .search-bar__input::-webkit-search-cancel-button {

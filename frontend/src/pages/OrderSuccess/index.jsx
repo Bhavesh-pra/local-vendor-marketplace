@@ -167,16 +167,16 @@ export default function OrderSuccess() {
   }
 
   // Presentation formatted padded ID
-  const paddedOrderId = `SC-${String(order.order_id).padStart(6, '0')}`;
+  const paddedOrderId = order.order_number || `SC-${String(order.order_id).padStart(6, '0')}`;
 
   // Hierarchical date resolution fallback
   const placedDate = order.placed_at || order.created_at || order.updated_at || null;
 
   // Normalizing Payment Method label for display consistency
-  const isCOD = ['COD', 'CASH'].includes(String(order.payment_method || '').toUpperCase()) || !order.payment_method;
   const isPickup = order.fulfillment_method === 'pickup';
   
   const getDisplayPaymentMethod = (method) => {
+    if (order.payment_mode === 'udhari') return t('orderCredit');
     if (!method) return isPickup ? t('cashAtPickup') : t('cashOnDelivery');
     const upper = method.toUpperCase();
     if (upper === 'COD' || upper === 'CASH') {
@@ -264,7 +264,7 @@ export default function OrderSuccess() {
               <span className="order-success-card__delivery-icon">🕒</span>
               <div>
                 <span className="order-success-card__delivery-label">{isPickup ? t('pickupLabel') : t('localDelivery')}</span>
-                <span className="order-success-card__delivery-val">{isPickup ? t('waitStoreConfirmation') : t('timingConfirmedByStore')}</span>
+                <span className="order-success-card__delivery-val">{isPickup ? (order.pickup_time ? `${order.pickup_date} · ${order.pickup_time} IST` : t('waitStoreConfirmation')) : (order.delivery_run_time ? `${order.delivery_run_date} · ${order.delivery_run_time} IST` : t('timingConfirmedByStore'))}</span>
               </div>
             </div>
             <p className="order-success-card__delivery-note">
@@ -317,7 +317,7 @@ export default function OrderSuccess() {
               </div>
               <div className="order-success-summary__row order-success-summary__row--total">
                 <span className="order-success-summary__label order-success-summary__label--total">
-                  {isCOD ? t('totalPayable') : t('totalPaid')}
+                  {order.payment_status === 'paid' ? t('totalPaid') : t('totalPayable')}
                 </span>
                 <span className="order-success-summary__value order-success-summary__value--total">
                   {formatCurrency(order.total_amount)}

@@ -23,7 +23,7 @@ export default function BuyBox({
   const freeShipping = shipping?.free_shipping === 1 || product.free_shipping === 1;
 
   const handleIncrement = () => {
-    if (quantity < Math.min(activeStock, 10)) {
+    if (quantity < Math.min(activeStock, 99)) {
       onQuantityChange(quantity + 1);
     }
   };
@@ -53,7 +53,7 @@ export default function BuyBox({
           <div className="qty-stepper">
             <button className="qty-step-btn" onClick={handleDecrement} disabled={quantity <= 1}>-</button>
             <span className="qty-current-val">{quantity}</span>
-            <button className="qty-step-btn" onClick={handleIncrement} disabled={quantity >= Math.min(activeStock, 10)}>+</button>
+            <button className="qty-step-btn" onClick={handleIncrement} disabled={quantity >= Math.min(activeStock, 99)}>+</button>
           </div>
         </div>
       )}

@@ -2,10 +2,12 @@
 require('dotenv').config({quiet:true});
 const {Pool}=require('pg');
 const catalog=require('../../docs/product/grocery-demo-catalog.json');
-const pool=new Pool({connectionString:process.env.DATABASE_URL,ssl:require('../securityConfig').postgresTlsOptions()});
+const {requireNonProductionPostgresTarget}=require('./nonProductionTarget');
+if(!process.argv.includes('--confirm-reset')||!process.argv.includes('--confirm-non-production-demo-reset')) throw Error('Requires --confirm-reset and --confirm-non-production-demo-reset for a dedicated non-production database.');
+const target=requireNonProductionPostgresTarget({url:process.env.PG_DEMO_DATABASE_URL,projectRef:process.env.PG_DEMO_PROJECT_REF,approved:process.env.PG_DEMO_APPROVED});
+const pool=new Pool({connectionString:target,ssl:require('../securityConfig').postgresTlsOptions()});
 const tables=['udhari_audit_log','udhari_payment_intents','udhari_entries','udhari_requests','store_customers','expo_push_tokens','coupon_redemptions','coupon_products','coupon_categories','cart_items','cart','review_images','review_helpful_votes','review_moderation_logs','reviews','return_events','returns','refund_disbursements','refunds','payment_events','payments','wallet_transactions','supplier_payouts','financial_events','order_events','order_requests','order_items','orders','purchase_order_items','purchase_orders','saved_items','alerts','inventory_movements','inventory','product_attributes','product_images','product_media','product_shipping','product_warranty','product_variants','products','suppliers','categories','notifications','analytics_events','daily_event_metrics'];
 (async()=>{
- if(process.argv[2]!=='--confirm-reset') throw Error('Requires --confirm-reset');
  const db=await pool.connect();
  try {
   await db.query('BEGIN');

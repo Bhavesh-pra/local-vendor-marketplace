@@ -1,3 +1,5 @@
+raise SystemExit("Disabled: this legacy image downloader writes into persistent backend/uploads. Use the reviewed Supabase Storage staging workflow instead.")
+
 import urllib.request, urllib.parse, json, pathlib, time
 root=pathlib.Path(__file__).resolve().parents[2]
 names=['Whole wheat grain flour being scooped.jpg','Thai jasmine rice uncooked.jpg','Basmati Rice India, raw.jpg','Toor dal.jpg','Moong Dal.jpg','Chickpea BNC.jpg','Poha.jpg','Sa semolina far.jpg','Gram flour AvL.jpg','Peanut oil bottle.jpg','Sugar white.jpg','Table salt with salt shaker V1.jpg','Kunyit Bubuk.jpg','BolivianChilePowder2.JPG','Assam CTC Hanamizuki 2009.JPG']

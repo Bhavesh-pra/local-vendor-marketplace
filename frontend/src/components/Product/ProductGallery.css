@@ -88,7 +88,7 @@
 
 .gallery-thumb-btn:hover,
 .gallery-thumb-btn.active {
-  border-color: var(--color-brand-primary, #EAB308); /* active highlight */
+  border-color: var(--color-brand-primary); /* active highlight */
 }
 
 .gallery-thumb-img {

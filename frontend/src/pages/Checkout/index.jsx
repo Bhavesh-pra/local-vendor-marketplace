@@ -12,6 +12,7 @@ import { useCart } from '../../hooks/useCart.js';
 import { useAuth } from '../../hooks/useAuth.js';
 import { useToast } from '../../hooks/useToast.js';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle.js';
+import { PickupSelect } from '../../components/Pickup.jsx';
 import { getCarts, getCartItemsById, getCartSummary, getDeliveryOptions } from '../../services/cartService.js';
 import { getProducts } from '../../services/productService.js';
 import { placeOrder } from '../../services/orderService.js';
@@ -93,10 +94,23 @@ export default function Checkout() {
   });
 
   const [errors, setErrors] = useState({});
+  useEffect(() => {
+    let active=true;
+    import('../../lib/axios.js').then(({default:api})=>api.get('/me/profile')).then(({data})=>{
+      if(active)setFormData(prev=>({
+        ...prev,
+        phone:prev.phone||data.phone||'',
+        email:prev.email||data.email||'',
+        addressLine1:prev.addressLine1||data.address_line_1||'',
+      }));
+    }).catch(()=>{});
+    return ()=>{active=false};
+  }, []);
   const [submitting, setSubmitting] = useState(false);
   const [backendError, setBackendError] = useState(null);
   const [quoteLoading, setQuoteLoading] = useState(false);
   const [quoteError, setQuoteError] = useState(null);
+  const [pickup,setPickup] = useState(null);
   const [deliveryOptions, setDeliveryOptions] = useState({ delivery_enabled: false, areas: [], runs: [] });
   const [paymentMethodAvailable, setPaymentMethodAvailable] = useState(false);
   const [paymentConfigLoading, setPaymentConfigLoading] = useState(true);
@@ -303,6 +317,7 @@ export default function Checkout() {
 
   // Form-wide validity checks (determines Place Order button state)
   const isValid = useMemo(() => {
+    if (formData.fulfillment_method === 'pickup' && !pickup) return false;
     if (!paymentMethodAvailable || quoteLoading || quoteError) return false;
     const requiredFields = ['name', 'phone'];
     if (formData.fulfillment_method === 'delivery') {
@@ -317,7 +332,7 @@ export default function Checkout() {
     }
     if (formData.email && validateField('email', formData.email) !== null) return false;
     return true;
-  }, [formData, validateField, deliveryOptions.delivery_enabled, paymentMethodAvailable, quoteLoading, quoteError]);
+  }, [formData, pickup, validateField, deliveryOptions.delivery_enabled, paymentMethodAvailable, quoteLoading, quoteError]);
 
   // Input change handler
   const handleInputChange = (e) => {
@@ -352,6 +367,7 @@ export default function Checkout() {
       return;
     }
 
+    if (formData.fulfillment_method === 'pickup' && !pickup) return showToast('error',t('checkoutValidationError'));
     // Final validation block
     const formErrors = {};
     const requiredFields = ['name', 'phone'];
@@ -404,6 +420,7 @@ export default function Checkout() {
         phone: formData.phone.trim(),
         paymentMethod: formData.paymentMethod,
         fulfillment_method: formData.fulfillment_method,
+        ...(formData.fulfillment_method === 'pickup' ? { pickup_date:pickup.pickup_date, pickup_time:pickup.pickup_time } : {}),
         substitution_preference: formData.substitution_preference,
         delivery_area_id: formData.fulfillment_method === 'delivery' ? Number(formData.delivery_area_id) : undefined,
         delivery_village: chosenArea?.village_name,
@@ -443,6 +460,10 @@ export default function Checkout() {
         navigate(`/payment/${orderId}`, { replace: true });
       }
     } catch (err) {
+      if (err.response?.data?.code === 'PICKUP_CONFLICT') {
+        setPickup(null);
+        getDeliveryOptions().then(setDeliveryOptions).catch(()=>{});
+      }
       const shifted = err.response?.data?.delivery_run;
       if (err.response?.data?.code === 'DELIVERY_RUN_SHIFTED' && shifted) {
         setFormData((prev) => ({ ...prev, delivery_run_id: String(shifted.delivery_run_id), delivery_run_date: shifted.date }));
@@ -551,6 +572,7 @@ export default function Checkout() {
                 </label>
               </section>
 
+              {formData.fulfillment_method==='pickup' && <PickupSelect slots={deliveryOptions.pickups} value={pickup} onChange={setPickup} disabled={submitting}/>}
               <CheckoutDeliveryCard summary={summary} fulfillmentMethod={formData.fulfillment_method} />
 
               <CheckoutPaymentSelector

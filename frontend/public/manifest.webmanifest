@@ -1,0 +1,15 @@
+{
+  "name": "HariOm Kirana Store",
+  "short_name": "HariOm Kirana",
+  "description": "Shop groceries and household essentials in Kashele.",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#fff8f4",
+  "background_color": "#fff8f4",
+  "icons": [
+    { "src": "/icon-192.png?v=3", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png?v=3", "sizes": "512x512", "type": "image/png" }
+  ]
+}

@@ -1,165 +1,186 @@
-const http = require('http');
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const express = require('express');
+const request = require('supertest');
 const jwt = require('jsonwebtoken');
-const fs = require('fs');
-const path = require('path');
-const { open } = require('sqlite');
-const sqlite3 = require('sqlite3');
+const { Pool } = require('pg');
+const { createPgAdapter } = require('../pgAdapter');
+const { testConnection } = require('./testConnection');
+const { authenticateHeader } = require('../middleware/authenticate');
+const { createAdminRoutes } = require('../routes/adminRoutes');
+const { createOrderController } = require('../controllers/orderController');
+const { createPaymentController } = require('../controllers/paymentController');
 
 const TEST_SECRET = 'auth-regression-test-secret-with-at-least-32-characters';
+const connectionString = process.env.PG_TEST_DATABASE_URL;
+const projectRef = process.env.PG_TEST_PROJECT_REF;
+const enabled = process.env.RUN_POSTGRES_INTEGRATION === 'true' && Boolean(
+  connectionString && projectRef && process.env.PG_TEST_DATABASE_APPROVED === 'dedicated-non-production'
+);
+const testUsers = [
+  { user_id: 9, username: 'CustomerA', role: 'customer', status: 'active', session_version: 0 },
+  { user_id: 10, username: 'SupplierA', role: 'supplier', status: 'active', session_version: 0 },
+  { user_id: 101, username: 'CustomerB', role: 'customer', status: 'active', session_version: 0 },
+  { user_id: 102, username: 'RevokedUser', role: 'customer', status: 'active', session_version: 1 },
+  { user_id: 103, username: 'InactiveUser', role: 'customer', status: 'disabled', session_version: 0 },
+  { user_id: 999, username: 'AdminUser', role: 'admin', status: 'active', session_version: 0 },
+];
 
-async function waitForServerReady(timeoutMs = 20000) {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    try {
-      const statusCode = await new Promise((resolve, reject) => {
-        const request = http.get({ hostname: '127.0.0.1', port: 3998, path: '/api/health' }, (response) => {
-          response.resume();
-          resolve(response.statusCode);
-        });
-        request.setTimeout(1000, () => request.destroy(new Error('Health check timed out')));
-        request.on('error', reject);
-      });
-      if (statusCode === 200) return;
-    } catch {
-      // The app may still be opening the test database or initializing schema.
-    }
-    await new Promise(resolve => setTimeout(resolve, 150));
-  }
-  throw new Error('Authorization test server did not become healthy within 20 seconds');
-}
+const createApplication = database => {
+  const app = express();
+  app.locals.database = database;
 
-async function runTests() {
-  console.log('Starting Authorization Regression & Isolation Tests...');
+  const adminHandlers = new Proxy({
+    getAnalytics: (_req, res) => res.status(200).json({ ok: true }),
+    getSupplierAnalytics: (_req, res) => res.status(200).json({ ok: true }),
+  }, {
+    get(target, property) {
+      if (property in target) return target[property];
+      return (_req, res) => res.status(200).json({ ok: true });
+    },
+  });
+  app.use(createAdminRoutes(adminHandlers));
 
-  // Configure port and env
-  process.env.PORT = '3998';
-  process.env.NODE_ENV = 'production';
+  const orderController = createOrderController(database);
+  app.get('/orders/:id', authenticateHeader, orderController.getOrder);
+
+  const paymentController = createPaymentController(database);
+  app.get('/api/payments/wallet/balance', authenticateHeader, paymentController.getWalletBalance);
+  return app;
+};
+
+const makeToken = (userId, username, role, sessionVersion = 0) => jwt.sign(
+  { userId, username, role, sessionVersion }, TEST_SECRET, { algorithm: 'HS256' },
+);
+const useTestSecret = t => {
+  const previousSecret = process.env.JWT_SECRET;
   process.env.JWT_SECRET = TEST_SECRET;
-  process.env.USE_POSTGRES = 'false';
-  const testDatabasePath = path.join(__dirname, 'auth_regression_test.sqlite');
-  if (fs.existsSync(testDatabasePath)) fs.unlinkSync(testDatabasePath);
-  fs.copyFileSync(path.join(__dirname, '../ecommerce.sqlite'), testDatabasePath);
-  const testDb = await open({ filename: testDatabasePath, driver: sqlite3.Database });
-  await testDb.run("UPDATE users SET role = 'customer', status = 'active' WHERE user_id = 9");
-  await testDb.run("UPDATE users SET role = 'supplier', status = 'active' WHERE user_id = 10");
-  await testDb.run("INSERT OR IGNORE INTO users (user_id, username, email, password_hash, role, status) VALUES (101, 'AuthRegressionCustomerB', 'auth-regression-customer-b@example.test', 'test-hash', 'customer', 'active')");
-  await testDb.run("INSERT OR IGNORE INTO users (user_id, username, email, password_hash, role, status) VALUES (999, 'AuthRegressionAdmin', 'auth-regression-admin@example.test', 'test-hash', 'admin', 'active')");
-  await testDb.run("UPDATE users SET role = 'customer', status = 'active' WHERE user_id = 101");
-  await testDb.run("UPDATE users SET role = 'admin', status = 'active' WHERE user_id = 999");
-  await testDb.close();
-  process.env.DATABASE_PATH = testDatabasePath;
-  process.env.FRONTEND_URL = 'http://localhost:5173';
+  t.after(() => {
+    if (previousSecret === undefined) delete process.env.JWT_SECRET;
+    else process.env.JWT_SECRET = previousSecret;
+  });
+};
 
-  // Start the server
-  require('../index');
+const assertAuthFlows = async app => {
+  const customerAToken = makeToken(9, 'CustomerA', 'customer');
+  const supplierAToken = makeToken(10, 'SupplierA', 'supplier');
+  const customerBToken = makeToken(101, 'CustomerB', 'customer');
+  const adminToken = makeToken(999, 'AdminUser', 'admin');
+  const customerPretendingToBeAdmin = makeToken(9, 'CustomerA', 'admin');
+  const staleSessionToken = makeToken(102, 'RevokedUser', 'customer', 0);
+  const inactiveUserToken = makeToken(103, 'InactiveUser', 'customer');
 
-  // Wait for database/schema setup to finish instead of assuming startup time.
-  await waitForServerReady();
+  const customerAdminResponse = await request(app).get('/admin/analytics').set('Authorization', `Bearer ${customerAToken}`);
+  assert.equal(customerAdminResponse.status, 403);
+  const supplierAdminResponse = await request(app).get('/admin/analytics').set('Authorization', `Bearer ${supplierAToken}`);
+  assert.equal(supplierAdminResponse.status, 403);
+  const adminResponse = await request(app).get('/admin/analytics').set('Authorization', `Bearer ${adminToken}`);
+  assert.equal(adminResponse.status, 200);
+  const spoofedAdmin = await request(app).get('/admin/analytics').set('Authorization', `Bearer ${customerPretendingToBeAdmin}`);
+  assert.equal(spoofedAdmin.status, 403);
 
-  const failures = [];
-  const expect = (condition, message) => {
-    if (condition) {
-      console.log(`SUCCESS: ${message}`);
-    } else {
-      failures.push(message);
-      console.error(`FAIL: ${message}`);
-    }
-  };
+  const unauthenticatedWallet = await request(app).get('/api/payments/wallet/balance');
+  assert.equal(unauthenticatedWallet.status, 401);
+  const staleSession = await request(app).get('/api/payments/wallet/balance').set('Authorization', `Bearer ${staleSessionToken}`);
+  assert.equal(staleSession.status, 401);
+  const inactiveUser = await request(app).get('/api/payments/wallet/balance').set('Authorization', `Bearer ${inactiveUserToken}`);
+  assert.equal(inactiveUser.status, 401);
+  const wallet = await request(app).get('/api/payments/wallet/balance').set('Authorization', `Bearer ${customerAToken}`);
+  assert.equal(wallet.status, 200);
+  assert.equal(wallet.body.balance, 125.5);
 
-  const generateToken = (userId, username, role) => {
-    return jwt.sign({ userId, username, role }, TEST_SECRET);
-  };
+  const customerBOrder = await request(app).get('/orders/1').set('Authorization', `Bearer ${customerBToken}`);
+  assert.equal(customerBOrder.status, 403);
+  const customerAOrder = await request(app).get('/orders/1').set('Authorization', `Bearer ${customerAToken}`);
+  assert.equal(customerAOrder.status, 200);
+  const adminOrder = await request(app).get('/orders/1').set('Authorization', `Bearer ${adminToken}`);
+  assert.equal(adminOrder.status, 200);
 
-  const makeRequest = (method, urlPath, token, body = null) => {
-    return new Promise((resolve, reject) => {
-      const headers = {
-        'Content-Type': 'application/json'
-      };
-      if (token) {
-        headers['Authorization'] = `Bearer ${token}`;
+  const customerSupplierAnalytics = await request(app).get('/admin/supplier/analytics').set('Authorization', `Bearer ${customerAToken}`);
+  assert.equal(customerSupplierAnalytics.status, 403);
+  const supplierAnalytics = await request(app).get('/admin/supplier/analytics').set('Authorization', `Bearer ${supplierAToken}`);
+  assert.equal(supplierAnalytics.status, 200);
+};
+
+test('auth routes enforce roles, order ownership, and authenticated wallet access', async t => {
+  useTestSecret(t);
+  const database = {
+    get: async (sql, params = []) => {
+      if (sql.includes('FROM users WHERE user_id')) return testUsers.find(user => user.user_id === Number(params[0]));
+      if (sql.includes('FROM orders WHERE order_id')) return { order_id: 1, user_id: 9, status: 'completed' };
+      if (sql.includes('FROM wallet_transactions')) {
+        const userId = Number(params[0]);
+        return { balance: userId === 9 ? '125.50' : '8.00' };
       }
-
-      const req = http.request({
-        hostname: 'localhost',
-        port: 3998,
-        path: urlPath,
-        method: method,
-        headers: headers
-      }, (res) => {
-        let responseBody = '';
-        res.on('data', chunk => { responseBody += chunk; });
-        res.on('end', () => {
-          let json = {};
-          try { json = JSON.parse(responseBody); } catch(e) {}
-          resolve({
-            statusCode: res.statusCode,
-            headers: res.headers,
-            body: json
-          });
-        });
-      });
-
-      req.on('error', reject);
-      if (body) {
-        req.write(JSON.stringify(body));
-      }
-      req.end();
-    });
+      throw new Error(`Unexpected auth regression test query: ${sql}`);
+    },
+    all: async sql => {
+      if (sql.includes('FROM order_items oi')) return [];
+      throw new Error(`Unexpected auth regression test list query: ${sql}`);
+    },
   };
+  await assertAuthFlows(createApplication(database));
+});
 
-  const customerAToken = generateToken(9, 'CustomerA', 'customer');
-  const supplierAToken = generateToken(10, 'SupplierA', 'supplier');
-  const adminToken = generateToken(999, 'AdminUser', 'admin');
-
-  try {
-    // 1. Assert Customer Isolation: IDOR on admin endpoints
-    const resAdminStats = await makeRequest('GET', '/admin/analytics', customerAToken);
-    expect(resAdminStats.statusCode === 403, 'Customer accessing admin analytics should be 403 Forbidden');
-
-    // Supplier accessing admin endpoint
-    const resSupplierAdminStats = await makeRequest('GET', '/admin/analytics', supplierAToken);
-    expect(resSupplierAdminStats.statusCode === 403, 'Supplier accessing admin analytics should be 403 Forbidden');
-
-    // Admin accessing admin endpoint
-    const resAdminStatsSuccess = await makeRequest('GET', '/admin/analytics', adminToken);
-    expect(resAdminStatsSuccess.statusCode !== 403 && resAdminStatsSuccess.statusCode !== 401, 'Admin accessing admin analytics should not be Forbidden');
-
-    // 2. Supplier Isolation: Supplier accessing customer wallet balance (only customer authorized)
-    const resSupplierWallet = await makeRequest('GET', '/api/payments/wallet/balance', supplierAToken);
-    // Customer routes accept all authenticated users generally, but let's check if the wallet routes are customer-only or check role.
-    // Wait, the paymentRoutes has:
-    // router.get('/wallet/balance', ...authGuard, paymentCtrl.getWalletBalance);
-    // So authGuard allows all authenticated users (customer, supplier, admin).
-    // Wait, let's verify if there is an endpoint restricted to customer only, or if we want to check that a customer cannot query another customer's balance.
-    // The getWalletBalance uses req.userId to get the balance, so it inherently prevents IDOR because it loads the balance for req.userId!
-    // Let's assert that a request with no token to a protected route returns 401:
-    const resNoTokenWallet = await makeRequest('GET', '/api/payments/wallet/balance', null);
-    expect(resNoTokenWallet.statusCode === 401, 'Unauthenticated access to wallet should be 401 Unauthorized');
-
-    // 3. IDOR: Customer A accessing Customer B's order
-    const resCustomerBOrder1 = await makeRequest('GET', '/orders/1', customerAToken);
-    // The copied fixture assigns order 1 to customer A (user 9).
-    // If customer B (user 101) accesses order 1, they should get 403 Forbidden.
-    const customerBToken = generateToken(101, 'CustomerB', 'customer');
-    const resCustomerBOrder1Forbidden = await makeRequest('GET', '/orders/1', customerBToken);
-    expect(resCustomerBOrder1Forbidden.statusCode === 403, 'Customer B accessing Customer A\'s order should be 403 Forbidden');
-
-    // 4. Supplier Isolation on supplier analytics
-    // /admin/supplier/analytics requires supplier or admin role. Let's make sure a customer gets 403:
-    const resCustomerSupplierAnalytics = await makeRequest('GET', '/admin/supplier/analytics', customerAToken);
-    expect(resCustomerSupplierAnalytics.statusCode === 403, 'Customer accessing supplier analytics should be 403 Forbidden');
-
-    if (failures.length > 0) {
-      console.error(`\n❌ Auth isolation tests failed with ${failures.length} issues.`);
-      process.exit(1);
-    } else {
-      console.log('\n🎉 ALL AUTHORIZATION REGRESSION AND ISOLATION TESTS PASSED!');
-      process.exit(0);
-    }
-  } catch (err) {
-    console.error('Auth isolation test crashed:', err.message);
-    process.exit(1);
+test('PostgreSQL auth routes enforce user role, active session, order ownership, and wallet balance', { skip: !enabled }, async t => {
+  useTestSecret(t);
+  const target = testConnection({
+    url: connectionString,
+    projectRef,
+    approved: process.env.PG_TEST_DATABASE_APPROVED,
+  });
+  const pool = new Pool({
+    ...target,
+    max: 1,
+    connectionTimeoutMillis: 3000,
+    statement_timeout: 5000,
+    query_timeout: 6000,
+  });
+  t.after(() => pool.end());
+  const database = createPgAdapter(pool);
+  await database.exec(`
+    CREATE TEMP TABLE users (
+      user_id INTEGER PRIMARY KEY,
+      username TEXT NOT NULL,
+      role TEXT NOT NULL,
+      status TEXT NOT NULL,
+      session_version INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE TEMP TABLE orders (order_id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, status TEXT NOT NULL);
+    CREATE TEMP TABLE order_items (
+      order_item_id INTEGER PRIMARY KEY,
+      order_id INTEGER NOT NULL,
+      variant_id INTEGER NOT NULL,
+      quantity INTEGER NOT NULL,
+      unit_price NUMERIC NOT NULL,
+      line_total NUMERIC NOT NULL
+    );
+    CREATE TEMP TABLE product_variants (
+      variant_id INTEGER PRIMARY KEY,
+      product_id INTEGER NOT NULL,
+      size TEXT,
+      color TEXT
+    );
+    CREATE TEMP TABLE products (
+      product_id INTEGER PRIMARY KEY,
+      product_name TEXT NOT NULL,
+      product_name_mr TEXT,
+      image_url TEXT
+    );
+    CREATE TEMP TABLE wallet_transactions (
+      id INTEGER GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+      user_id INTEGER NOT NULL,
+      type TEXT NOT NULL,
+      amount NUMERIC NOT NULL
+    );
+  `);
+  for (const user of testUsers) {
+    await database.run(
+      'INSERT INTO users (user_id, username, role, status, session_version) VALUES (?, ?, ?, ?, ?)',
+      [user.user_id, user.username, user.role, user.status, user.session_version],
+    );
   }
-}
-
-runTests();
+  await database.run('INSERT INTO orders (order_id, user_id, status) VALUES (?, ?, ?)', [1, 9, 'completed']);
+  await database.run('INSERT INTO wallet_transactions (user_id, type, amount) VALUES (?, ?, ?)', [9, 'deposit', 125.5]);
+  await assertAuthFlows(createApplication(database));
+});

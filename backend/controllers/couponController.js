@@ -148,8 +148,9 @@ const createCouponController = (database) => ({
         `SELECT COUNT(*) AS count FROM coupon_redemptions WHERE coupon_id = ?`,
         [id]
       );
+      const redemptionCount = Number(count) || 0;
 
-      if (count > 0) {
+      if (redemptionCount > 0) {
         if (req.body.coupon_type !== undefined || req.body.discount_value !== undefined) {
           return res.status(400).json({
             message: 'Cannot modify coupon_type or discount_value for a coupon that has existing redemptions.'
@@ -170,7 +171,7 @@ const createCouponController = (database) => ({
       }
 
       // Also allow coupon_type and discount_value if no redemptions
-      if (count === 0) {
+      if (redemptionCount === 0) {
         if (req.body.coupon_type !== undefined) {
           updates.push('coupon_type = ?');
           values.push(req.body.coupon_type);

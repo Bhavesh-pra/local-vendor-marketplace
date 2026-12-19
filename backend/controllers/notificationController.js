@@ -1,3 +1,4 @@
+const { safeErrorMetadata } = require('../middleware/logger');
 /**
  * Phase 5E — Notification Controller
  */
@@ -11,7 +12,7 @@ const createNotificationController = (database) => ({
       await database.run(`INSERT INTO expo_push_tokens (user_id,expo_push_token,device_name) VALUES (?,?,?)
         ON CONFLICT(expo_push_token) DO UPDATE SET user_id=excluded.user_id,device_name=excluded.device_name,updated_at=CURRENT_TIMESTAMP`, [req.userId,token,deviceName]);
       return res.status(200).json({ registered: true });
-    } catch (err) { console.error('[push] register token:', err.message); return res.status(500).json({ message: 'Unable to register push notifications.' }); }
+    } catch (err) { console.error('[push] register token:', safeErrorMetadata(err)); return res.status(500).json({ message: 'Unable to register push notifications.' }); }
   },
 
   removePushToken: async (req, res) => {

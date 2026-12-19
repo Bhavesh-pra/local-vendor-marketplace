@@ -1,3 +1,5 @@
+import { GuestBasket } from './GuestBasket.jsx';
+import { readBasket } from '../../lib/guestBasket.js';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { PageLayout } from '../../components/layout/PageLayout/index.jsx';
@@ -33,6 +35,11 @@ import './index.css';
  * loading saved for later items, and coordinating cart operations.
  */
 export default function Cart() {
+  const { isAuthenticated } = useAuth();
+  return !isAuthenticated || readBasket().length ? <GuestBasket signedIn={isAuthenticated} /> : <AccountCart />;
+}
+
+function AccountCart() {
   const { t } = useLanguage();
   useDocumentTitle(t('cartTitle'));
 
@@ -147,7 +154,7 @@ export default function Cart() {
       const cartPromise = activeCartId ? getCartItemsById(activeCartId) : Promise.resolve([]);
       // Product details enrich the cart but are not required to restore it.
       // Keep the cart usable from its stored item snapshot if the catalog is down.
-      const productsPromise = getProducts().catch(() => []);
+      const productsPromise = getProducts({ limit: 100 }).catch(() => []);
 
       const [cartItems, productsList] = await Promise.all([
         cartPromise,
@@ -388,7 +395,7 @@ export default function Cart() {
               />
 
               {/* Mobile Sticky Bottom checkout bar */}
-              <StickyCheckoutBar total={summary.final_total} items={items} disabled={summaryLoading || Boolean(summaryError)} />
+              <StickyCheckoutBar total={summary.final_total} items={items} loading={summaryLoading} disabled={summaryLoading || Boolean(summaryError)} />
             </>
           )}
         </div>

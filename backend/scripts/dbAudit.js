@@ -1,3 +1,4 @@
+throw new Error('Disabled: local SQLite data was retired. Use Supabase PostgreSQL tooling.');
 const path = require('path');
 const fs = require('fs');
 const { open } = require('sqlite');

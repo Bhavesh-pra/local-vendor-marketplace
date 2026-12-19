@@ -12,6 +12,7 @@ export default function OrderPaymentCard({ order }) {
 
   // Normalizing Payment Method label
   const getDisplayPaymentMethod = (method) => {
+    if (order.payment_mode === 'udhari') return t('orderCredit');
     if (!method) return order.fulfillment_method === 'pickup' ? t('cashAtPickup') : t('cashOnDelivery');
     const upper = method.toUpperCase();
     if (upper === 'COD' || upper === 'CASH') {
@@ -28,7 +29,7 @@ export default function OrderPaymentCard({ order }) {
     const upper = status?.toUpperCase() || 'PENDING';
     if (upper === 'PAID') return t('paid');
     if (upper === 'FAILED') return t('failed');
-    return t('pending');
+    return t(status?.toLowerCase() || 'pending');
   };
 
   const normalizedStatus = payment_status?.toLowerCase() || 'pending';

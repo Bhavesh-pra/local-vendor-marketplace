@@ -208,30 +208,47 @@
   display: inline-flex;
   align-items: center;
   border: 1px solid var(--color-border-default);
-  border-radius: var(--radius-md);
+  border-radius: 10px;
   overflow: hidden;
   background: var(--color-surface-elevated);
+  padding: 2px;
+  gap: 2px;
 }
 
 .cart-item-card__stepper-btn {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
+  width: 34px;
+  height: 34px;
   border: none;
-  background: transparent;
-  color: var(--color-text-body);
+  border-radius: 8px;
+  background: var(--color-surface-raised);
+  color: var(--color-brand-primary);
   cursor: pointer;
-  transition: background 150ms ease, color 150ms ease;
+  transition:
+    background-color 150ms ease,
+    color 150ms ease,
+    transform 120ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    box-shadow 150ms ease;
 }
 
 .cart-item-card__stepper-btn:hover:not(:disabled) {
-  background: var(--color-surface-raised);
-  color: var(--color-text-heading);
+  background: var(--color-brand-primary);
+  color: #FFFFFF;
+}
+
+.cart-item-card__stepper-btn:active:not(:disabled) {
+  transform: scale(0.88);
+}
+
+.cart-item-card__stepper-btn.is-pulsing {
+  animation: stepper-burst 360ms ease-out;
 }
 
 .cart-item-card__stepper-btn:disabled {
+  background: transparent;
   color: var(--color-border-default);
   cursor: not-allowed;
 }
@@ -240,12 +257,46 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 40px;
-  height: 36px;
+  width: 36px;
+  height: 34px;
+  font-family: var(--font-family-mono);
   font-size: 14px;
-  font-weight: 600;
-  color: var(--color-text-heading);
+  font-weight: 700;
+  color: var(--color-brand-primary);
   user-select: none;
+}
+
+.cart-item-card__stepper-val--up {
+  animation: qty-pop-up 320ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.cart-item-card__stepper-val--down {
+  animation: qty-pop-down 320ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes stepper-burst {
+  0% { box-shadow: 0 0 0 0 rgba(163, 217, 119, 0.65); }
+  100% { box-shadow: 0 0 0 8px rgba(163, 217, 119, 0); }
+}
+
+@keyframes qty-pop-up {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.24) translateY(-2px); color: #4E8B62; }
+  100% { transform: scale(1); }
+}
+
+@keyframes qty-pop-down {
+  0% { transform: scale(1); }
+  45% { transform: scale(0.84) translateY(1px); }
+  100% { transform: scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cart-item-card__stepper-btn.is-pulsing,
+  .cart-item-card__stepper-val--up,
+  .cart-item-card__stepper-val--down {
+    animation: none;
+  }
 }
 
 /* Right Side Pricing and Actions */

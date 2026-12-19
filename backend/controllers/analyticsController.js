@@ -1,3 +1,4 @@
+const { safeErrorMetadata } = require('../middleware/logger');
 const createAnalyticsController = (database) => {
   const recentProductViewCutoff = database.isPostgres
     ? "CURRENT_TIMESTAMP - INTERVAL '30 minutes'"
@@ -66,13 +67,13 @@ const createAnalyticsController = (database) => {
           category_id || null,
           metadata ? JSON.stringify(metadata) : null
         ]).catch((err) => {
-          console.error('[analyticsController] DB log error:', err.message);
+          console.error('[analyticsController] DB log error:', safeErrorMetadata(err));
         });
 
         // 4. Return immediately (202 Accepted)
         res.status(202).json({ message: 'Event accepted' });
       } catch (err) {
-        console.error('[analyticsController] logEvent exception:', err.message);
+        console.error('[analyticsController] logEvent exception:', safeErrorMetadata(err));
         // Telemetry errors must never impact UI
         res.status(500).json({ message: 'Internal error' });
       }

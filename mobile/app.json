@@ -1,18 +1,50 @@
 {
   "expo": {
     "name": "HariOm Kirana",
-    "slug": "hariom-kirana-customer",
+    "slug": "hariom-kirana",
     "scheme": "hariomkirana",
-    "version": "1.0.0",
+    "version": "1.0.2",
+    "icon": "./assets/ios-icon.png",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "plugins": [
       "expo-router",
       "expo-secure-store",
-      ["expo-speech-recognition", {"microphonePermission": "खोजण्यासाठी आवाज वापरण्याची परवानगी द्या.", "speechRecognitionPermission": "तुमचा आवाज ओळखण्यासाठी परवानगी द्या."}],
-      "expo-notifications"
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "खोजण्यासाठी आवाज वापरण्याची परवानगी द्या.",
+          "speechRecognitionPermission": "तुमचा आवाज ओळखण्यासाठी परवानगी द्या."
+        }
+      ],
+      "expo-notifications",
+      "expo-status-bar"
     ],
-    "android": {"package": "in.hariomkirana.customer", "permissions": ["RECORD_AUDIO"]},
-    "extra": {"router": {"origin": false}, "eas": {"projectId": ""}}
+    "ios": {
+      "bundleIdentifier": "in.hariomkirana.customer",
+      "buildNumber": "2",
+      "icon": "./assets/ios-icon.png",
+      "supportsTablet": false
+    },
+    "android": {
+      "versionCode": 3,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/android-adaptive.png",
+        "backgroundColor": "#FAF7EF"
+      },
+      "package": "in.hariomkirana.customer",
+      "permissions": [
+        "RECORD_AUDIO"
+      ]
+    },
+    "extra": {
+      "router": {
+        "origin": false
+      },
+      "eas": {
+        "projectId": "2d08d319-fd1c-49a2-b0d2-38f9e48d84df"
+      }
+    },
+    "owner": "bhaveshprajapatis-team"
   }
 }

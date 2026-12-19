@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Stack, usePathname, useRouter } from 'expo-router';
-import { ActivityIndicator, View } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { ActivityIndicator, Platform, View } from 'react-native';
 import { getSession } from '../src/api';
 import { colors } from '../src/theme';
 import { LanguageProvider } from '../src/LanguageContext';
@@ -34,15 +36,15 @@ export default function RootLayout() {
       const projectId=Constants.expoConfig?.extra?.eas?.projectId;
       if(!projectId)return;
       const token=(await Notifications.getExpoPushTokenAsync({projectId})).data;
-      await api.put('/push-tokens/me',{expo_push_token:token,device_name:Device.modelName||'Android'});
+      await api.put('/push-tokens/me',{expo_push_token:token,device_name:Device.modelName||Platform.OS});
     }catch(error){console.warn('Could not register push token:',error?.message);}})();
   },[signedIn]);
   useEffect(() => {
     if (!ready) return;
     const isLogin = pathname === '/login';
-    if (!signedIn && !isLogin) router.replace('/login');
+    if (!signedIn && ['/orders','/udhari'].includes(pathname)) router.replace('/login');
     else if (signedIn && isLogin) router.replace('/(tabs)');
   }, [ready, signedIn, pathname]);
-  if (!ready||!fontsLoaded) return <View style={{flex:1,alignItems:'center',justifyContent:'center',backgroundColor:colors.canvas}}><ActivityIndicator color={colors.paprika}/></View>;
-  return <LanguageProvider><Stack screenOptions={{headerShown:false,contentStyle:{backgroundColor:colors.canvas}}}/></LanguageProvider>;
+  if (!ready||!fontsLoaded) return <View style={{flex:1,alignItems:'center',justifyContent:'center',backgroundColor:colors.canvas}}><ActivityIndicator color={colors.forest}/></View>;
+  return <SafeAreaProvider><StatusBar style="dark" backgroundColor={colors.canvas} translucent={false} /><LanguageProvider><Stack screenOptions={{headerShown:false,contentStyle:{backgroundColor:colors.canvas}}}/></LanguageProvider></SafeAreaProvider>;
 }

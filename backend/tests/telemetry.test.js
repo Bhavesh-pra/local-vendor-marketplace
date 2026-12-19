@@ -1,157 +1,112 @@
-const fs = require('fs');
-const path = require('path');
-const { open } = require('sqlite');
-const sqlite3 = require('sqlite3');
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { Pool } = require('pg');
+const { createPgAdapter } = require('../pgAdapter');
+const { testConnection } = require('./testConnection');
 const { createAnalyticsController } = require('../controllers/analyticsController');
 
-async function runTelemetryTests() {
-  console.log('Starting Phase 4C Telemetry Tests in Isolation...');
+const connectionString = process.env.PG_TEST_DATABASE_URL;
+const projectRef = process.env.PG_TEST_PROJECT_REF;
+const enabled = process.env.RUN_POSTGRES_INTEGRATION === 'true' && Boolean(
+  connectionString && projectRef && process.env.PG_TEST_DATABASE_APPROVED === 'dedicated-non-production'
+);
 
-  const mainDbPath = process.env.TEST_DATABASE_PATH || path.join(__dirname, '../ecommerce.sqlite');
-  const testDbPath = path.join(__dirname, 'test_telemetry.sqlite');
+const responseRecorder = () => {
+  const response = {};
+  response.status = code => { response.statusCode = code; return response; };
+  response.json = body => { response.body = body; return response; };
+  return response;
+};
 
-  // Copy database file
-  fs.copyFileSync(mainDbPath, testDbPath);
-  console.log('Copied database to test file.');
+test('telemetry rejects missing sessions and ignores unknown events without database writes', async () => {
+  const database = {
+    get: async () => { throw new Error('unexpected read'); },
+    run: async () => { throw new Error('unexpected write'); },
+  };
+  const controller = createAnalyticsController(database);
 
-  const db = await open({
-    filename: testDbPath,
-    driver: sqlite3.Database,
+  const missingSession = responseRecorder();
+  await controller.logEvent({ body: { event_name: 'product_view' } }, missingSession);
+  assert.equal(missingSession.statusCode, 400);
+  assert.deepEqual(missingSession.body, { message: 'Missing session_id' });
+
+  const unknownEvent = responseRecorder();
+  await controller.logEvent({ body: { event_name: 'unknown_event_type', session_id: 'ignored-session' } }, unknownEvent);
+  assert.equal(unknownEvent.statusCode, 200);
+  assert.deepEqual(unknownEvent.body, { message: 'Event ignored' });
+});
+
+test('PostgreSQL telemetry accepts events, deduplicates product views, and ignores unknown names', { skip: !enabled }, async t => {
+  const target = testConnection({
+    url: connectionString,
+    projectRef,
+    approved: process.env.PG_TEST_DATABASE_APPROVED,
   });
+  const pool = new Pool({
+    ...target,
+    max: 1,
+    connectionTimeoutMillis: 3000,
+    statement_timeout: 5000,
+    query_timeout: 6000,
+  });
+  t.after(() => pool.end());
 
-  // Re-run DDL setup on test db
-  await db.run(`
-    CREATE TABLE IF NOT EXISTS analytics_events (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
+  const database = createPgAdapter(pool);
+  await database.exec(`
+    CREATE TEMP TABLE analytics_events (
+      id BIGSERIAL PRIMARY KEY,
       event_name TEXT NOT NULL,
-      user_id INTEGER NULL,
+      user_id INTEGER,
       session_id TEXT NOT NULL,
-      product_id INTEGER NULL,
-      category_id INTEGER NULL,
-      metadata TEXT NULL,
-      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
-    )
+      product_id INTEGER,
+      category_id INTEGER,
+      metadata TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
   `);
+  const controller = createAnalyticsController(database);
 
-  await db.run('DELETE FROM analytics_events');
-
-  const controller = createAnalyticsController(db);
-
-  // 1. Test valid event acceptance (202)
-  console.log('\nTesting valid telemetry event acceptance...');
-  const req1 = {
+  const accepted = responseRecorder();
+  await controller.logEvent({
+    userId: 42,
     body: {
       event_name: 'product_view',
-      session_id: 'test-session-uuid-123',
-      user_id: 42,
+      session_id: 'telemetry-integration-session',
       product_id: 10,
       category_id: 2,
-      metadata: { referrer: 'direct' }
-    }
-  };
-
-  let res1Status = null;
-  let res1Json = null;
-  const res1 = {
-    status: (code) => {
-      res1Status = code;
-      return res1;
+      metadata: { referrer: 'integration-test' },
     },
-    json: (data) => {
-      res1Json = data;
-    }
-  };
+  }, accepted);
+  assert.equal(accepted.statusCode, 202);
+  assert.deepEqual(accepted.body, { message: 'Event accepted' });
 
-  await controller.logEvent(req1, res1);
-
-  if (res1Status === 202 && res1Json.message === 'Event accepted') {
-    console.log('SUCCESS: Valid event returned 202 Accepted.');
-  } else {
-    console.error(`FAIL: Valid event returned status ${res1Status}, json:`, res1Json);
+  let storedEvent;
+  for (let attempt = 0; attempt < 30 && !storedEvent; attempt++) {
+    storedEvent = await database.get(
+      'SELECT event_name, user_id, session_id, product_id, category_id, metadata FROM analytics_events WHERE session_id = ?',
+      ['telemetry-integration-session'],
+    );
+    if (!storedEvent) await new Promise(resolve => setTimeout(resolve, 10));
   }
+  assert.ok(storedEvent, 'accepted event is written asynchronously');
+  assert.equal(storedEvent.event_name, 'product_view');
+  assert.equal(storedEvent.user_id, 42);
+  assert.equal(storedEvent.product_id, 10);
+  assert.equal(storedEvent.category_id, 2);
+  assert.deepEqual(JSON.parse(storedEvent.metadata), { referrer: 'integration-test' });
 
-  // Wait for background async write to complete
-  await new Promise((resolve) => setTimeout(resolve, 50));
+  const duplicate = responseRecorder();
+  await controller.logEvent({
+    body: { event_name: 'product_view', session_id: 'telemetry-integration-session', product_id: 10 },
+  }, duplicate);
+  assert.equal(duplicate.statusCode, 202);
+  assert.deepEqual(duplicate.body, { message: 'Event ignored (deduplicated)' });
 
-  const row = await db.get('SELECT * FROM analytics_events WHERE session_id = ?', ['test-session-uuid-123']);
-  if (row && row.event_name === 'product_view' && row.product_id === 10 && JSON.parse(row.metadata).referrer === 'direct') {
-    console.log('SUCCESS: Telemetry row written to database correctly.');
-  } else {
-    console.error('FAIL: Database record not found or incorrect:', row);
-  }
-
-  // 2. Test missing session_id validation (400)
-  console.log('\nTesting validation of missing session_id...');
-  const req2 = {
-    body: {
-      event_name: 'product_view'
-    }
-  };
-
-  let res2Status = null;
-  let res2Json = null;
-  const res2 = {
-    status: (code) => {
-      res2Status = code;
-      return res2;
-    },
-    json: (data) => {
-      res2Json = data;
-    }
-  };
-
-  await controller.logEvent(req2, res2);
-
-  if (res2Status === 400 && res2Json.message === 'Missing session_id') {
-    console.log('SUCCESS: Missing session_id returned 400 Bad Request.');
-  } else {
-    console.error(`FAIL: Expected 400, got status ${res2Status}, json:`, res2Json);
-  }
-
-  // 3. Test unknown event name handling (200 OK ignored silently)
-  console.log('\nTesting handling of unknown event names...');
-  const req3 = {
-    body: {
-      event_name: 'unknown_event_type',
-      session_id: 'test-session-uuid-ignored'
-    }
-  };
-
-  let res3Status = null;
-  let res3Json = null;
-  const res3 = {
-    status: (code) => {
-      res3Status = code;
-      return res3;
-    },
-    json: (data) => {
-      res3Json = data;
-    }
-  };
-
-  await controller.logEvent(req3, res3);
-
-  if (res3Status === 200 && res3Json.message === 'Event ignored') {
-    console.log('SUCCESS: Unknown event returned 200 OK and was ignored.');
-  } else {
-    console.error(`FAIL: Expected 200, got status ${res3Status}, json:`, res3Json);
-  }
-
-  await new Promise((resolve) => setTimeout(resolve, 50));
-
-  const ignoredRow = await db.get('SELECT * FROM analytics_events WHERE session_id = ?', ['test-session-uuid-ignored']);
-  if (!ignoredRow) {
-    console.log('SUCCESS: Unknown event was not written to database.');
-  } else {
-    console.error('FAIL: Unknown event was written to database:', ignoredRow);
-  }
-
-  // Close and cleanup
-  await db.close();
-  fs.unlinkSync(testDbPath);
-  console.log('\nTemporary database cleaned up. All telemetry tests completed successfully.');
-}
-
-runTelemetryTests().catch(err => {
-  console.error('Test runner exception:', err);
+  const ignored = responseRecorder();
+  await controller.logEvent({
+    body: { event_name: 'unknown_event_type', session_id: 'unknown-telemetry-session' },
+  }, ignored);
+  assert.equal(ignored.statusCode, 200);
+  assert.deepEqual(ignored.body, { message: 'Event ignored' });
+  assert.equal(await database.get('SELECT id FROM analytics_events WHERE session_id = ?', ['unknown-telemetry-session']), undefined);
 });

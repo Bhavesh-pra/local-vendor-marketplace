@@ -1,5 +1,3 @@
-const path = require('path');
-
 const REQUIRED_COLUMNS = ['sku', 'product_name', 'category', 'pack_size', 'unit', 'cost_price', 'mrp', 'selling_price', 'stock', 'photo', 'availability'];
 
 function parseCsv(text) {
@@ -31,11 +29,13 @@ function normalizeImage(value) {
   if (!photo) return null;
   if (/^https?:\/\//i.test(photo)) {
     const url = new URL(photo);
-    if (!['http:', 'https:'].includes(url.protocol)) throw new Error('Photo URL must use HTTP or HTTPS.');
+    const projectUrl = process.env.SUPABASE_URL ? new URL(process.env.SUPABASE_URL) : null;
+    if (url.protocol !== 'https:' || !projectUrl || url.hostname !== projectUrl.hostname || !url.pathname.startsWith('/storage/v1/object/public/products/')) {
+      throw new Error('Photo must be uploaded to this project’s public Supabase products bucket first.');
+    }
     return url.href;
   }
-  if (path.basename(photo) !== photo || /[\\/]/.test(photo) || photo.includes('..')) throw new Error('Photo must be a filename or HTTP(S) URL.');
-  return `/uploads/products/${photo}`;
+  throw new Error('Photo must be uploaded to Supabase Storage before importing the catalog row.');
 }
 
 async function validateCatalogCsv(database, csv, supplierId) {
@@ -145,4 +145,4 @@ async function applyCatalogRows(database, rows, supplierId, actorUserId) {
   return applied;
 }
 
-module.exports = { validateCatalogCsv, applyCatalogRows };
+module.exports = { validateCatalogCsv, applyCatalogRows, normalizeImage };

@@ -1,3 +1,4 @@
+import { addGuest } from '../../lib/guestBasket.js';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { PageLayout } from '../../components/layout/PageLayout/index.jsx';
@@ -12,7 +13,7 @@ import { useToast } from '../../hooks/useToast.js';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle.js';
 import { useTelemetry } from '../../hooks/useTelemetry.js';
 import { useLanguage } from '../../context/useLanguage.js';
-import { getProducts, getStoreCategories } from '../../services/productService.js';
+import { getProduct, getProducts, getStoreCategories } from '../../services/productService.js';
 import { getCarts, createCart, addCartItem } from '../../services/cartService.js';
 import { extractErrorMessage } from '../../utils/extractErrorMessage.js';
 import { ALL_CATEGORIES } from '../../constants/categories.js';
@@ -53,7 +54,7 @@ const SORT_OPTIONS = [
  * Home page — orchestrates data fetching and state for all home components.
  */
 export default function Home() {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   useDocumentTitle('Shop');
 
   const { isAuthenticated } = useAuth();
@@ -424,7 +425,17 @@ export default function Home() {
   // ── Add to cart ───────────────────────────────────────────────────────────
   const handleAddToCart = useCallback(async (product) => {
     if (!isAuthenticated) {
-      showToast('info', 'Please log in to add items to your cart.');
+      setAddingProductId(product.product_id);
+      try {
+        const detail = await getProduct(product.product_id);
+        const active = detail.variants?.filter(v => v.status === 'active' && Number(v.available_stock) > 0);
+        addGuest(detail, active?.find(v => Number(v.is_default) === 1) || active?.[0], 1);
+        showToast('success', product.product_name + ' ✓');
+      } catch (err) {
+        showToast('error', err.message);
+      } finally {
+        setAddingProductId(null);
+      }
       return;
     }
 
@@ -488,7 +499,6 @@ export default function Home() {
         onRetryCategories={() => setCategoryRetryCount((count) => count + 1)}
         activeCategory={activeCategory}
         setActiveCategory={setActiveCategory}
-        resultCount={loading || totalCount === 0 ? null : totalCount}
         isFiltersOpen={mobileFiltersOpen || (window.innerWidth > 992 && showFiltersSidebar)}
         isSortOpen={mobileSortOpen}
         activeFiltersCount={activeFiltersCount}
@@ -503,6 +513,49 @@ export default function Home() {
       />
 
       <div className="container">
+        {!hasActiveSearch && (
+          <section className="home-village-strip" aria-label="Village and hill-station dispatch">
+            <div className="home-village-strip__art" aria-hidden="true">
+              <svg viewBox="0 0 64 44" fill="none">
+                <circle cx="48" cy="12" r="6" fill="#E9A23B" fillOpacity="0.85" />
+                <path d="M2 40L20 17L34 31L46 21L62 40H2Z" fill="#4E8B62" fillOpacity="0.22" />
+                <path d="M12 40L29 22L44 36L52 29L62 40H12Z" fill="#173F35" fillOpacity="0.88" />
+                <path d="M12 10C7 11 4 15 3 21C8 21 12 17 12 10Z" fill="#A3D977" />
+              </svg>
+            </div>
+            <div className="home-village-strip__copy">
+              <div className="home-village-strip__badge">
+                <span className="home-village-strip__pulse" aria-hidden="true" />
+                <span>
+                  {language === 'mr'
+                    ? 'कशेळे व डोंगरमाथा ताजी डिलिव्हरी'
+                    : language === 'hi'
+                      ? 'कशेले और पहाड़ी क्षेत्र ताज़ा डिलीवरी'
+                      : 'Kashele & Foothills Dispatch'}
+                </span>
+              </div>
+              <p className="home-village-strip__text">
+                {language === 'mr'
+                  ? 'गावरान किराणा, ताजी धान्ये आणि घरगुती साहित्य थेट दारात.'
+                  : language === 'hi'
+                    ? 'गाँव का ताज़ा किराना, अनाज और रोज़मर्रा का सामान सीधे घर पर।'
+                    : 'Handpicked village staples, fresh grains, and daily essentials delivered to your doorstep.'}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setInStock(!inStock)}
+              className={`home-village-strip__action ${inStock ? 'home-village-strip__action--active' : ''}`}
+              aria-pressed={inStock}
+            >
+              {language === 'mr'
+                ? (inStock ? 'सर्व वस्तू पहा' : 'ताज्या उपलब्ध वस्तू')
+                : language === 'hi'
+                  ? (inStock ? 'सभी वस्तुएँ देखें' : 'ताज़ा उपलब्ध स्टॉक')
+                  : (inStock ? 'Show all items' : 'Fresh in-stock')}
+            </button>
+          </section>
+        )}
         <div className={`home-layout ${showFiltersSidebar ? 'home-layout--with-sidebar' : ''}`}>
           {/* Filter Sidebar */}
           <FilterSidebar
@@ -537,9 +590,11 @@ export default function Home() {
           <div className="home-layout__main">
             {/* Sort bar above grid */}
             <div className="home-sort-bar">
-              {!loading && (
+              {!loading && totalCount > 0 && (
                 <p className="home-sort-bar__count" aria-live="polite">
-                  {t('productCount').replace('{count}', totalCount)}
+                  {q.trim() !== ''
+                    ? t('showingResults').replace('{count}', totalCount).replace('{query}', q)
+                    : t('showingProducts').replace('{count}', totalCount)}
                 </p>
               )}
               

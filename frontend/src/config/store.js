@@ -1,14 +1,15 @@
 const env = import.meta.env;
+const address = 'Shop No 2, Neral Rd, opp. Nr Gayatri Clinic, Kashele, Maharashtra 410201';
 
 export const STORE = {
   name: 'HariOm Kirana Store',
-  address: 'Kashele, Karjat 410201',
+  address,
   phone: env.VITE_STORE_PHONE || '',
   whatsapp: env.VITE_STORE_WHATSAPP || '',
   hours: env.VITE_STORE_HOURS || '',
   instagram: env.VITE_STORE_INSTAGRAM || '',
   linkedIn: env.VITE_STORE_LINKEDIN || '',
-  directionsUrl: 'https://www.google.com/maps/search/?api=1&query=HariOm+Kirana+Store%2C+Kashele%2C+Karjat+410201',
+  directionsUrl: `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(address)}`,
 };
 
 export function normalizeExternalUrl(value) {

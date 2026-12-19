@@ -1,3 +1,5 @@
+throw new Error('Disabled: this legacy seeder writes to the preserved SQLite business database and local uploads. Use isolated PostgreSQL fixtures and Supabase Storage staging instead.');
+
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');

@@ -3,13 +3,14 @@ import { ROUTES } from '../../../constants/routes.js';
 import { STORE, normalizeExternalUrl } from '../../../config/store.js';
 import { useLanguage } from '../../../context/useLanguage.js';
 import { useStoreProfile } from '../../../context/useStoreProfile.js';
+import { InstallApp } from './InstallApp.jsx';
 import './index.css';
 
 /**
  * Footer — minimal brand footer.
  */
 export function Footer() {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const { profile } = useStoreProfile();
   const year = new Date().getFullYear();
 
@@ -17,7 +18,7 @@ export function Footer() {
     <footer className="footer" role="contentinfo">
       <div className="footer__inner container">
         <div className="footer__brand">
-          <span className="footer__logo-icon" aria-hidden="true">🛍</span>
+          <span className="footer__logo-icon" aria-hidden="true"><img src="/hariom-logo.png" alt="" loading="lazy" /></span>
           <div>
             <p className="footer__brand-name">{profile.storeName || STORE.name}</p>
             <p className="footer__tagline">{t('storeTagline')}</p>
@@ -39,6 +40,7 @@ export function Footer() {
           <Link to={ROUTES.CART} className="footer__link">{t('cart')}</Link>
           <Link to={ROUTES.ORDERS} className="footer__link">{t('orders')}</Link>
           <Link to={ROUTES.LOGIN} className="footer__link">{t('footerLogin')}</Link>
+          <InstallApp language={language} />
         </nav>
 
         {(profile.deliveryPolicy || profile.returnsPolicy || profile.supportPolicy) && <section className="footer__policies" aria-label="Store policies">

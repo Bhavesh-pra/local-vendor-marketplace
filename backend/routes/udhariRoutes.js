@@ -12,6 +12,7 @@ const createUdhariRoutes = (controller) => {
   router.get('/admin/udhari/customers', ...guard, controller.getCustomers);
   router.get('/admin/udhari/accounts', ...guard, controller.getAccounts);
   router.post('/admin/udhari/customers', ...guard, controller.createCustomer);
+  router.patch('/admin/udhari/customers/:id/allowance', ...guard, controller.setAllowance);
   router.get('/admin/udhari/customers/:id', ...guard, controller.getCustomer);
   router.patch('/admin/udhari/customers/:id/due-cycle', ...guard, controller.setDueCycle);
   router.post('/admin/udhari/customers/:id/entries', ...guard, controller.addEntry);

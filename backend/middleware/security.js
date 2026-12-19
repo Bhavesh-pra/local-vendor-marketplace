@@ -2,6 +2,10 @@ const helmet = require('helmet');
 const cors = require('cors');
 const rateLimit = require('express-rate-limit');
 const path = require('path');
+const supabaseStorageOrigin = (() => {
+  try { return new URL(process.env.SUPABASE_URL).origin; } catch { return null; }
+})();
+const supabaseMediaOrigins = supabaseStorageOrigin ? [supabaseStorageOrigin] : [];
 
 // 1. Helmet Configuration
 const securityHeaders = helmet({
@@ -12,7 +16,8 @@ const securityHeaders = helmet({
       scriptSrc: ["'self'", "'unsafe-inline'"],
       styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
       fontSrc: ["'self'", "https://fonts.gstatic.com"],
-      imgSrc: ["'self'", "data:", "blob:", "http://localhost:3000", "http://127.0.0.1:3000", "/uploads"],
+      imgSrc: ["'self'", "data:", "blob:", "http://localhost:3000", "http://127.0.0.1:3000", "/uploads", ...supabaseMediaOrigins],
+      mediaSrc: ["'self'", "blob:", ...supabaseMediaOrigins],
       connectSrc: ["'self'"],
     },
   },
@@ -38,7 +43,12 @@ const corsOptions = {
     // In development mode, allow localhost/127.0.0.1
     if (process.env.NODE_ENV !== 'production') {
       let parsed;
-      try { parsed = new URL(origin); } catch { return callback(new Error('Not allowed by CORS')); }
+      try { parsed = new URL(origin); } catch {
+        const err = new Error('Not allowed by CORS');
+        err.status = 403;
+        err.code = 'CORS_ORIGIN_DENIED';
+        return callback(err);
+      }
       if (parsed.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(parsed.hostname)) {
         return callback(null, true);
       }
@@ -49,7 +59,10 @@ const corsOptions = {
       return callback(null, true);
     }
     
-    callback(new Error('Not allowed by CORS'));
+    const err = new Error('Not allowed by CORS');
+    err.status = 403;
+    err.code = 'CORS_ORIGIN_DENIED';
+    callback(err);
   },
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS', 'PATCH'],

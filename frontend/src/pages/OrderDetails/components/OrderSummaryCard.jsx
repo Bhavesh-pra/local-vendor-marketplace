@@ -42,6 +42,18 @@ export default function OrderSummaryCard({ order }) {
           </div>
         )}
 
+        {Number(order.discount_amount) > 0 && (
+          <div className="order-details-summary-card__row">
+            <span>{t('orderDiscount')} {order.coupon_code_snapshot}</span>
+            <span>−{formatCurrency(Number(order.discount_amount))}</span>
+          </div>
+        )}
+        {Number(order.tax_amount) > 0 && (
+          <div className="order-details-summary-card__row">
+            <span>{t('orderTax')}</span>
+            <span>{formatCurrency(Number(order.tax_amount))}</span>
+          </div>
+        )}
         <hr className="order-details-summary-card__divider" />
 
         <div className="order-details-summary-card__row order-details-summary-card__row--total">

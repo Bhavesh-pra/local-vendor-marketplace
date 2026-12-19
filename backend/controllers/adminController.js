@@ -1,3 +1,4 @@
+const { safeErrorMetadata } = require('../middleware/logger');
 /**
  * adminController — all admin-only business logic.
  *
@@ -7,16 +8,19 @@
  * Order status DB values: pending | confirmed | packed | ready_for_pickup | out_for_delivery | completed | cancelled | returned
  * UI labels are applied on the frontend.
  */
-const fs = require('fs');
 const path = require('path');
 const { createNotification } = require('../services/notificationService');
 const { sendExpoPush } = require('../services/expoPushService');
-const { indiaDateOffset } = require('../services/indiaDate');
+const lifecycle = require('../services/orderLifecycle');
 const inventoryService = require('../services/inventoryService');
 const { validateCatalogCsv, applyCatalogRows } = require('../services/catalogImportService');
 const { getSupplierScope, canManageProduct } = require('../services/productAccess');
 const { getCheckoutSettings: loadCheckoutSettings, saveCheckoutSettings, isOnlineGatewayConfigured } = require('../services/checkoutSettings');
 const withDbContext = (database, callback) => database.withContext ? database.withContext(callback) : callback();
+const asFiniteNumber = value => {
+  const number = Number(value);
+  return Number.isFinite(number) ? number : 0;
+};
 
 const getFullUrl = (req, filePath) => {
   if (!filePath) return '';
@@ -34,7 +38,7 @@ const createAdminController = (database) => ({
       const settings = await withDbContext(database, () => loadCheckoutSettings(database));
       res.json({ ...settings, onlineGatewayConfigured: isOnlineGatewayConfigured() });
     } catch (err) {
-      console.error('[settings] getCheckoutSettings:', err.message);
+      console.error('[settings] getCheckoutSettings:', safeErrorMetadata(err));
       res.status(500).json({ message: 'Unable to load checkout settings.' });
     }
   },
@@ -45,7 +49,7 @@ const createAdminController = (database) => ({
       res.json({ ...settings, onlineGatewayConfigured: isOnlineGatewayConfigured() });
     } catch (err) {
       if (err.status === 400) return res.status(400).json({ message: err.message });
-      console.error('[settings] updateCheckoutSettings:', err.message);
+      console.error('[settings] updateCheckoutSettings:', safeErrorMetadata(err));
       res.status(500).json({ message: 'Unable to save checkout settings.' });
     }
   },
@@ -55,9 +59,10 @@ const createAdminController = (database) => ({
     try {
       const row = await database.get("SELECT value FROM platform_settings WHERE key = 'store_profile'");
       const profile = row ? JSON.parse(row.value) : {};
+      const address = profile.address || 'Shop No 2, Neral Rd, opp. Nr Gayatri Clinic, Kashele, Maharashtra 410201';
       res.json({
         storeName: profile.storeName || 'HariOm Kirana Store',
-        address: profile.address || 'Kashele, Karjat 410201',
+        address,
         phone: profile.phone || '',
         whatsapp: profile.whatsapp || '',
         hours: profile.hours || '',
@@ -66,10 +71,10 @@ const createAdminController = (database) => ({
         deliveryPolicy: profile.deliveryPolicy || '',
         returnsPolicy: profile.returnsPolicy || '',
         supportPolicy: profile.supportPolicy || '',
-        directionsUrl: 'https://www.google.com/maps/search/?api=1&query=HariOm+Kirana+Store%2C+Kashele%2C+Karjat+410201',
+        directionsUrl: `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(address)}`,
       });
     } catch (err) {
-      console.error('[store] getStoreProfile:', err.message);
+      console.error('[store] getStoreProfile:', safeErrorMetadata(err));
       res.status(500).json({ message: 'Unable to load store details.' });
     }
   },
@@ -106,7 +111,7 @@ const createAdminController = (database) => ({
       await database.run("UPDATE platform_settings SET value = ? WHERE key = 'store_profile'", [JSON.stringify(next)]);
       res.json({ message: 'Store profile saved.', profile: next });
     } catch (err) {
-      console.error('[store] updateStoreProfile:', err.message);
+      console.error('[store] updateStoreProfile:', safeErrorMetadata(err));
       res.status(500).json({ message: 'Unable to save store details.' });
     }
   },
@@ -251,8 +256,8 @@ const createAdminController = (database) => ({
           SELECT 
             p.product_id AS id, 
             p.product_name AS name, 
-            COUNT(ret.return_id) AS return_count,
-            IFNULL(ROUND(CAST(COUNT(ret.return_id) AS NUMERIC) / CAST((
+            COUNT(DISTINCT ret.order_item_id) AS return_count,
+            IFNULL(ROUND(CAST(COUNT(DISTINCT ret.order_item_id) AS NUMERIC) / CAST((
               SELECT IFNULL(SUM(oi2.quantity), 1)
               FROM order_items oi2
               JOIN orders o2 ON oi2.order_id = o2.order_id
@@ -269,45 +274,61 @@ const createAdminController = (database) => ({
         `)
       ]);
 
+      // PostgreSQL returns COUNT/SUM/AVG numeric values as strings. Keep
+      // dashboard response numbers consistent with the previous adapter.
+      const asNumber = value => Number(value || 0);
+      const normalizedBestSellingProducts = bestSellingProducts.map(row => ({
+        ...row, units_sold: asNumber(row.units_sold), revenue: asNumber(row.revenue),
+      }));
+      const normalizedWorstSellingProducts = worstSellingProducts.map(row => ({
+        ...row, units_sold: asNumber(row.units_sold), revenue: asNumber(row.revenue),
+      }));
+      const normalizedHighestRatedProducts = highestRatedProducts.map(row => ({
+        ...row, rating: asNumber(row.rating), verified_reviews: asNumber(row.verified_reviews),
+      }));
+      const normalizedMostReturnedProducts = mostReturnedProducts.map(row => ({
+        ...row, return_count: asNumber(row.return_count), return_rate: asNumber(row.return_rate),
+      }));
+
       res.json({
         revenue: {
-          revenue_today: revenueToday.total,
-          revenue_this_week: revenueThisWeek.total,
-          revenue_this_month: revenueThisMonth.total,
-          average_order_value: revenueAvg.avg,
-          total_revenue: revenueTotal.total
+          revenue_today: asNumber(revenueToday.total),
+          revenue_this_week: asNumber(revenueThisWeek.total),
+          revenue_this_month: asNumber(revenueThisMonth.total),
+          average_order_value: asNumber(revenueAvg.avg),
+          total_revenue: asNumber(revenueTotal.total)
         },
         orders: {
-          orders_today: ordersToday.count,
-          pending_orders: ordersPending.count,
-          confirmed_orders: ordersConfirmed.count,
-          shipped_orders: ordersShipped.count,
-          delivered_orders: ordersDelivered.count,
-          cancelled_orders: ordersCancelled.count
+          orders_today: asNumber(ordersToday.count),
+          pending_orders: asNumber(ordersPending.count),
+          confirmed_orders: asNumber(ordersConfirmed.count),
+          shipped_orders: asNumber(ordersShipped.count),
+          delivered_orders: asNumber(ordersDelivered.count),
+          cancelled_orders: asNumber(ordersCancelled.count)
         },
         inventory: {
-          low_stock_products: invLowStock.count,
-          out_of_stock_products: invOutOfStock.count,
-          total_products: invTotal.count,
-          active_products: invActive.count,
-          inactive_products: invInactive.count
+          low_stock_products: asNumber(invLowStock.count),
+          out_of_stock_products: asNumber(invOutOfStock.count),
+          total_products: asNumber(invTotal.count),
+          active_products: asNumber(invActive.count),
+          inactive_products: asNumber(invInactive.count)
         },
         products: {
-          best_selling_products: bestSellingProducts,
-          worst_selling_products: worstSellingProducts,
-          highest_rated_products: highestRatedProducts,
-          most_returned_products: mostReturnedProducts
+          best_selling_products: normalizedBestSellingProducts,
+          worst_selling_products: normalizedWorstSellingProducts,
+          highest_rated_products: normalizedHighestRatedProducts,
+          most_returned_products: normalizedMostReturnedProducts
         },
         returns: {
-          active_returns: returnsActive.count,
-          pending_returns: returnsPending.count,
-          approved_returns: returnsApproved.count,
-          completed_returns: returnsCompleted.count,
-          rejected_returns: returnsRejected.count
+          active_returns: asNumber(returnsActive.count),
+          pending_returns: asNumber(returnsPending.count),
+          approved_returns: asNumber(returnsApproved.count),
+          completed_returns: asNumber(returnsCompleted.count),
+          rejected_returns: asNumber(returnsRejected.count)
         }
       });
     } catch (err) {
-      console.error('[admin] getDashboardStats:', err.message);
+      console.error('[admin] getDashboardStats:', safeErrorMetadata(err));
       res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
@@ -431,7 +452,7 @@ const createAdminController = (database) => ({
         requestTypeStats,
       });
     } catch (err) {
-      console.error('[admin] getAnalytics:', err.message);
+      console.error('[admin] getAnalytics:', safeErrorMetadata(err));
       res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
@@ -496,7 +517,7 @@ const createAdminController = (database) => ({
       }));
       res.json(mapped);
     } catch (err) {
-      console.error('[admin] getAllProducts:', err.message);
+      console.error('[admin] getAllProducts:', safeErrorMetadata(err));
       res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
@@ -916,7 +937,7 @@ const createAdminController = (database) => ({
       res.json({ message: 'Product updated successfully' });
     } catch (err) {
       await database.run('ROLLBACK');
-      console.error('[admin] updateProduct:', err.message);
+      console.error('[admin] updateProduct:', safeErrorMetadata(err));
       res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
@@ -963,20 +984,13 @@ const createAdminController = (database) => ({
 
       const ext = path.extname(fileName) || '.jpg';
       const isVideo = ext.toLowerCase() === '.mp4';
-      const subFolder = isVideo ? 'videos' : 'products';
-      
-      const uploadDir = path.join(__dirname, '../uploads', subFolder);
-      if (!fs.existsSync(uploadDir)) {
-        fs.mkdirSync(uploadDir, { recursive: true });
-      }
-      
-      const filePath = path.join(uploadDir, validated.uniqueName);
-      fs.writeFileSync(filePath, validated.buffer);
-      
-      const relativePath = `/uploads/${subFolder}/${validated.uniqueName}`;
-      res.json({ fileUrl: relativePath });
+      const bucket = isVideo ? 'videos' : 'products';
+      const contentType = ({ '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.gif': 'image/gif', '.webp': 'image/webp', '.mp4': 'video/mp4' })[ext.toLowerCase()];
+      const { uploadMedia } = require('../services/supabaseStorage');
+      const media = await uploadMedia({ bucket, objectPath: validated.uniqueName, buffer: validated.buffer, contentType });
+      res.json({ fileUrl: media.publicUrl, storagePath: `${bucket}/${media.path}` });
     } catch (err) {
-      console.error('[admin] uploadFile:', err.message);
+      console.error('[admin] uploadFile failed.');
       res.status(500).json({ message: 'Unable to upload this file.' });
     }
   },
@@ -1129,7 +1143,7 @@ const createAdminController = (database) => ({
       res.json({ message: 'Product duplicated successfully', product_id: new_product_id });
     } catch (err) {
       await database.run('ROLLBACK');
-      console.error('[admin] duplicateProduct:', err.message);
+      console.error('[admin] duplicateProduct:', safeErrorMetadata(err));
       res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
@@ -1166,7 +1180,7 @@ const createAdminController = (database) => ({
       `);
       res.json(orders);
     } catch (err) {
-      console.error('[admin] getAllOrders:', err.message);
+      console.error('[admin] getAllOrders:', safeErrorMetadata(err));
       res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
@@ -1188,11 +1202,11 @@ const createAdminController = (database) => ({
                oi.unit_price,
                oi.line_total,
                p.product_id,
-               p.product_name,
-               p.image_url,
-               pv.sku,
-               pv.size,
-               pv.color
+               CASE WHEN oi.product_snapshot IS NULL THEN p.product_name ELSE oi.product_snapshot->>'product_name' END AS product_name,
+               CASE WHEN oi.product_snapshot IS NULL THEN p.image_url ELSE oi.product_snapshot->>'image_url' END AS image_url,
+               CASE WHEN oi.product_snapshot IS NULL THEN pv.sku ELSE oi.product_snapshot->>'sku' END AS sku,
+               CASE WHEN oi.product_snapshot IS NULL THEN pv.size ELSE oi.product_snapshot->>'size' END AS size,
+               CASE WHEN oi.product_snapshot IS NULL THEN pv.color ELSE oi.product_snapshot->>'color' END AS color
         FROM order_items oi
         JOIN product_variants pv ON oi.variant_id = pv.variant_id
         JOIN products p ON pv.product_id = p.product_id
@@ -1206,9 +1220,9 @@ const createAdminController = (database) => ({
         ORDER BY created_at DESC
       `, [id]);
 
-      res.json({ ...order, items, requests });
+      res.json({ ...order, items, requests, allowed_statuses: lifecycle.allowedStatuses(order) });
     } catch (err) {
-      console.error('[admin] getOrderById:', err.message);
+      console.error('[admin] getOrderById:', safeErrorMetadata(err));
       res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
@@ -1224,22 +1238,13 @@ const createAdminController = (database) => ({
       await withDbContext(database, async () => {
       await database.run('BEGIN TRANSACTION');
       try {
-        const order = await database.get('SELECT user_id, order_number, status, fulfillment_method, payment_mode, total_amount FROM orders WHERE order_id = ?', [id]);
+        const order = await database.get('SELECT * FROM orders WHERE order_id = ? FOR UPDATE', [id]);
         if (!order) {
           await database.run('ROLLBACK');
           return res.status(404).json({ message: 'Order not found' });
         }
 
-        const transitions = {
-          placed: ['confirmed', 'cancelled'],
-          pending: ['confirmed', 'cancelled'],
-          confirmed: ['packed', 'cancelled'],
-          packed: [order.fulfillment_method === 'pickup' ? 'ready_for_pickup' : 'out_for_delivery', 'cancelled'],
-          ready_for_pickup: ['completed', 'cancelled'],
-          out_for_delivery: ['completed'],
-          completed: ['returned'],
-        };
-        if (!(transitions[order.status] || []).includes(status)) {
+        if (!lifecycle.allowedStatuses(order).includes(status)) {
           await database.run('ROLLBACK');
           return res.status(409).json({ message: `Cannot move this ${order.fulfillment_method || 'delivery'} order from ${order.status} to ${status}.` });
         }
@@ -1254,26 +1259,10 @@ const createAdminController = (database) => ({
         }
 
         if (status === 'cancelled') {
-          const orderItems = await database.all('SELECT variant_id, quantity FROM order_items WHERE order_id = ?', [id]);
-          for (const item of orderItems) {
-            await inventoryService.adjustInventory(database, {
-              variant_id: item.variant_id,
-              actor_user_id: req.userId,
-              movement_type: 'ORDER_CANCELLATION_RESTOCK',
-              quantity: Number(item.quantity),
-              notes: `Order cancelled: ${order.order_number}`,
-              skipTransaction: true,
-            });
-          }
-          if (order.payment_mode === 'udhari') {
-            const customer=await database.get('SELECT store_customer_id FROM store_customers WHERE user_id=?',[order.user_id]);
-            if(customer){
-              const debit=await database.get("SELECT * FROM udhari_entries WHERE store_customer_id=? AND reference=? AND entry_type='debit' ORDER BY entry_id DESC LIMIT 1",[customer.store_customer_id,order.order_number]);
-              const reversed=debit?await database.get('SELECT entry_id FROM udhari_entries WHERE reverses_entry_id=?',[debit.entry_id]):null;
-              if(debit&&!reversed)await database.run(`INSERT INTO udhari_entries (store_customer_id,entry_type,amount,entry_date,due_date,note,reference,reverses_entry_id,created_by)
-                VALUES (?,'credit',?,?,NULL,?,?,?,?)`,[customer.store_customer_id,debit.amount,indiaDateOffset(),`Order cancelled ${order.order_number}`,order.order_number,debit.entry_id,req.userId]);
-            }
-          }
+          await lifecycle.cancelOrder(database, id, req.userId, 'Order cancelled by admin.');
+          await database.run('COMMIT');
+          await sendExpoPush(database, order.user_id, { title: 'Order cancelled', body: 'Order ' + order.order_number + ' cancelled.', data: { order_id: Number(id), status, screen: 'orders' } });
+          return res.json({ message: 'Order cancelled', status });
         }
 
         let query = `UPDATE orders SET status = ?, updated_at = CURRENT_TIMESTAMP`;
@@ -1310,10 +1299,6 @@ const createAdminController = (database) => ({
           notifType = 'ORDER_DELIVERED';
           notifTitle = 'Order completed';
           notifMessage = `Your order ${order.order_number} has been completed.`;
-        } else if (status === 'cancelled') {
-          notifType = 'ORDER_CANCELLED';
-          notifTitle = 'Order Cancelled';
-          notifMessage = `Your order ${order.order_number} has been cancelled.`;
         }
 
         if (notifType) {
@@ -1327,19 +1312,11 @@ const createAdminController = (database) => ({
           });
         }
 
-        const eventStatus = status;
-        const allowedEventStatuses = ['confirmed', 'packed', 'ready_for_pickup', 'out_for_delivery', 'completed', 'cancelled', 'returned'];
-        if (allowedEventStatuses.includes(eventStatus)) {
-          await database.run(`
-            INSERT INTO order_events (order_id, status, message)
-            VALUES (?, ?, ?)
-          `, [id, eventStatus, `Order status updated to ${status} by admin`]);
-        }
+        await database.run('INSERT INTO order_events (order_id, status, message) VALUES (?, ?, ?)',
+          [id, status, notifMessage || 'Order ' + status.replaceAll('_', ' ')]);
 
         // Payout state machine synchronization (only if supplier_payouts table exists)
-        const payoutTableExists = database.isPostgres
-          ? await database.get("SELECT to_regclass('public.supplier_payouts') AS name")
-          : await database.get("SELECT name FROM sqlite_master WHERE type='table' AND name='supplier_payouts'");
+        const payoutTableExists = await database.get("SELECT to_regclass('public.supplier_payouts') AS name");
         if (payoutTableExists?.name) {
           if (status === 'completed') {
             await database.run(
@@ -1348,7 +1325,7 @@ const createAdminController = (database) => ({
                WHERE order_id = ? AND status = 'pending'`,
               [id]
             );
-          } else if (status === 'cancelled' || status === 'returned') {
+          } else if (status === 'returned') {
             await database.run(
               `UPDATE supplier_payouts 
                SET status = 'failed', updated_at = CURRENT_TIMESTAMP
@@ -1367,7 +1344,7 @@ const createAdminController = (database) => ({
       }
       });
     } catch (err) {
-      res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
+      return lifecycle.lifecycleError(res, err);
     }
   },
 
@@ -1397,7 +1374,7 @@ const createAdminController = (database) => ({
       `);
       res.json(requests);
     } catch (err) {
-      console.error('[admin] getAllRequests:', err.message);
+      console.error('[admin] getAllRequests:', safeErrorMetadata(err));
       res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
@@ -1421,78 +1398,28 @@ const createAdminController = (database) => ({
       await withDbContext(database, async () => {
       await database.run('BEGIN TRANSACTION');
       try {
-        await database.run(`
+        const resolved = await database.run(`
           UPDATE order_requests
           SET status = ?, admin_note = ?, updated_at = datetime('now'), resolved_at = datetime('now')
-          WHERE request_id = ?
+          WHERE request_id = ? AND status='pending'
         `, [status, admin_note || null, id]);
+        if (!resolved.changes) {
+          await database.run('ROLLBACK');
+          return res.status(409).json({ message: 'Request has already been resolved.' });
+        }
 
         if (status === 'approved') {
           if (request.request_type === 'cancel') {
-             await database.run(
-               `UPDATE orders SET status = 'cancelled', updated_at = datetime('now') WHERE order_id = ?`,
-               [request.order_id]
-             );
-             await database.run(
-               `INSERT INTO order_events (order_id, status, message) VALUES (?, 'cancelled', 'Cancellation request approved by admin.')`,
-               [request.order_id]
-             );
-
-             // Generate transactional notification
-             const order = await database.get('SELECT order_number FROM orders WHERE order_id = ?', [request.order_id]);
-             await createNotification(database, {
-               user_id: request.user_id,
-               type: 'ORDER_CANCELLED',
-               title: 'Order Cancelled',
-               message: `Your order ${order.order_number} has been cancelled.`,
-               metadata: { order_id: request.order_id, order_number: order.order_number },
-               event_key: `ORDER_CANCELLED:${request.order_id}`
-             });
-
-            // Fetch order items to restock
-            const items = await database.all(
-              `SELECT variant_id, quantity FROM order_items WHERE order_id = ?`,
-              [request.order_id]
-            );
-
-            // Increment variant available stock and log movement
-            for (const item of items) {
-              const invBefore = await database.get('SELECT available_stock FROM inventory WHERE variant_id = ?', [item.variant_id]);
-              const previous_quantity = invBefore ? invBefore.available_stock : 0;
-              const new_quantity = previous_quantity + item.quantity;
-
-              await database.run(
-                `UPDATE inventory 
-                 SET available_stock = ?, updated_at = datetime('now') 
-                 WHERE variant_id = ?`,
-                [new_quantity, item.variant_id]
-              );
-
-              await database.run(
-                `INSERT INTO inventory_movements (variant_id, actor_user_id, movement_type, quantity_change, previous_quantity, new_quantity, notes, created_at)
-                 VALUES (?, ?, 'ORDER_CANCELLATION_RESTOCK', ?, ?, ?, ?, datetime('now'))`,
-                [item.variant_id, req.userId || 1, item.quantity, previous_quantity, new_quantity, `Cancellation request approved: ${request.order_id}`]
-              );
-
-              // Auto-resolve any active alerts if inventory goes back above reorder_level
-              const inv = await database.get(
-                `SELECT available_stock, reorder_level FROM inventory WHERE variant_id = ?`,
-                [item.variant_id]
-              );
-              if (inv && inv.available_stock > inv.reorder_level) {
-                await database.run(
-                   `UPDATE alerts 
-                    SET resolved_at = datetime('now'), is_read = 1 
-                    WHERE variant_id = ? AND resolved_at IS NULL`,
-                  [item.variant_id]
-                );
-              }
-            }
+            await lifecycle.cancelOrder(database, request.order_id, req.userId, 'Cancellation request approved by admin.');
           } else if (request.request_type === 'return') {
-            await database.run(
-              `UPDATE orders SET status = 'returned', updated_at = datetime('now') WHERE order_id = ?`,
+            const returned = await database.run(
+              `UPDATE orders SET status = 'returned', updated_at = now() WHERE order_id = ? AND status IN ('completed','delivered')`,
               [request.order_id]
             );
+            if (!returned.changes) {
+              await database.run('ROLLBACK');
+              return res.status(409).json({ message: 'Only completed orders can be returned.' });
+            }
             await database.run(
               `INSERT INTO order_events (order_id, status, message) VALUES (?, 'returned', 'Return request approved by admin.')`,
               [request.order_id]
@@ -1547,8 +1474,8 @@ const createAdminController = (database) => ({
       }
       });
     } catch (err) {
-      console.error('[admin] handleRequest:', err.message);
-      res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
+      console.error('[admin] handleRequest:', safeErrorMetadata(err));
+      return lifecycle.lifecycleError(res, err);
     }
   },
 
@@ -1574,7 +1501,7 @@ const createAdminController = (database) => ({
       `);
       res.json(customers);
     } catch (err) {
-      console.error('[admin] getAllCustomers:', err.message);
+      console.error('[admin] getAllCustomers:', safeErrorMetadata(err));
       res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
@@ -1625,7 +1552,7 @@ const createAdminController = (database) => ({
         orders,
       });
     } catch (err) {
-      console.error('[admin] getCustomerById:', err.message);
+      console.error('[admin] getCustomerById:', safeErrorMetadata(err));
       res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
@@ -1689,7 +1616,7 @@ const createAdminController = (database) => ({
 
       res.json(enriched);
     } catch (err) {
-      console.error('[admin] getAllReviews:', err.message);
+      console.error('[admin] getAllReviews:', safeErrorMetadata(err));
       res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
@@ -1794,7 +1721,7 @@ const createAdminController = (database) => ({
         margin_percent
       });
     } catch (err) {
-      console.error('[admin] getInventoryValue:', err.message);
+      console.error('[admin] getInventoryValue:', safeErrorMetadata(err));
       res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
@@ -1820,7 +1747,7 @@ const createAdminController = (database) => ({
       `, [limit]);
       res.json(history);
     } catch (err) {
-      console.error('[admin] getInventoryHistory:', err.message);
+      console.error('[admin] getInventoryHistory:', safeErrorMetadata(err));
       res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
@@ -1849,7 +1776,7 @@ const createAdminController = (database) => ({
       `);
       res.json(alerts);
     } catch (err) {
-      console.error('[admin] getAlerts:', err.message);
+      console.error('[admin] getAlerts:', safeErrorMetadata(err));
       res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
@@ -1893,7 +1820,7 @@ const createAdminController = (database) => ({
       if (global.clearSearchVocabularyCache) global.clearSearchVocabularyCache();
       res.json({ message: `Imported ${applied.length} catalog rows.`, applied });
     } catch (err) {
-      console.error('[admin] applyCatalogImport:', err.message);
+      console.error('[admin] applyCatalogImport:', safeErrorMetadata(err));
       res.status(500).json({ message: 'Catalog import failed. No rows were applied.' });
     }
   },
@@ -1933,7 +1860,7 @@ const createAdminController = (database) => ({
       `);
       res.json(inventoryList);
     } catch (err) {
-      console.error('[admin] getInventory:', err.message);
+      console.error('[admin] getInventory:', safeErrorMetadata(err));
       res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
@@ -2001,7 +1928,7 @@ const createAdminController = (database) => ({
 
       res.json({ message: 'Inventory adjusted successfully', newStock });
     } catch (err) {
-      console.error('[admin] adjustInventory error:', err.message);
+      console.error('[admin] adjustInventory error:', safeErrorMetadata(err));
       res.status(400).json({ message: err.message });
     }
   },
@@ -2015,7 +1942,7 @@ const createAdminController = (database) => ({
       const history = await inventoryService.getInventoryHistory(database, variant_id);
       res.json(history);
     } catch (err) {
-      console.error('[admin] getInventoryHistoryByVariant:', err.message);
+      console.error('[admin] getInventoryHistoryByVariant:', safeErrorMetadata(err));
       res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
@@ -2030,7 +1957,7 @@ const createAdminController = (database) => ({
       if (result.changes === 0) return res.status(404).json({ message: 'Alert not found or already resolved' });
       res.json({ message: 'Alert marked as resolved' });
     } catch (err) {
-      console.error('[admin] resolveAlert:', err.message);
+      console.error('[admin] resolveAlert:', safeErrorMetadata(err));
       res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
@@ -2080,18 +2007,22 @@ const createAdminController = (database) => ({
 
       // Calculate rates in JS to prevent division-by-zero
       const formatted = performance.map(row => {
-        const total = row.total_purchase_orders;
-        const completed = row.completed_purchase_orders;
-        const ordered = row.quantity_ordered;
-        const received = row.quantity_received;
+        // PostgreSQL returns COUNT and SUM(integer) as strings; keep the
+        // response numeric shape consistent with the former SQLite path.
+        const total = Number(row.total_purchase_orders || 0);
+        const completed = Number(row.completed_purchase_orders || 0);
+        const cancelled = Number(row.cancelled_purchase_orders || 0);
+        const active = Number(row.active_purchase_orders || 0);
+        const ordered = Number(row.quantity_ordered || 0);
+        const received = Number(row.quantity_received || 0);
 
         return {
           supplier_id: row.supplier_id,
           supplier_name: row.supplier_name,
           total_purchase_orders: total,
           completed_purchase_orders: completed,
-          cancelled_purchase_orders: row.cancelled_purchase_orders,
-          active_purchase_orders: row.active_purchase_orders,
+          cancelled_purchase_orders: cancelled,
+          active_purchase_orders: active,
           fulfillment_rate: total > 0 ? Number((completed / total).toFixed(4)) : 0,
           quantity_ordered: ordered,
           quantity_received: received,
@@ -2103,7 +2034,7 @@ const createAdminController = (database) => ({
 
       res.json(formatted);
     } catch (err) {
-      console.error('[admin] getSupplierPerformance error:', err.message);
+      console.error('[admin] getSupplierPerformance error:', safeErrorMetadata(err));
       res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
@@ -2153,9 +2084,13 @@ const createAdminController = (database) => ({
       `);
 
       const formatted = forecast.map(row => {
-        const sales30d = row.sales_last_30_days;
+        // PostgreSQL returns integer SUM values as strings; preserve the numeric
+        // response shape previously returned by the SQLite adapter.
+        const sales7d = Number(row.sales_last_7_days || 0);
+        const sales30d = Number(row.sales_last_30_days || 0);
+        const sales90d = Number(row.sales_last_90_days || 0);
         const average_daily_sales_30d = Number((sales30d / 30.0).toFixed(4));
-        const current_stock = row.current_stock;
+        const current_stock = Number(row.current_stock || 0);
         let days_of_inventory = null;
         let risk_bucket = 'HEALTHY';
 
@@ -2182,9 +2117,9 @@ const createAdminController = (database) => ({
           size: row.size,
           color: row.color,
           current_stock,
-          sales_last_7_days: row.sales_last_7_days,
-          sales_last_30_days: row.sales_last_30_days,
-          sales_last_90_days: row.sales_last_90_days,
+          sales_last_7_days: sales7d,
+          sales_last_30_days: sales30d,
+          sales_last_90_days: sales90d,
           average_daily_sales_30d,
           days_of_inventory,
           risk_bucket
@@ -2193,7 +2128,7 @@ const createAdminController = (database) => ({
 
       res.json(formatted);
     } catch (err) {
-      console.error('[admin] getInventoryForecast error:', err.message);
+      console.error('[admin] getInventoryForecast error:', safeErrorMetadata(err));
       res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
@@ -2244,11 +2179,14 @@ const createAdminController = (database) => ({
       `);
 
       const formatted = metrics.map(row => {
-        const current_stock = row.current_stock;
-        const units_sold_90d = row.units_sold_90d;
+        // PostgreSQL returns integer SUM values as strings. Normalize them before
+        // calculations so turnover and rates match the previous numeric API shape.
+        const current_stock = Number(row.current_stock || 0);
+        const units_sold_90d = Number(row.units_sold_90d || 0);
+        const net_change_90d = Number(row.net_change_90d || 0);
         
         // Reconstruct stock level 90 days ago
-        const reconstructed_stock_90d = current_stock - row.net_change_90d;
+        const reconstructed_stock_90d = current_stock - net_change_90d;
         
         // Average inventory over 90 days
         const average_inventory_90d = (current_stock + reconstructed_stock_90d) / 2.0;
@@ -2259,8 +2197,8 @@ const createAdminController = (database) => ({
           inventory_turnover = Number((units_sold_90d / average_inventory_90d).toFixed(4));
         }
 
-        const sold_units = row.sold_units;
-        const returned_units = row.returned_units;
+        const sold_units = Number(row.sold_units || 0);
+        const returned_units = Number(row.returned_units || 0);
         const return_rate = sold_units > 0 ? Number((returned_units / sold_units).toFixed(4)) : 0;
 
         const sell_through_rate = (sold_units + current_stock) > 0 
@@ -2297,7 +2235,7 @@ const createAdminController = (database) => ({
 
       res.json(formatted);
     } catch (err) {
-      console.error('[admin] getOperationsMetrics error:', err.message);
+      console.error('[admin] getOperationsMetrics error:', safeErrorMetadata(err));
       res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
@@ -2387,12 +2325,14 @@ const createAdminController = (database) => ({
         WHERE o.status != 'cancelled'
       `);
 
-      const totalRevenue = overall.total_revenue || 0;
-      const totalCogs = cogsOverall.total_cogs || 0;
+      const totalRevenue = asFiniteNumber(overall?.total_revenue);
+      const totalCogs = asFiniteNumber(cogsOverall?.total_cogs);
       const grossProfit = totalRevenue - totalCogs;
       const grossMarginPct = totalRevenue > 0 ? (grossProfit / totalRevenue) * 100 : 0;
-      const aov = overall.total_orders > 0 ? totalRevenue / overall.total_orders : 0;
-      const revenuePerCustomer = overall.unique_customers > 0 ? totalRevenue / overall.unique_customers : 0;
+      const totalOrders = asFiniteNumber(overall?.total_orders);
+      const uniqueCustomers = asFiniteNumber(overall?.unique_customers);
+      const aov = totalOrders > 0 ? totalRevenue / totalOrders : 0;
+      const revenuePerCustomer = uniqueCustomers > 0 ? totalRevenue / uniqueCustomers : 0;
 
       const thisMonth = await database.get(`
         SELECT SUM(total_amount) AS rev FROM orders
@@ -2404,28 +2344,43 @@ const createAdminController = (database) => ({
           AND placed_at >= ${previousMonthStart}
           AND placed_at < ${monthStart}
       `);
-      const currentMonthRev = thisMonth.rev || 0;
-      const lastMonthRev = lastMonth.rev || 0;
+      const currentMonthRev = asFiniteNumber(thisMonth?.rev);
+      const lastMonthRev = asFiniteNumber(lastMonth?.rev);
       const growthPct = lastMonthRev > 0 ? ((currentMonthRev - lastMonthRev) / lastMonthRev) * 100 : 0;
 
       res.json({
-        dailySales,
-        categories,
+        dailySales: dailySales.map(row => ({
+          ...row,
+          revenue: asFiniteNumber(row.revenue),
+          discount: asFiniteNumber(row.discount),
+          orders: asFiniteNumber(row.orders),
+        })),
+        categories: categories.map(row => ({
+          ...row,
+          revenue: asFiniteNumber(row.revenue),
+          quantity: asFiniteNumber(row.quantity),
+        })),
         products: products.map(p => ({
           ...p,
-          gross_profit: p.revenue - p.cogs,
-          gross_margin_pct: p.revenue > 0 ? ((p.revenue - p.cogs) / p.revenue) * 100 : 0
+          revenue: asFiniteNumber(p.revenue),
+          quantity: asFiniteNumber(p.quantity),
+          cogs: asFiniteNumber(p.cogs),
+          gross_profit: asFiniteNumber(p.revenue) - asFiniteNumber(p.cogs),
+          gross_margin_pct: asFiniteNumber(p.revenue) > 0 ? ((asFiniteNumber(p.revenue) - asFiniteNumber(p.cogs)) / asFiniteNumber(p.revenue)) * 100 : 0
         })),
         suppliers: suppliers.map(s => ({
           ...s,
-          gross_profit: s.revenue - s.cogs,
-          gross_margin_pct: s.revenue > 0 ? ((s.revenue - s.cogs) / s.revenue) * 100 : 0
+          revenue: asFiniteNumber(s.revenue),
+          quantity: asFiniteNumber(s.quantity),
+          cogs: asFiniteNumber(s.cogs),
+          gross_profit: asFiniteNumber(s.revenue) - asFiniteNumber(s.cogs),
+          gross_margin_pct: asFiniteNumber(s.revenue) > 0 ? ((asFiniteNumber(s.revenue) - asFiniteNumber(s.cogs)) / asFiniteNumber(s.revenue)) * 100 : 0
         })),
         summary: {
           total_revenue: totalRevenue,
-          total_discount: overall.total_discount || 0,
-          total_orders: overall.total_orders || 0,
-          unique_customers: overall.unique_customers || 0,
+          total_discount: asFiniteNumber(overall?.total_discount),
+          total_orders: totalOrders,
+          unique_customers: uniqueCustomers,
           total_cogs: totalCogs,
           gross_profit: grossProfit,
           gross_margin_pct: grossMarginPct,
@@ -2435,7 +2390,7 @@ const createAdminController = (database) => ({
         }
       });
     } catch (err) {
-      console.error('[admin] getSalesAnalytics:', err.message);
+      console.error('[admin] getSalesAnalytics:', safeErrorMetadata(err));
       res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
@@ -2505,13 +2460,18 @@ const createAdminController = (database) => ({
           success_rate: successRate,
           cancellation_rate: cancellationRate,
           refund_rate: refundRate,
-          avg_processing_hours: processingTime.avg_hours || 0,
-          avg_delivery_days: deliveryTime.avg_days || 0
+          avg_processing_hours: asFiniteNumber(processingTime?.avg_hours),
+          avg_delivery_days: asFiniteNumber(deliveryTime?.avg_days)
         },
-        orderTrends
+        orderTrends: orderTrends.map(row => ({
+          ...row,
+          total_orders: asFiniteNumber(row.total_orders),
+          completed_orders: asFiniteNumber(row.completed_orders),
+          cancelled_orders: asFiniteNumber(row.cancelled_orders),
+        }))
       });
     } catch (err) {
-      console.error('[admin] getOrderAnalytics:', err.message);
+      console.error('[admin] getOrderAnalytics:', safeErrorMetadata(err));
       res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
@@ -2527,13 +2487,13 @@ const createAdminController = (database) => ({
       const totalCustomersRes = await database.get(`
         SELECT COUNT(*) AS count FROM users WHERE role = 'customer'
       `);
-      const totalCustomers = totalCustomersRes.count || 0;
+      const totalCustomers = asFiniteNumber(totalCustomersRes?.count);
 
       const newCustomersRes = await database.get(`
         SELECT COUNT(*) AS count FROM users
         WHERE role = 'customer' AND created_at >= ${thirtyDaysAgo}
       `);
-      const newCustomers = newCustomersRes.count || 0;
+      const newCustomers = asFiniteNumber(newCustomersRes?.count);
 
       const repeatCustomersRes = await database.get(`
         SELECT COUNT(*) AS count FROM (
@@ -2543,7 +2503,7 @@ const createAdminController = (database) => ({
           HAVING COUNT(order_id) > 1
         )
       `);
-      const repeatCustomers = repeatCustomersRes.count || 0;
+      const repeatCustomers = asFiniteNumber(repeatCustomersRes?.count);
       const repeatPurchaseRate = totalCustomers > 0 ? (repeatCustomers / totalCustomers) * 100 : 0;
 
       const retentionRes = await database.get(`
@@ -2570,13 +2530,13 @@ const createAdminController = (database) => ({
           FROM first_orders f
           LEFT JOIN subsequent_orders s ON f.user_id = s.user_id
           GROUP BY f.user_id
-        )
+        ) AS retention_cohort
       `);
 
-      const cohortSize = retentionRes.cohort_size || 1;
-      const retentionRate30 = (retentionRes.retained_30 / cohortSize) * 100;
-      const retentionRate60 = (retentionRes.retained_60 / cohortSize) * 100;
-      const retentionRate90 = (retentionRes.retained_90 / cohortSize) * 100;
+      const cohortSize = asFiniteNumber(retentionRes?.cohort_size);
+      const retentionRate30 = cohortSize > 0 ? (asFiniteNumber(retentionRes?.retained_30) / cohortSize) * 100 : 0;
+      const retentionRate60 = cohortSize > 0 ? (asFiniteNumber(retentionRes?.retained_60) / cohortSize) * 100 : 0;
+      const retentionRate90 = cohortSize > 0 ? (asFiniteNumber(retentionRes?.retained_90) / cohortSize) * 100 : 0;
 
       const spendersQuery = `
         SELECT u.user_id, u.username, u.email,
@@ -2588,7 +2548,11 @@ const createAdminController = (database) => ({
         GROUP BY u.user_id
         ORDER BY total_spend DESC
       `;
-      const allSpenders = await database.all(spendersQuery);
+      const allSpenders = (await database.all(spendersQuery)).map(customer => ({
+        ...customer,
+        total_spend: asFiniteNumber(customer.total_spend),
+        order_count: asFiniteNumber(customer.order_count),
+      }));
 
       const totalSpendersCount = allSpenders.length;
       const highValueLimit = Math.max(1, Math.ceil(totalSpendersCount * 0.1));
@@ -2635,8 +2599,8 @@ const createAdminController = (database) => ({
           new_customers: newCustomers,
           returning_customers: repeatCustomers,
           repeat_purchase_rate: repeatPurchaseRate,
-          clv: clvRes.clv || 0,
-          purchase_frequency: freqRes.freq || 0,
+          clv: asFiniteNumber(clvRes?.clv),
+          purchase_frequency: asFiniteNumber(freqRes?.freq),
           retention_30: retentionRate30,
           retention_60: retentionRate60,
           retention_90: retentionRate90
@@ -2645,7 +2609,7 @@ const createAdminController = (database) => ({
         topSpenders: allSpenders.slice(0, 10)
       });
     } catch (err) {
-      console.error('[admin] getCustomerAnalytics:', err.message);
+      console.error('[admin] getCustomerAnalytics:', safeErrorMetadata(err));
       res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
@@ -2659,7 +2623,7 @@ const createAdminController = (database) => ({
         GROUP BY product_id
       `);
       const viewsMap = {};
-      views.forEach(v => { viewsMap[v.product_id] = v.view_count; });
+      views.forEach(v => { viewsMap[v.product_id] = asFiniteNumber(v.view_count); });
 
       const carts = await database.all(`
         SELECT product_id, COUNT(*) AS cart_count
@@ -2668,7 +2632,7 @@ const createAdminController = (database) => ({
         GROUP BY product_id
       `);
       const cartsMap = {};
-      carts.forEach(c => { cartsMap[c.product_id] = c.cart_count; });
+      carts.forEach(c => { cartsMap[c.product_id] = asFiniteNumber(c.cart_count); });
 
       const wishlists = await database.all(`
         SELECT product_id, COUNT(*) AS wishlist_count
@@ -2677,7 +2641,7 @@ const createAdminController = (database) => ({
         GROUP BY product_id
       `);
       const wishlistsMap = {};
-      wishlists.forEach(w => { wishlistsMap[w.product_id] = w.wishlist_count; });
+      wishlists.forEach(w => { wishlistsMap[w.product_id] = asFiniteNumber(w.wishlist_count); });
 
       const wishlistConversions = await database.all(`
         SELECT w.product_id, COUNT(DISTINCT w.user_id) AS wishlist_users, COUNT(DISTINCT p.user_id) AS purchased_users
@@ -2688,7 +2652,8 @@ const createAdminController = (database) => ({
       `);
       const wishConvMap = {};
       wishlistConversions.forEach(row => {
-        wishConvMap[row.product_id] = row.wishlist_users > 0 ? (row.purchased_users / row.wishlist_users) * 100 : 0;
+        const wishlistUsers = asFiniteNumber(row.wishlist_users);
+        wishConvMap[row.product_id] = wishlistUsers > 0 ? (asFiniteNumber(row.purchased_users) / wishlistUsers) * 100 : 0;
       });
 
       const productPerformance = await database.all(`
@@ -2712,7 +2677,7 @@ const createAdminController = (database) => ({
         GROUP BY p.product_id
       `);
       const stockMap = {};
-      turnoverForecast.forEach(t => { stockMap[t.product_id] = t.current_stock || 0; });
+      turnoverForecast.forEach(t => { stockMap[t.product_id] = asFiniteNumber(t.current_stock); });
 
       const productsList = productPerformance.map(prod => {
         const pId = prod.product_id;
@@ -2721,24 +2686,26 @@ const createAdminController = (database) => ({
         const wishlistCount = wishlistsMap[pId] || 0;
         const wishlistConvRate = wishConvMap[pId] || 0;
         
-        const selling = prod.selling_price || 0;
-        const cost = prod.cost_price || 0;
+        const selling = asFiniteNumber(prod.selling_price);
+        const cost = asFiniteNumber(prod.cost_price);
+        const productRevenue = asFiniteNumber(prod.revenue);
+        const unitsSold = asFiniteNumber(prod.units_sold);
         const margin = selling > 0 ? ((selling - cost) / selling) * 100 : 0;
 
-        const convRate = viewCount > 0 ? (prod.units_sold / viewCount) * 100 : 0;
+        const convRate = viewCount > 0 ? (unitsSold / viewCount) * 100 : 0;
         const addCartRate = viewCount > 0 ? (cartCount / viewCount) * 100 : 0;
-        const cartAbandonmentRate = cartCount > 0 ? ((cartCount - (prod.units_sold || 0)) / cartCount) * 100 : 0;
+        const cartAbandonmentRate = cartCount > 0 ? ((cartCount - unitsSold) / cartCount) * 100 : 0;
 
-        const currentStock = stockMap[pId] || 0;
-        const turnover = (currentStock + (prod.units_sold || 0)) > 0
-          ? (prod.units_sold || 0) / (((currentStock + (prod.units_sold || 0)) + currentStock) / 2)
+        const currentStock = asFiniteNumber(stockMap[pId]);
+        const turnover = (currentStock + unitsSold) > 0
+          ? unitsSold / (((currentStock + unitsSold) + currentStock) / 2)
           : 0;
 
         return {
           product_id: pId,
           product_name: prod.product_name,
-          revenue: prod.revenue || 0,
-          units_sold: prod.units_sold || 0,
+          revenue: productRevenue,
+          units_sold: unitsSold,
           margin,
           view_count: viewCount,
           conversion_rate: convRate,
@@ -2754,7 +2721,7 @@ const createAdminController = (database) => ({
         products: productsList
       });
     } catch (err) {
-      console.error('[admin] getProductAnalytics:', err.message);
+      console.error('[admin] getProductAnalytics:', safeErrorMetadata(err));
       res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
@@ -2784,13 +2751,13 @@ const createAdminController = (database) => ({
       `);
 
       const steps = [
-        { name: 'Product Viewed', count: viewSession.count || 0 },
-        { name: 'Product Clicked', count: clickSession.count || 0 },
-        { name: 'Added to Wishlist', count: wishlistSession.count || 0 },
-        { name: 'Added to Cart', count: cartSession.count || 0 },
-        { name: 'Checkout Started', count: checkoutSession.count || 0 },
-        { name: 'Checkout Completed', count: checkoutCompSession.count || 0 },
-        { name: 'Purchase Completed', count: purchaseSession.count || 0 }
+        { name: 'Product Viewed', count: asFiniteNumber(viewSession?.count) },
+        { name: 'Product Clicked', count: asFiniteNumber(clickSession?.count) },
+        { name: 'Added to Wishlist', count: asFiniteNumber(wishlistSession?.count) },
+        { name: 'Added to Cart', count: asFiniteNumber(cartSession?.count) },
+        { name: 'Checkout Started', count: asFiniteNumber(checkoutSession?.count) },
+        { name: 'Checkout Completed', count: asFiniteNumber(checkoutCompSession?.count) },
+        { name: 'Purchase Completed', count: asFiniteNumber(purchaseSession?.count) }
       ];
 
       const baseline = steps[0].count || 1;
@@ -2809,7 +2776,7 @@ const createAdminController = (database) => ({
         funnel: formattedSteps
       });
     } catch (err) {
-      console.error('[admin] getFunnelAnalytics:', err.message);
+      console.error('[admin] getFunnelAnalytics:', safeErrorMetadata(err));
       res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
@@ -2834,8 +2801,13 @@ const createAdminController = (database) => ({
           SUM(CASE WHEN status_code >= 500 THEN 1 ELSE 0 END) AS error_hits
         FROM api_metrics
       `);
-      const totalHits = errorStats.total_hits || 0;
-      const errorRate = totalHits > 0 ? (errorStats.error_hits / totalHits) * 100 : 0;
+      const asNumber = value => {
+        const number = Number(value);
+        return Number.isFinite(number) ? number : 0;
+      };
+      const totalHits = asNumber(errorStats?.total_hits);
+      const errorHits = asNumber(errorStats?.error_hits);
+      const errorRate = totalHits > 0 ? (errorHits / totalHits) * 100 : 0;
 
       const failedPayments = await database.all(`
         SELECT created_at, metadata
@@ -2851,8 +2823,8 @@ const createAdminController = (database) => ({
       const totalSessionsRes = await database.get(`
         SELECT COUNT(DISTINCT session_id) AS count FROM analytics_events
       `);
-      const totalSessions = totalSessionsRes.count || 1;
-      const searchUsageRate = (searchSessions.count / totalSessions) * 100;
+      const totalSessions = asNumber(totalSessionsRes?.count);
+      const searchUsageRate = totalSessions > 0 ? (asNumber(searchSessions?.count) / totalSessions) * 100 : 0;
 
       const recClicks = await database.get(`
         SELECT COUNT(DISTINCT session_id) AS count FROM analytics_events WHERE event_name = 'recommendation_click'
@@ -2860,24 +2832,30 @@ const createAdminController = (database) => ({
       const prodViews = await database.get(`
         SELECT COUNT(DISTINCT session_id) AS count FROM analytics_events WHERE event_name = 'product_view'
       `);
-      const recCTR = prodViews.count > 0 ? (recClicks.count / prodViews.count) * 100 : 0;
+      const productViewCount = asNumber(prodViews?.count);
+      const recCTR = productViewCount > 0 ? (asNumber(recClicks?.count) / productViewCount) * 100 : 0;
 
       res.json({
         summary: {
-          avg_response_time: responseStats.avg_duration || 0,
-          total_requests: responseStats.count || 0,
+          avg_response_time: asNumber(responseStats?.avg_duration),
+          total_requests: asNumber(responseStats?.count),
           error_rate: errorRate,
           search_usage_rate: searchUsageRate,
           recommendation_ctr: recCTR
         },
-        slowestEndpoints,
+        slowestEndpoints: slowestEndpoints.map(endpoint => ({
+          ...endpoint,
+          avg_duration: asNumber(endpoint.avg_duration),
+          max_duration: asNumber(endpoint.max_duration),
+          hits: asNumber(endpoint.hits),
+        })),
         failedPayments: failedPayments.map(p => ({
           created_at: p.created_at,
           ...JSON.parse(p.metadata || '{}')
         }))
       });
     } catch (err) {
-      console.error('[admin] getOperationalMetrics:', err.message);
+      console.error('[admin] getOperationalMetrics:', safeErrorMetadata(err));
       res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
@@ -2907,15 +2885,17 @@ const createAdminController = (database) => ({
         WHERE o.status != 'cancelled' ${supplierFilter}
       `);
 
-      const totalRevenue = revenueRes.total || 0;
-      const totalCogs = revenueRes.cogs || 0;
+      // PostgreSQL returns NUMERIC aggregates and COUNT values as strings.
+      // Keep the numeric response shape that the SQLite implementation exposed.
+      const totalRevenue = Number(revenueRes.total || 0);
+      const totalCogs = Number(revenueRes.cogs || 0);
       const grossProfit = totalRevenue - totalCogs;
       const grossMarginPct = totalRevenue > 0 ? (grossProfit / totalRevenue) * 100 : 0;
-      const ordersCount = revenueRes.orders_count || 0;
-      const unitsSold = revenueRes.units_sold || 0;
+      const ordersCount = Number(revenueRes.orders_count || 0);
+      const unitsSold = Number(revenueRes.units_sold || 0);
       const aov = ordersCount > 0 ? totalRevenue / ordersCount : 0;
 
-      const bestSellers = await database.all(`
+      const bestSellersRows = await database.all(`
         SELECT p.product_id, p.product_name, SUM(oi.quantity) AS quantity, ROUND(SUM(oi.line_total), 2) AS revenue
         FROM order_items oi
         JOIN product_variants pv ON oi.variant_id = pv.variant_id
@@ -2926,6 +2906,11 @@ const createAdminController = (database) => ({
         ORDER BY quantity DESC
         LIMIT 5
       `);
+      const bestSellers = bestSellersRows.map(row => ({
+        ...row,
+        quantity: Number(row.quantity || 0),
+        revenue: Number(row.revenue || 0),
+      }));
 
       const lowStock = await database.all(`
         SELECT p.product_id, p.product_name, pv.sku, i.available_stock
@@ -2950,7 +2935,7 @@ const createAdminController = (database) => ({
         GROUP BY product_id
       `);
       const viewsMap = {};
-      views.forEach(v => { viewsMap[v.product_id] = v.view_count; });
+      views.forEach(v => { viewsMap[v.product_id] = Number(v.view_count || 0); });
 
       const prodConversion = await database.all(`
         SELECT p.product_id, p.product_name, SUM(oi.quantity) AS quantity
@@ -2967,8 +2952,8 @@ const createAdminController = (database) => ({
           product_id: row.product_id,
           product_name: row.product_name,
           views: vCount,
-          sales: row.quantity || 0,
-          conversion_rate: vCount > 0 ? (row.quantity / vCount) * 100 : 0
+          sales: Number(row.quantity || 0),
+          conversion_rate: vCount > 0 ? (Number(row.quantity || 0) / vCount) * 100 : 0
         };
       });
 
@@ -2996,7 +2981,7 @@ const createAdminController = (database) => ({
         WHERE o.status = 'returned' ${supplierFilter}
       `);
       
-      const totOrders = ordersTotal.count || 0;
+      const totOrders = Number(ordersTotal.count || 0);
       const cancellationRate = totOrders > 0 ? (ordersCancelled.count / totOrders) * 100 : 0;
       const refundRate = totOrders > 0 ? (ordersReturned.count / totOrders) * 100 : 0;
 
@@ -3018,7 +3003,7 @@ const createAdminController = (database) => ({
         conversionRates
       });
     } catch (err) {
-      console.error('[supplier] getSupplierAnalytics:', err.message);
+      console.error('[supplier] getSupplierAnalytics:', safeErrorMetadata(err));
       res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
@@ -3106,7 +3091,7 @@ const createAdminController = (database) => ({
         alerts
       });
     } catch (err) {
-      console.error('[admin] getDashboardSummary:', err.message);
+      console.error('[admin] getDashboardSummary:', safeErrorMetadata(err));
       res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },

@@ -1,3 +1,4 @@
+const { safeErrorMetadata } = require('../middleware/logger');
 /**
  * Phase 5E — Notification Service
  */
@@ -6,7 +7,7 @@
  * Creates a transactional notification for a specific user.
  * This function enforces idempotency using the UNIQUE `event_key` constraint.
  *
- * @param {object} database SQLite database instance or active transaction
+ * @param {object} database PostgreSQL adapter or active transaction
  * @param {object} params
  * @param {number} params.user_id Target user
  * @param {string} params.type Notification category
@@ -32,7 +33,7 @@ const createNotification = async (database, { user_id, type, title, message, met
       [user_id, type, title, message, metaString, event_key]
     );
   } catch (err) {
-    console.error('[NotificationService] Error creating notification:', err.message);
+    console.error('[NotificationService] Error creating notification:', safeErrorMetadata(err));
     throw err;
   }
 };

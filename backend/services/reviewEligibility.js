@@ -1,3 +1,4 @@
+const { safeErrorMetadata } = require('../middleware/logger');
 const checkReviewEligibility = async (database, userId, productId) => {
   if (!userId) {
     return {
@@ -49,7 +50,7 @@ const checkReviewEligibility = async (database, userId, productId) => {
       orderItems: unreviewedItems
     };
   } catch (err) {
-    console.error('[ReviewEligibility] Error checking eligibility:', err.message);
+    console.error('[ReviewEligibility] Error checking eligibility:', safeErrorMetadata(err));
     return {
       eligible: false,
       message: 'Error verifying review eligibility: ' + err.message

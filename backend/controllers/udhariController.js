@@ -1,3 +1,4 @@
+const { safeErrorMetadata } = require('../middleware/logger');
 const validDate = (value) => /^\d{4}-\d{2}-\d{2}$/.test(String(value || '')) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`));
 const withDbContext = (database, callback) => database.withContext ? database.withContext(callback) : callback();
 const storeDate = () => new Intl.DateTimeFormat('en-CA', { timeZone:'Asia/Kolkata', year:'numeric', month:'2-digit', day:'2-digit' }).format(new Date());
@@ -53,7 +54,7 @@ const createUdhariController = (database) => ({
       });
       const orders = customer.user_id ? await database.all('SELECT order_id,order_number,total_amount,status,payment_mode,placed_at FROM orders WHERE user_id=? AND payment_mode=\'udhari\' ORDER BY placed_at DESC LIMIT 50', [req.userId]) : [];
       res.json({ enabled: Number(customer.udhari_enabled) === 1, customer: { customer_name: customer.customer_name, phone: customer.phone, village: customer.village }, request: latestRequest || null, balance, ...due, entries:customerEntries, orders });
-    } catch (err) { console.error('[udhari] getMine:', err.message); res.status(500).json({ message: 'Unable to load your Udhari account.' }); }
+    } catch (err) { console.error('[udhari] getMine:', safeErrorMetadata(err)); res.status(500).json({ message: 'Unable to load your Udhari account.' }); }
   },
 
   requestCredit: async (req, res) => {
@@ -71,13 +72,13 @@ const createUdhariController = (database) => ({
       res.status(201).json({ request_id: result.lastID, status: 'pending' });
     } catch (err) {
       if (/unique|duplicate/i.test(err.message)) return res.status(409).json({ message: 'Your request is already waiting for the shop owner.' });
-      console.error('[udhari] requestCredit:', err.message); res.status(500).json({ message: 'Unable to send your Udhari request.' });
+      console.error('[udhari] requestCredit:', safeErrorMetadata(err)); res.status(500).json({ message: 'Unable to send your Udhari request.' });
     }
   },
 
   getRequests: async (_req, res) => {
     try { res.json(await database.all(`SELECT r.*,u.email FROM udhari_requests r JOIN users u ON u.user_id=r.user_id WHERE r.status='pending' ORDER BY r.created_at ASC`)); }
-    catch (err) { console.error('[udhari] getRequests:', err.message); res.status(500).json({ message: 'Unable to load Udhari requests.' }); }
+    catch (err) { console.error('[udhari] getRequests:', safeErrorMetadata(err)); res.status(500).json({ message: 'Unable to load Udhari requests.' }); }
   },
 
   reviewRequest: async (req, res) => {
@@ -102,7 +103,7 @@ const createUdhariController = (database) => ({
           return res.json({ request_id: Number(request.request_id), status });
         } catch (err) { await database.run('ROLLBACK'); throw err; }
       });
-    } catch (err) { console.error('[udhari] reviewRequest:', err.message); return res.status(500).json({ message: 'Unable to update the Udhari request.' }); }
+    } catch (err) { console.error('[udhari] reviewRequest:', safeErrorMetadata(err)); return res.status(500).json({ message: 'Unable to update the Udhari request.' }); }
   },
 
   getCustomers: async (req, res) => {
@@ -120,7 +121,7 @@ const createUdhariController = (database) => ({
       const byCustomer = new Map();
       for (const entry of ledgerRows) { const list=byCustomer.get(entry.store_customer_id)||[]; list.push(entry); byCustomer.set(entry.store_customer_id,list); }
       res.json(rows.map(row=>({ ...row, ...outstandingByDueDate(byCustomer.get(row.store_customer_id)||[]) })));
-    } catch (err) { console.error('[udhari] getCustomers:', err.message); res.status(500).json({ message: 'Unable to load Udhari customers.' }); }
+    } catch (err) { console.error('[udhari] getCustomers:', safeErrorMetadata(err)); res.status(500).json({ message: 'Unable to load Udhari customers.' }); }
   },
 
   getAccounts: async (_req, res) => {
@@ -129,7 +130,7 @@ const createUdhariController = (database) => ({
   },
 
   createCustomer: async (req, res) => {
-    const { customer_name, phone, village, user_id, due_cycle = 'month_end', notes } = req.body || {};
+    const { customer_name, phone, village, user_id, due_cycle = 'month_end', notes, udhari_enabled = false } = req.body || {};
     const name = typeof customer_name === 'string' ? customer_name.trim() : '';
     const phoneNumber = typeof phone === 'string' ? phone.trim().replace(/[\s().-]/g, '') : '';
     const customerVillage = typeof village === 'string' ? village.trim() : '';
@@ -141,13 +142,22 @@ const createUdhariController = (database) => ({
         const user = await database.get("SELECT user_id FROM users WHERE user_id=? AND role='customer'", [user_id]);
         if (!user) return res.status(400).json({ message: 'Select a valid website customer account.' });
       }
-      const result = await database.run(`INSERT INTO store_customers (user_id, customer_name, phone, village, notes, due_cycle, created_by)
-        VALUES (?, ?, ?, ?, ?, ?, ?)`, [user_id || null, name, phoneNumber, customerVillage, String(notes || '').trim().slice(0,500) || null, due_cycle, req.userId]);
+      const result = await database.run(`INSERT INTO store_customers (user_id, customer_name, phone, village, notes, due_cycle, created_by, udhari_enabled)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, [user_id || null, name, phoneNumber, customerVillage, String(notes || '').trim().slice(0,500) || null, due_cycle, req.userId, user_id && udhari_enabled === true ? 1 : 0]);
       res.status(201).json(await database.get('SELECT * FROM store_customers WHERE store_customer_id=?', [result.lastID]));
     } catch (err) {
       if (/unique|duplicate/i.test(err.message)) return res.status(409).json({ message: 'That website account is already linked to a store customer.' });
       res.status(500).json({ message: 'Unable to create the customer record.' });
     }
+  },
+
+  setAllowance: async (req, res) => {
+    if (typeof req.body?.enabled !== 'boolean') return res.status(400).json({ message: 'Choose whether Udhari is allowed.' });
+    try {
+      const result = await database.run('UPDATE store_customers SET udhari_enabled=?,updated_at=CURRENT_TIMESTAMP WHERE store_customer_id=? AND user_id IS NOT NULL', [req.body.enabled ? 1 : 0, req.params.id]);
+      if (!result.changes) return res.status(404).json({ message: 'Linked customer account not found.' });
+      return res.json({ enabled: req.body.enabled });
+    } catch { return res.status(500).json({ message: 'Unable to update Udhari allowance.' }); }
   },
 
   getCustomer: async (req, res) => {
@@ -164,7 +174,7 @@ const createUdhariController = (database) => ({
       const audit = await database.all('SELECT a.*, u.username AS actor_name FROM udhari_audit_log a JOIN users u ON u.user_id=a.actor_user_id WHERE a.store_customer_id=? ORDER BY a.audit_id DESC', [id]);
       const orders = customer.user_id ? await database.all('SELECT order_id,order_number,total_amount,status,placed_at FROM orders WHERE user_id=? ORDER BY placed_at DESC LIMIT 50', [customer.user_id]) : [];
       res.json({ customer: { ...customer, ...balances }, entries, audit, orders });
-    } catch (err) { console.error('[udhari] getCustomer:', err.message); res.status(500).json({ message: 'Unable to load the customer ledger.' }); }
+    } catch (err) { console.error('[udhari] getCustomer:', safeErrorMetadata(err)); res.status(500).json({ message: 'Unable to load the customer ledger.' }); }
   },
 
   addEntry: async (req, res) => {

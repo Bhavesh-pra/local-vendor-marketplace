@@ -42,7 +42,6 @@ export function DiscoveryBar({
   onRetryCategories,
   activeCategory,
   setActiveCategory,
-  resultCount,
   isFiltersOpen,
   isSortOpen = false,
   activeFiltersCount = 0,
@@ -388,24 +387,6 @@ export function DiscoveryBar({
 
           </div>
         </div>
-      </div>
-
-      {/* Non-sticky Controls */}
-      <div className="discovery-bar__container">
-        {/* Product Count (Left aligned, natural casing) */}
-        {resultCount > 0 && (
-          <div className="discovery-bar__count" aria-live="polite" aria-atomic="true">
-            {searchQuery.trim() !== '' ? (
-              <>
-                {t('showingResults').replace('{count}', resultCount).replace('{query}', searchQuery)}
-              </>
-            ) : (
-              <>
-                {t('showingProducts').replace('{count}', resultCount)}
-              </>
-            )}
-          </div>
-        )}
       </div>
     </section>
   );

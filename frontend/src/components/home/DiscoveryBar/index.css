@@ -1,8 +1,11 @@
-/* Discovery Bar Root wrapper */
+/* Discovery Bar Root wrapper — sticky directly inside .page-layout__main */
 .discovery-bar {
+  position: sticky;
+  top: var(--header-height, 64px);
+  z-index: 150;
   display: flex;
   flex-direction: column;
-  margin-top: var(--space-6);
+  margin-top: var(--space-4);
   margin-bottom: var(--space-4);
 }
 
@@ -12,15 +15,14 @@
   pointer-events: none;
 }
 
-/* Sticky Row Wrapper - Spans 100% of viewport width */
+/* Row Wrapper - Spans 100% of viewport width */
 .discovery-bar__sticky-row-wrapper {
-  position: sticky;
-  top: var(--header-height, 72px);
-  z-index: 150;
   width: 100%;
   padding-block: var(--space-4); /* Stable padding block to prevent layout jumping */
-  background: transparent;
-  border-bottom: 1px solid transparent;
+  background: rgba(248, 248, 242, 0.94);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-bottom: 1px solid var(--color-border-subtle);
   transition: 
     background-color var(--duration-normal) var(--easing-out),
     backdrop-filter var(--duration-normal) var(--easing-out),
@@ -30,11 +32,11 @@
 
 /* Sticky Active State Styles */
 .discovery-bar__sticky-row-wrapper--sticky {
-  background: #FFF8F6;
+  background: rgba(248, 248, 242, 0.94);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
-  border-bottom: 1px solid #E0BFB9;
-  box-shadow: none;
+  border-bottom: 1px solid var(--color-border-subtle);
+  box-shadow: var(--shadow-sm);
 }
 
 /* Discovery Bar Container aligns content horizontally with Hero and Header */
@@ -111,18 +113,18 @@
   color: var(--color-text-muted);
 }
 
-/* Enhanced search input focus styles: slightly brighter border and subtle shadow */
+/* Enhanced search input focus styles: Natural Green border and subtle shadow */
 .discovery-bar__search-input:focus {
-  border-color: rgba(255, 255, 255, 0.35);
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.35), 0 4px 12px rgba(0, 0, 0, 0.2);
-  background-color: rgba(255, 255, 255, 0.02);
+  border-color: var(--color-brand-secondary);
+  box-shadow: var(--shadow-brand);
+  background-color: var(--color-surface-raised);
 }
 
 /* Search icon & clear button styling */
 .discovery-bar__search-icon {
   position: absolute;
   left: var(--space-4);
-  color: var(--color-text-muted);
+  color: var(--color-brand-primary);
   pointer-events: none;
 }
 
@@ -159,7 +161,7 @@
   width: 100%;
   height: 44px; /* Vertically centered, slightly shorter */
   padding-inline: var(--space-4) var(--space-10);
-  background: var(--color-surface-elevated);
+  background: var(--color-surface-raised);
   border: 1px solid var(--color-border-default);
   border-radius: var(--radius-lg); /* 12px */
   color: var(--color-text-heading);
@@ -174,9 +176,9 @@
 }
 
 .discovery-bar__sort-select:focus {
-  border-color: rgba(255, 255, 255, 0.25);
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.25);
-  background-color: rgba(255, 255, 255, 0.02);
+  border-color: var(--color-brand-secondary);
+  box-shadow: var(--shadow-brand);
+  background-color: var(--color-surface-raised);
 }
 
 .discovery-bar__sort-select:disabled {
@@ -263,15 +265,15 @@
 }
 
 .discovery-bar__category-chip--active {
-  color: #0b1220; /* Dark text */
-  background-color: #96220E;
-  border-color: #96220E;
-  box-shadow: 0 2px 8px rgba(234, 179, 8, 0.2);
+  color: #FFFFFF;
+  background-color: var(--color-brand-primary);
+  border-color: var(--color-brand-primary);
+  box-shadow: var(--shadow-sm);
 }
 
 .discovery-bar__category-chip--active:hover {
-  background-color: #ca9a07;
-  border-color: #ca9a07;
+  background-color: var(--color-brand-primary-hover);
+  border-color: var(--color-brand-primary-hover);
 }
 
 /* Product Count Typography styling - Normal Casing, Muted, Left aligned */
@@ -509,9 +511,9 @@
   }
 }
 
-/* Keep search usable at the Figma 360px reference width. */
-.discovery-bar__search-input { border-radius: 8px; background: #FFFFFF; }
-.discovery-bar__toggle-sidebar-btn--active { color: #FFFFFF; box-shadow: none; }
+/* Keep search usable at the 360px reference width. */
+.discovery-bar__search-input { border-radius: 10px; background: var(--color-surface-raised); }
+.discovery-bar__toggle-sidebar-btn--active { background: var(--color-brand-primary); border-color: var(--color-brand-primary); color: #FFFFFF; box-shadow: none; }
 @media (max-width: 767px) {
   .discovery-bar { margin: 0 0 12px; }
   .discovery-bar__container { padding-inline: 16px; }
@@ -520,8 +522,8 @@
   .discovery-bar__search-container { grid-column: 1 / -1; width: 100%; min-width: 0; }
   .discovery-bar__search-input { height: 44px; font-size: 14px; }
   .discovery-bar__sort-container { width: 100%; min-width: 0; }
-  .discovery-bar__toggle-sidebar-btn, .discovery-bar__mobile-sort-btn { width: 44px; height: 44px; padding: 0; border-radius: 8px; box-shadow: none; }
-  .discovery-bar__toggle-sidebar-btn--active { background: #1E463A; color: #FFFFFF; }
+  .discovery-bar__toggle-sidebar-btn, .discovery-bar__mobile-sort-btn { width: 44px; height: 44px; padding: 0; border-radius: 10px; box-shadow: none; background: var(--color-surface-raised); }
+  .discovery-bar__toggle-sidebar-btn--active { background: var(--color-brand-primary); border-color: var(--color-brand-primary); color: #FFFFFF; }
   /* The search spans the whole first grid row. Start suggestions below the
      category/filter controls so the overlay cannot steal their touch targets. */
   .discovery-bar__suggestions-dropdown { top: calc(100% + 52px); margin-top: 8px; }

@@ -1,5 +1,94 @@
 /* PageLayout */
+.page-layout {
+  position: relative;
+  min-height: 100vh;
+  overflow-x: clip;
+}
+
+.page-layout__botanical-sky {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 0;
+}
+
+.page-layout__drifting-leaf {
+  position: absolute;
+  top: -32px;
+  will-change: transform;
+  animation-name: leaf-drift;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+}
+
+@keyframes leaf-drift {
+  0% {
+    transform: translate3d(0, -10px, 0) rotate(0deg);
+  }
+  25% {
+    transform: translate3d(18px, 26vh, 0) rotate(32deg);
+  }
+  50% {
+    transform: translate3d(-14px, 54vh, 0) rotate(-18deg);
+  }
+  75% {
+    transform: translate3d(16px, 80vh, 0) rotate(26deg);
+  }
+  100% {
+    transform: translate3d(-8px, 108vh, 0) rotate(-8deg);
+  }
+}
+
+.page-layout__hills-silhouette {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 110px;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.page-layout__hills-silhouette svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-layout__drifting-leaf {
+    animation: none;
+    display: none;
+  }
+}
+
+.page-layout__botanical-corner {
+  position: fixed;
+  left: 0;
+  bottom: 0;
+  width: 160px;
+  height: 160px;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.page-layout__botanical-corner svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
 .page-layout__main {
+  position: relative;
   min-height: calc(100vh - var(--header-height));
   padding-block-end: var(--space-16);
+}
+
+@media (max-width: 767px) {
+  .page-layout__botanical-corner {
+    width: 110px;
+    height: 110px;
+    opacity: 0.75;
+  }
 }

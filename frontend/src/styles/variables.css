@@ -9,23 +9,27 @@
      -------------------------------------------------------------------------- */
 
   /* Brand */
-  --color-brand-primary:       #96220E;
-  --color-brand-primary-hover: #7B1C0D;
-  --color-brand-primary-muted: #FFE9E5;
-  --color-brand-secondary:     #1E463A;
+  --color-brand-primary:       #173F35;
+  --color-brand-primary-hover: #245B49;
+  --color-brand-primary-muted: #F0F5E9;
+  --color-brand-secondary:     #4E8B62;
+  --color-brand-secondary-hover: #E5EFDA;
+  --color-brand-accent:        #A3D977;
+  --color-brand-amber:         #E9A23B;
+  --color-brand-amber-bg:      #FEF6E7;
 
   /* Surfaces */
-  --color-surface-base:        #FFF8F6;
+  --color-surface-base:        #F8F8F2;
   --color-surface-raised:      #FFFFFF;
-  --color-surface-elevated:    #FFF0EE;
-  --color-surface-overlay:     rgba(37, 24, 22, 0.38);
+  --color-surface-elevated:    #F0F5E9;
+  --color-surface-overlay:     rgba(32, 41, 35, 0.38);
 
   /* Text */
-  --color-text-heading:        #251816;
-  --color-text-body:           #251816;
-  --color-text-muted:          #59413C;
+  --color-text-heading:        #202923;
+  --color-text-body:           #202923;
+  --color-text-muted:          #5B645D;
   --color-text-inverted:       #FFFFFF;
-  --color-text-brand:          #96220E;
+  --color-text-brand:          #173F35;
 
   /* Compatibility aliases for shared product-detail components. */
   --text-main:                 var(--color-text-heading);
@@ -35,19 +39,19 @@
   --bg-card:                   var(--color-surface-raised);
 
   /* Borders */
-  --color-border-subtle:       #E0BFB9;
-  --color-border-default:      #E0BFB9;
-  --color-border-strong:       #96220E;
+  --color-border-subtle:       #E5E9E2;
+  --color-border-default:      #E5E9E2;
+  --color-border-strong:       #4E8B62;
 
   /* Status */
-  --color-status-success:      hsl(142, 71%, 45%);
-  --color-status-success-bg:   hsl(142, 50%, 10%);
-  --color-status-error:        hsl(0, 84%, 60%);
-  --color-status-error-bg:     hsl(0, 50%, 10%);
-  --color-status-warning:      hsl(38, 92%, 50%);
-  --color-status-warning-bg:   hsl(38, 60%, 10%);
-  --color-status-info:         hsl(200, 85%, 55%);
-  --color-status-info-bg:      hsl(200, 50%, 10%);
+  --color-status-success:      #173F35;
+  --color-status-success-bg:   #F0F5E9;
+  --color-status-error:        #B91C1C;
+  --color-status-error-bg:     #FEE2E2;
+  --color-status-warning:      #9A5B00;
+  --color-status-warning-bg:   #FEF6E7;
+  --color-status-info:         #1D4ED8;
+  --color-status-info-bg:      #EFF6FF;
 
   /* --------------------------------------------------------------------------
      Spacing — 8px grid
@@ -105,13 +109,13 @@
   /* --------------------------------------------------------------------------
      Shadows
      -------------------------------------------------------------------------- */
-  --shadow-sm:  0 1px 3px hsla(220, 20%, 0%, 0.3),
-                0 1px 2px hsla(220, 20%, 0%, 0.2);
-  --shadow-md:  0 4px 12px hsla(220, 20%, 0%, 0.4),
-                0 2px 6px  hsla(220, 20%, 0%, 0.25);
-  --shadow-lg:  0 12px 32px hsla(220, 20%, 0%, 0.5),
-                0 4px 12px  hsla(220, 20%, 0%, 0.3);
-  --shadow-brand: 0 0 0 3px hsla(243, 75%, 59%, 0.35);
+  --shadow-sm:  0 1px 3px rgba(23, 63, 53, 0.06),
+                0 1px 2px rgba(23, 63, 53, 0.04);
+  --shadow-md:  0 4px 12px rgba(23, 63, 53, 0.08),
+                0 2px 6px rgba(23, 63, 53, 0.04);
+  --shadow-lg:  0 12px 28px rgba(23, 63, 53, 0.12),
+                0 4px 12px rgba(23, 63, 53, 0.06);
+  --shadow-brand: 0 0 0 3px rgba(78, 139, 98, 0.22);
 
   /* --------------------------------------------------------------------------
      Motion

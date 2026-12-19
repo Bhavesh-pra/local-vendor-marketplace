@@ -1,18 +1,30 @@
-const { getDeliverySetup, getDeliveryRunOptions } = require('../services/deliveryService');
+const { safeErrorMetadata } = require('../middleware/logger');
+const { visibleArea, getDeliverySetup, getDeliveryRunOptions } = require('../services/deliveryService');
 
+const pickup = require('../services/pickupService');
+function fees(body, current = {}) {
+  return ['fixed_fee','free_above'].map(key => {
+    const raw = body[key] === undefined ? current[key] : body[key];
+    if (raw == null || raw === '') return null;
+    if (!['number','string'].includes(typeof raw) || !/^\d{1,8}(\.\d{1,2})?$/.test(String(raw))) throw new Error('Invalid area fee');
+    return Number(raw);
+  });
+}
 const validPincode = (value) => /^\d{6}$/.test(String(value || ''));
 
 const createDeliveryController = (database) => ({
+  saveSlot: pickup.saveSlot(database),
   getOptions: async (_req, res) => {
     try {
-      const [setup, areas, runs] = await Promise.all([
+      const [setup, areas, runs, pickups] = await Promise.all([
         getDeliverySetup(database),
-        database.all('SELECT delivery_area_id, village_name, pincode, road_distance_km FROM delivery_areas WHERE is_active = 1 ORDER BY village_name'),
-        getDeliveryRunOptions(database),
+        database.all('SELECT delivery_area_id, village_name, pincode, road_distance_km, fixed_fee, free_above FROM delivery_areas WHERE is_active = 1 ORDER BY village_name'),
+        getDeliveryRunOptions(database), pickup.options(database),
       ]);
-      res.json({ delivery_enabled: setup.configured, areas, runs });
+      res.json({ delivery_enabled: setup.configured,
+        areas: areas.filter(a => visibleArea(a) && (a.fixed_fee != null || setup.distanceEnabled)), runs, pickups });
     } catch (err) {
-      console.error('[delivery] getOptions:', err.message);
+      console.error('[delivery] getOptions:', safeErrorMetadata(err));
       res.status(500).json({ message: 'Unable to load delivery options.' });
     }
   },
@@ -29,10 +41,10 @@ const createDeliveryController = (database) => ({
         base_delivery_fee: setup.base_delivery_fee,
         additional_km_rate: setup.additional_km_rate,
         delivery_enabled: setup.configured,
-        areas, tiers, slots,
+        areas: areas.filter(visibleArea), tiers, slots, pickups: await database.all("SELECT * FROM pickup_slots ORDER BY pickup_time"),
       });
     } catch (err) {
-      console.error('[delivery] getAdminSettings:', err.message);
+      console.error('[delivery] getAdminSettings:', safeErrorMetadata(err));
       res.status(500).json({ message: 'Unable to load delivery settings.' });
     }
   },
@@ -48,7 +60,7 @@ const createDeliveryController = (database) => ({
       await database.run("UPDATE platform_settings SET value = ?, updated_at = CURRENT_TIMESTAMP WHERE key = 'delivery_extra_km_rate'", [String(rate)]);
       res.json({ additional_km_rate: rate });
     } catch (err) {
-      console.error('[delivery] updateRate:', err.message);
+      console.error('[delivery] updateRate:', safeErrorMetadata(err));
       res.status(500).json({ message: 'Unable to save delivery rate.' });
     }
   },
@@ -64,7 +76,7 @@ const createDeliveryController = (database) => ({
       await database.run("UPDATE platform_settings SET value = ?, updated_at = CURRENT_TIMESTAMP WHERE key = 'delivery_base_fee'", [String(fee)]);
       res.json({ base_delivery_fee: fee });
     } catch (err) {
-      console.error('[delivery] updateBaseFee:', err.message);
+      console.error('[delivery] updateBaseFee:', safeErrorMetadata(err));
       res.status(500).json({ message: 'Unable to save base delivery fee.' });
     }
   },
@@ -77,13 +89,14 @@ const createDeliveryController = (database) => ({
       return res.status(400).json({ message: 'Enter a village name, valid 6-digit pincode, and road distance above 0 km.' });
     }
     try {
-      const result = await database.run(`INSERT INTO delivery_areas (village_name, pincode, road_distance_km)
-        VALUES (?, ?, ?)`, [village_name, pincode, distance]);
+      const result = await database.run(`INSERT INTO delivery_areas (village_name, pincode, road_distance_km, fixed_fee, free_above)
+        VALUES (?, ?, ?, ?, ?)`, [village_name, pincode, distance, ...fees(req.body)]);
       const area = await database.get('SELECT * FROM delivery_areas WHERE delivery_area_id = ?', [result.lastID]);
       res.status(201).json(area);
     } catch (err) {
+      if (err.message === 'Invalid area fee') return res.status(400).json({message:'Enter non-negative amounts with up to two decimal places.'});
       if (/unique|duplicate/i.test(err.message)) return res.status(409).json({ message: 'That village and pincode are already listed.' });
-      console.error('[delivery] createArea:', err.message);
+      console.error('[delivery] createArea:', safeErrorMetadata(err));
       res.status(500).json({ message: 'Unable to add delivery area.' });
     }
   },
@@ -101,12 +114,13 @@ const createDeliveryController = (database) => ({
       return res.status(400).json({ message: 'Enter a village name, valid 6-digit pincode, and road distance above 0 km.' });
     }
     try {
-      await database.run(`UPDATE delivery_areas SET village_name = ?, pincode = ?, road_distance_km = ?, is_active = ?, updated_at = CURRENT_TIMESTAMP
-        WHERE delivery_area_id = ?`, [village_name, pincode, distance, is_active, id]);
+      await database.run(`UPDATE delivery_areas SET village_name = ?, pincode = ?, road_distance_km = ?, fixed_fee = ?, free_above = ?, is_active = ?, updated_at = CURRENT_TIMESTAMP
+        WHERE delivery_area_id = ?`, [village_name, pincode, distance, ...fees(body,current), is_active, id]);
       res.json(await database.get('SELECT * FROM delivery_areas WHERE delivery_area_id = ?', [id]));
     } catch (err) {
+      if (err.message === 'Invalid area fee') return res.status(400).json({message:'Enter non-negative amounts with up to two decimal places.'});
       if (/unique|duplicate/i.test(err.message)) return res.status(409).json({ message: 'That village and pincode are already listed.' });
-      console.error('[delivery] updateArea:', err.message);
+      console.error('[delivery] updateArea:', safeErrorMetadata(err));
       res.status(500).json({ message: 'Unable to update delivery area.' });
     }
   },
@@ -122,8 +136,9 @@ const createDeliveryController = (database) => ({
         VALUES (?, ?)`, [threshold, amount]);
       res.status(201).json(await database.get('SELECT * FROM delivery_discount_tiers WHERE tier_id = ?', [result.lastID]));
     } catch (err) {
+      if (err.message === 'Invalid area fee') return res.status(400).json({message:'Enter non-negative amounts with up to two decimal places.'});
       if (/unique|duplicate/i.test(err.message)) return res.status(409).json({ message: 'A discount tier already exists for that basket amount.' });
-      console.error('[delivery] createTier:', err.message);
+      console.error('[delivery] createTier:', safeErrorMetadata(err));
       res.status(500).json({ message: 'Unable to add discount tier.' });
     }
   },
@@ -142,8 +157,9 @@ const createDeliveryController = (database) => ({
       await database.run(`UPDATE delivery_discount_tiers SET minimum_basket_amount = ?, discount_amount = ?, is_active = ?, updated_at = CURRENT_TIMESTAMP WHERE tier_id = ?`, [threshold, amount, is_active, id]);
       res.json(await database.get('SELECT * FROM delivery_discount_tiers WHERE tier_id = ?', [id]));
     } catch (err) {
+      if (err.message === 'Invalid area fee') return res.status(400).json({message:'Enter non-negative amounts with up to two decimal places.'});
       if (/unique|duplicate/i.test(err.message)) return res.status(409).json({ message: 'A discount tier already exists for that basket amount.' });
-      console.error('[delivery] updateTier:', err.message);
+      console.error('[delivery] updateTier:', safeErrorMetadata(err));
       res.status(500).json({ message: 'Unable to update discount tier.' });
     }
   },

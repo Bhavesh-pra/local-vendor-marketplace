@@ -1,3 +1,4 @@
+const { safeErrorMetadata } = require('../middleware/logger');
 const getFullUrl = (req, filePath) => {
   if (!filePath) return '';
   if (filePath.startsWith('http://') || filePath.startsWith('https://')) return filePath;
@@ -24,7 +25,7 @@ let cachedVocabulary = null;
 // Rebuild vocabulary cache
 async function rebuildSearchVocabulary(db) {
   try {
-    const products = await db.all('SELECT product_name, brand FROM products WHERE product_status = "active"');
+    const products = await db.all("SELECT product_name, brand FROM products WHERE product_status = 'active'");
     const categories = await db.all('SELECT category_name FROM categories');
     
     const words = new Set();
@@ -48,7 +49,7 @@ async function rebuildSearchVocabulary(db) {
 
     cachedVocabulary = Array.from(words).filter(w => w.length >= 4);
   } catch (err) {
-    console.error('[productController] rebuildSearchVocabulary error:', err.message);
+    console.error('[productController] rebuildSearchVocabulary error:', safeErrorMetadata(err));
   }
 }
 
@@ -399,7 +400,7 @@ const createProductController = (database) => ({
       response.json({ message: 'Product added successfully', product_id });
     } catch (err) {
       await database.run('ROLLBACK');
-      console.error('[productController] addProduct error:', err.message);
+      console.error('[productController] addProduct error:', safeErrorMetadata(err));
       response.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
@@ -415,7 +416,7 @@ const createProductController = (database) => ({
         ORDER BY c.category_name`);
       res.json(categories.map((category) => ({ ...category, image_url: getFullUrl(req, category.image_url) })));
     } catch (err) {
-      console.error('[product] getStoreCategories:', err.message);
+      console.error('[product] getStoreCategories:', safeErrorMetadata(err));
       res.status(500).json({ message: 'Unable to load store categories.' });
     }
   },
@@ -935,7 +936,7 @@ const createProductController = (database) => ({
         const facetRows = await database.all(facetQuery, facetParams);
         brandFacets = facetRows.filter(row=>Number(row.count)>0).map(row => ({ name: row.name, count: row.count }));
       } catch (facetErr) {
-        console.error('[productController] brand facets calculation error:', facetErr);
+        console.error('[productController] brand facets calculation error:', safeErrorMetadata(facetErr));
       }
 
       // ─── Typo Correction & Trending Recovery ───
@@ -1029,7 +1030,7 @@ const createProductController = (database) => ({
               return_policy: mapReturnPolicy(tp.return_policy_type, tp.return_policy_days)
             }));
           } catch (trendErr) {
-            console.error('[productController] getProducts trending recovery error:', trendErr);
+            console.error('[productController] getProducts trending recovery error:', safeErrorMetadata(trendErr));
           }
         }
       }
@@ -1048,7 +1049,7 @@ const createProductController = (database) => ({
         trending
       });
     } catch (err) {
-      console.error('[productController] getProducts error:', err.message);
+      console.error('[productController] getProducts error:', safeErrorMetadata(err));
       res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
@@ -1084,14 +1085,9 @@ const createProductController = (database) => ({
       cleanQ = tokens.join(' ').replace(/\s+/g, ' ').trim();
       tokens = cleanQ.split(' ');
 
-      const ftsTokens = tokens.map(token => `${token}*`);
-      const matchQuery = ftsTokens.join(' AND ');
       const hasDevanagari = /\p{Script=Devanagari}/u.test(cleanQ);
 
-      // SQLite uses FTS5. Supabase PostgreSQL uses parameterized ILIKE filters.
-      let products;
-      if (database.isPostgres) {
-        const productFilters = tokens.map(() => `(
+      const productFilters = tokens.map(() => `(
           p.product_name ILIKE ? OR
           COALESCE(p.product_name_mr, '') ILIKE ? OR
           COALESCE(p.short_description, '') ILIKE ? OR
@@ -1099,8 +1095,8 @@ const createProductController = (database) => ({
           COALESCE(p.brand, '') ILIKE ? OR
           COALESCE(c.category_name, '') ILIKE ?
         )`);
-        const productParams = tokens.flatMap(token => Array(6).fill(`%${token}%`));
-        products = await database.all(`
+      const productParams = tokens.flatMap(token => Array(6).fill(`%${token}%`));
+      const products = await database.all(`
           SELECT p.product_name, p.product_name_mr, COALESCE(p.brand, '') AS brand, COALESCE(c.category_name, '') AS category_name,
                  COALESCE(sales.quantity_sold, 0) AS sales_qty
           FROM products p
@@ -1113,26 +1109,6 @@ const createProductController = (database) => ({
           ) sales ON p.product_id = sales.product_id
           WHERE p.product_status = 'active' AND ${productFilters.join(' AND ')}
         `, productParams);
-      } else {
-        const searchCondition = hasDevanagari
-          ? "COALESCE(p.product_name_mr, '') LIKE ?"
-          : 'fts.products_fts MATCH ?';
-        const searchParameters = hasDevanagari ? [`%${cleanQ}%`] : [matchQuery];
-        products = await database.all(`
-          SELECT p.product_name, p.product_name_mr, COALESCE(p.brand, '') AS brand, COALESCE(c.category_name, '') AS category_name,
-                 COALESCE(sales.quantity_sold, 0) AS sales_qty
-          FROM products p
-          ${hasDevanagari ? '' : 'INNER JOIN products_fts fts ON p.product_id = fts.product_id'}
-          LEFT JOIN categories c ON p.category_id = c.category_id
-          LEFT JOIN (
-            SELECT pv.product_id, SUM(oi.quantity) as quantity_sold
-            FROM order_items oi
-            JOIN product_variants pv ON oi.variant_id = pv.variant_id
-            GROUP BY pv.product_id
-          ) sales ON p.product_id = sales.product_id
-          WHERE p.product_status = 'active' AND ${searchCondition}
-        `, searchParameters);
-      }
 
       // Query database for categories matching prefix
       const categories = await database.all(`
@@ -1190,7 +1166,7 @@ const createProductController = (database) => ({
       const suggestions = Array.from(suggestionsSet).slice(0, 8);
       res.json(suggestions);
     } catch (err) {
-      console.error('[productController] getProductSuggestions error:', err.message);
+      console.error('[productController] getProductSuggestions error:', safeErrorMetadata(err));
       res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
@@ -1442,7 +1418,7 @@ const createProductController = (database) => ({
         res.status(404).json({ message: 'Product not found' });
       }
     } catch (err) {
-      console.error('[productController] getProduct error:', err.message);
+      console.error('[productController] getProduct error:', safeErrorMetadata(err));
       res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },
@@ -1491,7 +1467,7 @@ const createProductController = (database) => ({
         trending_products: products
       });
     } catch (err) {
-      console.error('[productController] getRecommendations error:', err.message);
+      console.error('[productController] getRecommendations error:', safeErrorMetadata(err));
       return res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
   },

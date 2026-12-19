@@ -1,0 +1,18 @@
+.phone-sign-in {
+  display: grid;
+  gap: var(--space-4);
+  margin-block: var(--space-4);
+}
+
+.phone-sign-in h2 {
+  font-size: 1.125rem;
+}
+
+.phone-sign-in button[type="button"],
+button.login-page__link {
+  min-height: 44px;
+  background: transparent;
+  border: 0;
+  color: var(--color-brand-primary);
+  cursor: pointer;
+}

@@ -8,16 +8,18 @@ const { calculateDeliveryCharge } = require('./deliveryService');
 /**
  * Calculates the complete order pricing summary for an active cart.
  *
- * @param {object} database sqlite database connection
+ * @param {object} database PostgreSQL adapter or active transaction
  * @param {number} userId authenticated user's ID
  * @param {string|null} couponCode optional coupon code to apply and validate
  * @returns {Promise<object>} pricing summary object
  */
-const calculateOrderSummary = async (database, userId, couponCode = null, delivery = {}) => {
+const calculateOrderSummary = async (database, userId, couponCode = null, delivery = {}, selectedCartId = null) => {
   // 1. Get active cart for user
   const cart = await database.get(
-    "SELECT cart_id FROM cart WHERE user_id = ? AND status = 'active' ORDER BY created_at DESC LIMIT 1",
-    [userId]
+    selectedCartId == null
+      ? "SELECT cart_id FROM cart WHERE user_id = ? AND status = 'active' ORDER BY created_at DESC LIMIT 1"
+      : "SELECT cart_id FROM cart WHERE user_id = ? AND status = 'active' AND cart_id = ?",
+    selectedCartId == null ? [userId] : [userId, selectedCartId]
   );
   if (!cart) {
     return {

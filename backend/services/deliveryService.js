@@ -27,21 +27,25 @@ const timeSeconds = (time) => {
   return hours * 3600 + minutes * 60;
 };
 
+const visibleArea = area => process.env.NODE_ENV === 'development' || !area.village_name.startsWith('[DEV]');
+
 async function getDeliverySetup(database) {
   const [baseFeeRow, rateRow] = await Promise.all([
     database.get("SELECT value FROM platform_settings WHERE key = 'delivery_base_fee'"),
     database.get("SELECT value FROM platform_settings WHERE key = 'delivery_extra_km_rate'"),
   ]);
   const discountCount = await database.get('SELECT COUNT(*) AS count FROM delivery_discount_tiers WHERE is_active = 1');
-  const areaCount = await database.get('SELECT COUNT(*) AS count FROM delivery_areas WHERE is_active = 1');
+  const areaCount = await database.get(`SELECT COUNT(fixed_fee) AS fixed, COUNT(*) AS count FROM delivery_areas WHERE is_active = 1
+    AND (? = 'development' OR village_name NOT LIKE '[DEV]%')`, [process.env.NODE_ENV || '']);
   const parseFee = (row) => row && String(row.value).trim() !== '' ? Number(row.value) : null;
   const baseFee = parseFee(baseFeeRow);
   const rate = parseFee(rateRow);
   const validBaseFee = Number.isFinite(baseFee) && baseFee >= 0;
   const validRate = Number.isFinite(rate) && rate >= 0;
-  const configured = validBaseFee && validRate && discountCount.count > 0 && areaCount.count > 0;
+  const distanceEnabled = validBaseFee && validRate && discountCount.count > 0;
+  const configured = areaCount.fixed > 0 || (distanceEnabled && areaCount.count > 0);
   return {
-    configured,
+    configured, distanceEnabled,
     base_delivery_fee: validBaseFee ? baseFee : null,
     additional_km_rate: validRate ? rate : null,
   };
@@ -102,18 +106,20 @@ async function calculateDeliveryCharge(database, { fulfillment_method, delivery_
   const setup = await getDeliverySetup(database);
   if (!setup.configured) throw Object.assign(new Error('Delivery is not configured yet. Choose free store pickup or contact the store.'), { code: 'DELIVERY_NOT_CONFIGURED' });
 
-  const area = await database.get('SELECT delivery_area_id, village_name, pincode, road_distance_km FROM delivery_areas WHERE delivery_area_id = ? AND is_active = 1', [delivery_area_id]);
-  if (!area) throw Object.assign(new Error('That delivery village is not available. Choose a listed village or store pickup.'), { code: 'INVALID_DELIVERY_AREA' });
+  const area = await database.get('SELECT delivery_area_id, village_name, pincode, road_distance_km, fixed_fee, free_above FROM delivery_areas WHERE delivery_area_id = ? AND is_active = 1', [delivery_area_id]);
+  if (!area || !visibleArea(area) || (area.fixed_fee == null && !setup.distanceEnabled)) throw Object.assign(new Error('That delivery village is not available. Choose a listed village or store pickup.'), { code: 'INVALID_DELIVERY_AREA' });
 
   const distance = Number(area.road_distance_km);
-  const extraKm = Math.max(0, Math.ceil(distance - 1));
+  const fixed = area.fixed_fee != null;
+  const extraKm = fixed ? 0 : Math.max(0, Math.ceil(distance - 1));
   const extraFee = Math.round(extraKm * setup.additional_km_rate * 100) / 100;
-  const feeBeforeDiscount = setup.base_delivery_fee + extraFee;
-  const tier = await database.get(`SELECT tier_id, minimum_basket_amount, discount_amount
+  const feeBeforeDiscount = fixed ? Number(area.fixed_fee) : Math.round((setup.base_delivery_fee + extraFee)*100)/100;
+  const tier = fixed ? null : await database.get(`SELECT tier_id, minimum_basket_amount, discount_amount
     FROM delivery_discount_tiers
     WHERE is_active = 1 AND minimum_basket_amount <= ?
     ORDER BY minimum_basket_amount DESC LIMIT 1`, [subtotal]);
-  const discount = tier ? Math.min(Number(tier.discount_amount), feeBeforeDiscount) : 0;
+  const free = area.free_above != null && subtotal >= Number(area.free_above);
+  const discount = free ? feeBeforeDiscount : fixed ? 0 : tier ? Math.min(Number(tier.discount_amount), feeBeforeDiscount) : 0;
   if (pincode && String(pincode) !== String(area.pincode)) {
     throw Object.assign(new Error('Pincode does not match the selected delivery village.'), { code: 'INVALID_DELIVERY_PINCODE' });
   }
@@ -125,13 +131,13 @@ async function calculateDeliveryCharge(database, { fulfillment_method, delivery_
     delivery_village: area.village_name,
     delivery_pincode: area.pincode,
     delivery_distance_km: distance,
-    delivery_extra_km_rate: setup.additional_km_rate,
-    delivery_base_fee: setup.base_delivery_fee,
+    delivery_extra_km_rate: fixed ? 0 : setup.additional_km_rate,
+    delivery_base_fee: fixed ? feeBeforeDiscount : setup.base_delivery_fee,
     delivery_extra_km: extraKm,
     delivery_extra_fee: extraFee,
     delivery_fee_before_discount: feeBeforeDiscount,
     delivery_discount_amount: discount,
-    delivery_discount_tier_id: tier?.tier_id ?? null,
+    delivery_discount_tier_id: free || fixed ? null : tier?.tier_id ?? null,
     shipping_fee: Math.max(0, feeBeforeDiscount - discount),
     delivery_run_id: run.delivery_run_id,
     delivery_run_date: run.date,
@@ -141,6 +147,7 @@ async function calculateDeliveryCharge(database, { fulfillment_method, delivery_
 }
 
 module.exports = {
+  visibleArea,
   ORDER_CUTOFF_MINUTES,
   TIME_ZONE,
   getDeliverySetup,

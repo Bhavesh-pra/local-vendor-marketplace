@@ -1,3 +1,6 @@
+import { PhoneSignIn } from '../../components/PhoneSignIn.jsx';
+import { CustomerAddress } from './CustomerAddress.jsx';
+import { UdhariRequest } from './UdhariRequest.jsx';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { PageLayout } from '../../components/layout/PageLayout/index.jsx';
@@ -172,6 +175,7 @@ export default function Profile() {
             </form>
           </section>
 
+          {role === 'customer' && <><PhoneSignIn linking /><CustomerAddress /><UdhariRequest /></>}
           <footer className="profile-page__footer">
             <Button
               variant="outline"

@@ -1,5 +1,7 @@
 # Project Roadmap & Operating Model - Local Vendor Marketplace (v1.0.1 Frozen)
 
+> **Current direction (2026-12-14):** The product is a single-store HariOm Kirana grocery application. The React website (including admin), Expo app, Express API, Supabase PostgreSQL and Supabase Storage are the target architecture. Phase 0 is **INCOMPLETE** and is a release gate; see [the completion checklist](docs/phase-0-completion-checklist.md). The older marketplace/mobile/search roadmap below is historical planning context, not evidence that those phases are active or complete. Phase 1 and later work wait for Phase 0 acceptance.
+
 This document serves as the project's **engineering operating model** and development blueprint. It is divided into:
 1. **Delivery Roadmap (Active Execution):** Milestone-based short-term sprint breakdowns, success criteria, and non-goals.
 2. **Product Vision Roadmap (Long-Term Plan):** Stream-grouped phases, continuous tracks, living risk register, and showcase case studies.
@@ -14,11 +16,9 @@ This delivery roadmap serves as the day-to-day directive, detailing the active p
 ```
 Current Sprint/Active Execution Focus
 ------------------------------------
-Phase 3: Mobile Experience (Active)
-   ↓
-Phase 3.5: Performance & UX Foundation (Queued)
-   ↓
-Phase 4: Discovery & Search (Queued)
+Phase 0: Development baseline verified, see docs/phase-0-completion-checklist.md
+   ↓ acceptance gate
+Phase 1: Customer experience (in progress)
 ```
 
 ## Active Phase 3: Mobile Experience
@@ -149,7 +149,7 @@ graph TD
 ```
 
 ### Stream 1: Core Commerce
-*   **Phase 0–2: Core Commerce (Completed)**
+*   **Phase 0–2: Core Commerce (NOT COMPLETE; Phase 0 is the current foundation gate)**
     *   Variant-based inventory schema, inventory movements audit logs, order checkouts, and ratings.
 
 ### Stream 2: Core Experience
@@ -191,7 +191,7 @@ graph TD
     *   Multi-vendor onboarding portals, verification, seller storefront configurations, vendor payouts, disputes, commission logs, and performance scoring.
     *   *AI Opportunity:* AI Fraud Detection (flagging anomaly transaction activities or supplier review manipulation).
 *   **Phase 13: Scalability Evolution**
-    *   Incremental upgrades based on profiling: async background job queues (BullMQ), caching layers (Redis), object media storage (AWS S3), and database migration (SQLite $\rightarrow$ PostgreSQL).
+    *   Incremental upgrades based on profiling: async background job queues (BullMQ), caching layers (Redis), Supabase Storage media cutover and operational hardening.
 *   **Phase 14: Portfolio Showcase & Case Study**
     *   Architecture Decision Records (ADRs), technical doc diagrams (architecture, sequence, ER), engineering metrics (Lighthouse scores, bundle audits, security checklists), demo assets, and case study trade-off business papers.
 
@@ -222,7 +222,7 @@ To maintain consistent repository health and code quality, every sprint mileston
 
 | Risk | Impact | Mitigation |
 | :--- | :--- | :--- |
-| **SQLite write-concurrency limits** | Medium | Only migrate database engine to PostgreSQL when performance profiling shows write-locks blocking operations. |
+| **Supabase availability and connection capacity** | Medium | Tune managed pooler limits and monitor readiness; runtime has no local database fallback. |
 | **Recommendation engine quality** | Low | Start with rule-based SQL queries, then evolve to advanced ranking features. |
 | **Large client bundle size** | High | Keep router code split and run build audits after every major feature. |
 | **Slow admin data tables** | Medium | Implement virtualized (windowed) tables for large analytics views. |

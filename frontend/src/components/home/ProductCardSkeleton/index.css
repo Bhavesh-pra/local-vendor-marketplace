@@ -1,49 +1,38 @@
-/* ProductCardSkeleton — mirrors new ProductCard layout exactly */
 .product-card-skeleton {
-  display: flex;
-  flex-direction: column;
-  background: var(--color-surface-raised);
+  padding: 8px;
+  min-width: 0;
   border: 1px solid var(--color-border-subtle);
-  border-radius: 16px;
-  overflow: hidden;
-  height: 350px; /* matches desktop card height */
-  max-width: 270px;
-  min-width: 220px;
-  width: 100%;
-  margin-inline: auto;
-}
-
-.product-card-skeleton__image-wrap {
-  height: 160px;
-  overflow: hidden;
-  background: var(--color-surface-elevated);
-  padding: var(--space-4);
+  border-radius: 12px;
+  background: var(--color-surface-raised);
 }
 
 .product-card-skeleton__body {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 12px 14px;
-  flex: 1;
+  gap: 4px;
+  padding: 8px 2px 2px;
 }
 
-@media (max-width: 1099px) and (min-width: 768px) {
-  .product-card-skeleton {
-    height: 330px;
-  }
-  .product-card-skeleton__image-wrap {
-    height: 140px;
-  }
+.product-card-skeleton__image {
+  aspect-ratio: 5 / 4;
 }
 
-@media (max-width: 767px) {
-  .product-card-skeleton {
-    height: 290px;
-    min-width: 0;
+.product-card-skeleton__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 5px 8px;
+  padding-top: 6px;
+}
+
+@media (max-width: 480px) {
+  .product-card-skeleton__image {
+    aspect-ratio: 1;
   }
-  .product-card-skeleton__image-wrap {
-    height: 120px;
-    padding: var(--space-2);
+
+  .product-card-skeleton__footer {
+    flex-direction: column;
+    align-items: stretch;
   }
 }

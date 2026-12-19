@@ -1,5 +1,3 @@
-const path = require('path');
-const fs = require('fs');
 const { checkReviewEligibility } = require('../services/reviewEligibility');
 
 const createReviewController = (database) => ({
@@ -312,18 +310,13 @@ const createReviewController = (database) => ({
         return res.status(400).json({ message: validationErr.message });
       }
 
-      const uploadDir = path.join(__dirname, '../uploads/reviews');
-      if (!fs.existsSync(uploadDir)) {
-        fs.mkdirSync(uploadDir, { recursive: true });
-      }
-      
-      const filePath = path.join(uploadDir, validated.uniqueName);
-      fs.writeFileSync(filePath, validated.buffer);
-      
-      const relativePath = `/uploads/reviews/${validated.uniqueName}`;
-      res.json({ fileUrl: relativePath });
+      const ext = require('node:path').extname(fileName).toLowerCase();
+      const contentType = ({ '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.gif': 'image/gif', '.webp': 'image/webp' })[ext];
+      const { uploadMedia } = require('../services/supabaseStorage');
+      const media = await uploadMedia({ bucket: 'reviews', objectPath: validated.uniqueName, buffer: validated.buffer, contentType });
+      res.json({ fileUrl: media.publicUrl, storagePath: `reviews/${media.path}` });
     } catch (err) {
-      console.error('[review] uploadReviewMedia:', err.message);
+      console.error('[review] uploadReviewMedia failed.');
       res.status(500).json({ message: 'Unable to upload this file.' });
     }
   }

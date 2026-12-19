@@ -10,10 +10,22 @@
   flex-direction: column;
   gap: 0;
   position: sticky;
-  top: calc(var(--header-height, 72px) + var(--space-6));
-  max-height: calc(100vh - var(--header-height, 72px) - var(--space-12));
+  top: calc(var(--header-height, 64px) + 92px);
+  max-height: calc(100vh - var(--header-height, 64px) - 108px);
+  align-self: start;
   overflow-y: auto;
-  box-shadow: var(--shadow-md);
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-brand-secondary) transparent;
+  box-shadow: var(--shadow-sm);
+}
+
+.filter-sidebar::-webkit-scrollbar {
+  width: 5px;
+}
+
+.filter-sidebar::-webkit-scrollbar-thumb {
+  background: var(--color-brand-secondary);
+  border-radius: var(--radius-full);
 }
 
 .filter-sidebar--desktop-hidden {
@@ -47,8 +59,8 @@
 }
 
 .filter-sidebar__count-badge {
-  background: var(--color-text-brand, #EAB308);
-  color: #000;
+  background: var(--color-brand-primary);
+  color: #FFFFFF;
   font-size: 0.65rem;
   font-weight: 800;
   width: 18px;
@@ -83,7 +95,7 @@
 .filter-sidebar__clear-btn {
   background: none;
   border: none;
-  color: var(--color-text-brand, #EAB308);
+  color: var(--color-brand-primary);
   font-size: 0.72rem;
   font-weight: 600;
   cursor: pointer;
@@ -166,12 +178,12 @@
 }
 
 .filter-sidebar__option:hover {
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--color-surface-elevated);
 }
 
 .filter-sidebar__radio,
 .filter-sidebar__checkbox {
-  accent-color: #EAB308;
+  accent-color: var(--color-brand-secondary);
   width: 14px;
   height: 14px;
   flex-shrink: 0;
@@ -207,8 +219,46 @@
 }
 
 .filter-sidebar__clear-all-btn:hover {
-  border-color: #EAB308;
-  color: #EAB308;
+  border-color: var(--color-brand-primary);
+  color: var(--color-brand-primary);
+  background: var(--color-surface-elevated);
+}
+
+.filter-sidebar__mobile-apply-btn {
+  display: none;
+}
+
+@media (max-width: 992px) {
+  .filter-sidebar__footer {
+    margin-top: auto;
+    display: flex;
+    gap: var(--space-2);
+    padding-top: var(--space-3);
+    border-top: 1px solid var(--color-border-subtle);
+    background: var(--color-surface-raised);
+  }
+
+  .filter-sidebar__mobile-apply-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 1.5;
+    min-height: 44px;
+    padding: 0 var(--space-4);
+    border: none;
+    border-radius: 10px;
+    background: var(--color-brand-primary);
+    color: #FFFFFF;
+    font-family: var(--font-family-heading);
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-bold);
+    cursor: pointer;
+  }
+
+  .filter-sidebar__clear-all-btn {
+    flex: 1;
+    min-height: 44px;
+  }
 }
 
 /* ── Mobile Backdrop ─────────────────────────────────────── */

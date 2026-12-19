@@ -1,0 +1,6 @@
+.pickup-select,.pickup-panel{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;min-width:0;margin-block:12px;font-size:1rem}
+.pickup-select select,.pickup-panel button{font:inherit;padding:10px 12px;border:1px solid #a5b9ad;border-radius:8px;background:white;color:#194c35;min-height:44px;max-width:100%}
+.pickup-panel{padding:16px;background:#f5f9f6;border-radius:12px;color:#193829}
+.pickup-panel button{width:fit-content;cursor:pointer;margin-right:6px;font-weight:600}
+.pickup-panel button:disabled{opacity:.55;cursor:default}
+.pickup-panel button:hover:enabled{background:#e1f1e7}

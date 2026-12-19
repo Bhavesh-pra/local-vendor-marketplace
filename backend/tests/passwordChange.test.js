@@ -4,26 +4,42 @@ const express = require('express');
 const request = require('supertest');
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcrypt');
-const { open } = require('sqlite');
-const sqlite3 = require('sqlite3');
+const { Pool } = require('pg');
+const { createPgAdapter } = require('../pgAdapter');
+const { testConnection } = require('./testConnection');
 const { createAuthController } = require('../controllers/authController');
 const { createAuthRoutes } = require('../routes/authRoutes');
 
 const TEST_SECRET = 'password-change-tests-only-secret-long-enough';
+const connectionString = process.env.PG_TEST_DATABASE_URL;
+const projectRef = process.env.PG_TEST_PROJECT_REF;
+const enabled = process.env.RUN_POSTGRES_INTEGRATION === 'true' && Boolean(connectionString && projectRef && process.env.PG_TEST_DATABASE_APPROVED === 'dedicated-non-production');
 
-test('password changes verify the old password and revoke every existing session', async t => {
+test('password changes verify the old password and revoke every existing session', { skip: !enabled }, async t => {
+  const target = testConnection({
+    url: connectionString,
+    projectRef,
+    approved: process.env.PG_TEST_DATABASE_APPROVED,
+  });
+  const pool = new Pool({
+    ...target,
+    max: 1,
+    connectionTimeoutMillis: 3000,
+    statement_timeout: 10_000,
+    query_timeout: 11_000,
+  });
   const oldSecret = process.env.JWT_SECRET;
   process.env.JWT_SECRET = TEST_SECRET;
-  t.after(() => {
+  t.after(async () => {
     if (oldSecret === undefined) delete process.env.JWT_SECRET;
     else process.env.JWT_SECRET = oldSecret;
+    await pool.end();
   });
 
-  const db = await open({ filename: ':memory:', driver: sqlite3.Database });
-  t.after(() => db.close());
+  const db = createPgAdapter(pool);
   const oldPassword = 'Previous-Account-Password-26!';
   await db.exec(`
-    CREATE TABLE users (
+    CREATE TEMP TABLE users (
       user_id INTEGER PRIMARY KEY,
       username TEXT NOT NULL,
       email TEXT NOT NULL,
@@ -32,24 +48,25 @@ test('password changes verify the old password and revoke every existing session
       status TEXT NOT NULL,
       session_version INTEGER NOT NULL DEFAULT 0
     );
-    CREATE TABLE refresh_tokens (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
+    CREATE TEMP TABLE refresh_tokens (
+      id BIGSERIAL PRIMARY KEY,
       user_id INTEGER NOT NULL,
       token_hash TEXT NOT NULL,
       ip_address TEXT,
       user_agent TEXT,
-      expires_at TEXT NOT NULL,
-      last_used_at TEXT,
-      created_at TEXT,
-      revoked_at TEXT
+      expires_at TIMESTAMPTZ NOT NULL,
+      last_used_at TIMESTAMPTZ,
+      created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+      revoked_at TIMESTAMPTZ
     );
   `);
   await db.run(
-    'INSERT INTO users (user_id, username, email, password_hash, role, status) VALUES (1, ?, ?, ?, ?, ?)',
-    ['Store Admin', 'admin@example.test', await bcrypt.hash(oldPassword, 4), 'admin', 'active']
+    'INSERT INTO users (user_id, username, email, password_hash, role, status) VALUES (?, ?, ?, ?, ?, ?)',
+    [1, 'Store Admin', 'admin@example.test', await bcrypt.hash(oldPassword, 4), 'admin', 'active']
   );
   await db.run(
-    "INSERT INTO refresh_tokens (user_id, token_hash, expires_at) VALUES (1, 'existing-token-hash', '2099-01-01T00:00:00.000Z')"
+    'INSERT INTO refresh_tokens (user_id, token_hash, expires_at) VALUES (?, ?, ?)',
+    [1, 'existing-token-hash', '2099-01-01T00:00:00.000Z']
   );
 
   const app = express();

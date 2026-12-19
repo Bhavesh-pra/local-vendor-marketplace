@@ -1,3 +1,4 @@
+const { safeErrorMetadata } = require('../middleware/logger');
 const crypto = require('crypto');
 const { indiaDateOffset } = require('../services/indiaDate');
 const { getCheckoutSettings, getAvailablePaymentMethods, isOnlineGatewayConfigured } = require('../services/checkoutSettings');
@@ -56,7 +57,7 @@ const createPaymentController = (database, integrations = {}) => {
         [entityType, entityId, action, actor, JSON.stringify(metadata)]
       );
     } catch (err) {
-      console.error('[Financial Event Log Error]:', err.message);
+      console.error('[Financial Event Log Error]:', safeErrorMetadata(err));
     }
   };
 
@@ -70,7 +71,7 @@ const createPaymentController = (database, integrations = {}) => {
         [eventName, userId, sessionId, productId, categoryId, JSON.stringify(metadata)]
       );
     } catch (err) {
-      console.error('[Telemetry Event Log Error]:', err.message);
+      console.error('[Telemetry Event Log Error]:', safeErrorMetadata(err));
     }
   };
 
@@ -156,7 +157,7 @@ const createPaymentController = (database, integrations = {}) => {
           [payment.payment_id]
         ).catch(() => {});
       }
-      console.error('[Razorpay order creation error]:', error.message);
+      console.error('[Razorpay order creation error]:', safeErrorMetadata(error));
       return res.status(error.status || 502).json({ message: error.status ? error.message : 'Unable to start online payment. Please retry or choose cash on delivery.' });
     }
   };
@@ -290,7 +291,7 @@ const createPaymentController = (database, integrations = {}) => {
           methods: onlineEnabled ? ['upi', 'card', 'netbanking', 'wallet'] : []
         });
       } catch (err) {
-        console.error('[Payment config error]:', err.message);
+        console.error('[Payment config error]:', safeErrorMetadata(err));
         return res.status(500).json({ message: 'Unable to load payment options.' });
       }
     },
@@ -317,7 +318,7 @@ const createPaymentController = (database, integrations = {}) => {
           }
           return initiateRazorpayPayment(req, res, order, payment_method, idempotencyKey);
         } catch (error) {
-          console.error('[Payment initiate error]:', error.message);
+          console.error('[Payment initiate error]:', safeErrorMetadata(error));
           return res.status(error.status || 500).json({ message: error.status ? error.message : 'Unable to complete payment operation.' });
         }
       }
@@ -407,7 +408,7 @@ const createPaymentController = (database, integrations = {}) => {
           throw trxErr;
         }
       } catch (err) {
-        console.error('[Payment initiate error]:', err.message);
+        console.error('[Payment initiate error]:', safeErrorMetadata(err));
         return res.status(err.status || 500).json({ message: err.status ? err.message : 'Unable to complete payment operation.' });
       }
     },
@@ -421,9 +422,9 @@ const createPaymentController = (database, integrations = {}) => {
       let intent;
       try{
         intent=await withDbContext(async()=>{
-          await database.run(database.isPostgres?'BEGIN TRANSACTION':'BEGIN IMMEDIATE');
+          await database.run('BEGIN TRANSACTION');
           try{
-            // Lock the customer row on PostgreSQL; BEGIN IMMEDIATE serializes SQLite writers.
+            // Lock the customer row inside this PostgreSQL transaction before balance changes.
             const customer=await database.get(`SELECT * FROM store_customers WHERE user_id=? AND udhari_enabled=1${database.isPostgres?' FOR UPDATE':''}`,[req.userId]);
             if(!customer)throw Object.assign(new Error('Udhari is not enabled for this account.'),{status:403});
             const existing=await database.get('SELECT * FROM udhari_payment_intents WHERE idempotency_key=?',[key]);
@@ -451,7 +452,7 @@ const createPaymentController = (database, integrations = {}) => {
         if(!providerOrder?.id||Number(providerOrder.amount)!==Math.round(amount*100)||providerOrder.currency!=='INR')throw new Error('Razorpay returned an invalid payment order.');
         await database.run("UPDATE udhari_payment_intents SET status='initiated',provider_order_id=?,updated_at=CURRENT_TIMESTAMP WHERE intent_id=?",[providerOrder.id,intent.intent_id]);
         return res.status(201).json({intent_id:intent.intent_id,status:'initiated',provider_order_id:providerOrder.id,key_id:process.env.RAZORPAY_KEY_ID,amount_paise:Math.round(amount*100),currency:'INR'});
-      }catch(error){if(intent?.intent_id&&!intent.provider_order_id)await database.run("UPDATE udhari_payment_intents SET status='failed',updated_at=CURRENT_TIMESTAMP WHERE intent_id=? AND status='created'",[intent.intent_id]).catch(()=>{});console.error('[Razorpay Udhari initiate error]:',error.message);return res.status(error.status||502).json({message:error.status?error.message:'Unable to start Udhari payment. Please retry or pay at the shop.'});}
+      }catch(error){if(intent?.intent_id&&!intent.provider_order_id)await database.run("UPDATE udhari_payment_intents SET status='failed',updated_at=CURRENT_TIMESTAMP WHERE intent_id=? AND status='created'",[intent.intent_id]).catch(()=>{});console.error('[Razorpay Udhari initiate error]:', safeErrorMetadata(error));return res.status(error.status||502).json({message:error.status?error.message:'Unable to start Udhari payment. Please retry or pay at the shop.'});}
     },
 
     verifyUdhariPayment: async (req,res)=>{
@@ -467,7 +468,7 @@ const createPaymentController = (database, integrations = {}) => {
         if(received.length!==expected.length||!crypto.timingSafeEqual(received,expected))return res.status(400).json({message:'Payment signature verification failed.'});
         const result=await settleUdhariPayment({intent,providerPaymentId,actor:'customer'});
         return res.json({success:true,status:'paid',duplicate:result.duplicate});
-      }catch(error){console.error('[Razorpay Udhari verification error]:',error.message);return res.status(error.status||502).json({message:error.status?error.message:'Unable to confirm repayment. Check your balance before retrying.'});}
+      }catch(error){console.error('[Razorpay Udhari verification error]:', safeErrorMetadata(error));return res.status(error.status||502).json({message:error.status?error.message:'Unable to confirm repayment. Check your balance before retrying.'});}
     },
 
     verifyRazorpayPayment: async (req, res) => {
@@ -510,7 +511,7 @@ const createPaymentController = (database, integrations = {}) => {
         const result = await settleRazorpayPayment({ payment, providerPaymentId, actor: 'checkout' });
         return res.status(200).json({ success: true, payment_status: 'paid', duplicate: result.duplicate });
       } catch (error) {
-        console.error('[Razorpay payment verification error]:', error.message);
+        console.error('[Razorpay payment verification error]:', safeErrorMetadata(error));
         return res.status(error.status || 502).json({ message: error.status ? error.message : 'Unable to verify payment. Please refresh your order status before retrying.' });
       }
     },
@@ -613,10 +614,10 @@ const createPaymentController = (database, integrations = {}) => {
         await database.run('INSERT INTO razorpay_webhook_events (event_id, event_type) VALUES (?, ?)', [eventId, eventType || 'unknown']);
         return res.status(200).json({ received: true, ignored: eventType !== 'payment.captured' });
       } catch (error) {
-        if (error.code === 'SQLITE_CONSTRAINT' || error.code === '23505') {
+        if (error.code === '23505') {
           return res.status(200).json({ received: true, duplicate: true });
         }
-        console.error('[Razorpay webhook error]:', error.message);
+        console.error('[Razorpay webhook error]:', safeErrorMetadata(error));
         return res.status(error.status || 500).json({ message: 'Unable to process payment notification.' });
       }
     },
@@ -760,7 +761,7 @@ const createPaymentController = (database, integrations = {}) => {
           throw trxErr;
         }
       } catch (err) {
-        console.error('[Payment simulation error]:', err.message);
+        console.error('[Payment simulation error]:', safeErrorMetadata(err));
         return res.status(err.status || 500).json({ message: err.status ? err.message : 'Unable to complete payment operation.' });
       }
     },
@@ -853,7 +854,7 @@ const createPaymentController = (database, integrations = {}) => {
           throw trxErr;
         }
       } catch (err) {
-        console.error('[Payment retry error]:', err.message);
+        console.error('[Payment retry error]:', safeErrorMetadata(err));
         return res.status(err.status || 500).json({ message: err.status ? err.message : 'Unable to complete payment operation.' });
       }
     },
@@ -928,7 +929,7 @@ const createPaymentController = (database, integrations = {}) => {
         const tx = await database.get("SELECT * FROM wallet_transactions WHERE id = ?", [txId]);
         return res.status(201).json(tx);
       } catch (err) {
-        console.error('[Wallet deposit error]:', err.message);
+        console.error('[Wallet deposit error]:', safeErrorMetadata(err));
         return res.status(err.status || 500).json({ message: err.status ? err.message : 'Unable to complete payment operation.' });
       }
     },
@@ -941,7 +942,9 @@ const createPaymentController = (database, integrations = {}) => {
            FROM wallet_transactions WHERE user_id = ?`,
           [req.userId]
         );
-        const balance = ledgerSum ? (ledgerSum.balance || 0) : 0;
+        // PostgreSQL returns SUM(NUMERIC) as a string; keep the API's numeric
+        // balance contract consistent with the former SQLite path.
+        const balance = Number(ledgerSum?.balance || 0);
         return res.status(200).json({ balance });
       } catch (err) {
         return res.status(err.status || 500).json({ message: err.status ? err.message : 'Unable to complete payment operation.' });
@@ -1009,7 +1012,7 @@ const createPaymentController = (database, integrations = {}) => {
           return res.status(404).json({ message: 'Order not found.' });
         }
 
-        if (order.payment_method !== 'COD') {
+        if (order.payment_method !== 'COD' || order.payment_mode === 'udhari') {
           return res.status(400).json({ message: 'Order is not a COD order.' });
         }
 
@@ -1021,6 +1024,15 @@ const createPaymentController = (database, integrations = {}) => {
 
         await database.run('BEGIN TRANSACTION');
         try {
+          const claimed = await database.run(
+            `UPDATE orders SET payment_status = 'paid', updated_at=CURRENT_TIMESTAMP
+             WHERE order_id=? AND payment_method='COD' AND payment_status IN ('pending','failed')
+               AND status=? AND status NOT IN ('cancelled','returned')`, [order_id, order.status]
+          );
+          if (!claimed.changes) {
+            await database.run('ROLLBACK');
+            return res.status(409).json({ message: 'Order or payment changed. Refresh before collecting cash.' });
+          }
           // Create a completed payment record for COD collection
           const result = await database.run(
             `INSERT INTO payments (order_id, payment_method, status, amount, transaction_reference, idempotency_key)
@@ -1034,12 +1046,6 @@ const createPaymentController = (database, integrations = {}) => {
             `INSERT INTO payment_events (payment_id, previous_state, new_state, actor, metadata)
              VALUES (?, NULL, 'completed', 'admin', ?)`,
             [payment_id, JSON.stringify({ message: 'COD cash collected by admin.', notes: notes || null, admin_id: req.userId })]
-          );
-
-          // Update order payment status to paid
-          await database.run(
-            `UPDATE orders SET payment_status = 'paid', updated_at = datetime('now') WHERE order_id = ?`,
-            [order_id]
           );
 
           // Log order event for audit trail
@@ -1090,19 +1096,20 @@ const createPaymentController = (database, integrations = {}) => {
           }
 
           await database.run('COMMIT');
-          const updatedOrder = await database.get('SELECT payment_status, payment_method FROM orders WHERE order_id = ?', [order_id]);
+
           return res.status(200).json({
             message: 'COD cash marked as collected. Order payment status updated to paid.',
             transaction_reference: ref,
             payment_id,
-            payment_status: updatedOrder.payment_status
+            payment_status: 'paid'
           });
         } catch (trxErr) {
           await database.run('ROLLBACK');
           throw trxErr;
         }
       } catch (err) {
-        console.error('[COD collect error]:', err.message);
+        if (['40001','23505'].includes(err.code)) return res.status(409).json({ message: 'Refresh to check the latest payment status.' });
+        console.error('[COD collect error]:', safeErrorMetadata(err));
         return res.status(err.status || 500).json({ message: err.status ? err.message : 'Unable to complete payment operation.' });
       }
     }

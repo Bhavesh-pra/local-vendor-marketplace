@@ -1,4 +1,3 @@
-require('dotenv').config();
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
@@ -6,8 +5,14 @@ const { open } = require('sqlite');
 const sqlite3 = require('sqlite3');
 const { Client } = require('pg');
 const { postgresTlsOptions } = require('../securityConfig');
+const { requireNonProductionPostgresTarget } = require('./nonProductionTarget');
 
 async function runAdminBackupAndSafeguards() {
+  const targetUrl = requireNonProductionPostgresTarget({
+    url: process.env.PG_PARITY_DATABASE_URL,
+    projectRef: process.env.PG_PARITY_PROJECT_REF,
+    approved: process.env.PG_PARITY_APPROVED,
+  });
   console.log('=====================================================');
   console.log('PHASE 2: Admin Data Backup & Safeguard Manifest');
   console.log('=====================================================');
@@ -126,7 +131,8 @@ async function runAdminBackupAndSafeguards() {
   // 4. Inspect Target Database for conflicts
   console.log(`\nStep 3: Checking Supabase PostgreSQL for conflicting Admin or user accounts...`);
   const pgClient = new Client({
-    connectionString: process.env.DATABASE_URL,
+    connectionString: targetUrl,
+    options: '-c default_transaction_read_only=on',
     ssl: postgresTlsOptions()
   });
   await pgClient.connect();

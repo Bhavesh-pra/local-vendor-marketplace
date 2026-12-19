@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { Search, Star, EyeOff, Check } from 'lucide-react';
+import { resolveMediaUrl } from '../../../lib/mediaUrl.js';
 import { adminService } from '../../../services/adminService.js';
 import { useToast } from '../../../hooks/useToast.js';
 import { useDocumentTitle } from '../../../hooks/useDocumentTitle.js';
@@ -279,12 +280,12 @@ export default function Reviews() {
                             {r.images.map((img) => (
                               <a
                                 key={img.image_id}
-                                href={`${import.meta.env.VITE_API_BASE_URL || ''}${img.image_url}`}
+                                href={resolveMediaUrl(img.image_url, import.meta.env.VITE_API_BASE_URL)}
                                 target="_blank"
                                 rel="noreferrer"
                                 className="reviews-page__image-thumb"
                               >
-                                <img src={`${import.meta.env.VITE_API_BASE_URL || ''}${img.image_url}`} alt="Review attachment" width="40" height="40" loading="lazy" decoding="async" />
+                                <img src={resolveMediaUrl(img.image_url, import.meta.env.VITE_API_BASE_URL)} alt="Review attachment" width="40" height="40" loading="lazy" decoding="async" />
                               </a>
                             ))}
                           </div>

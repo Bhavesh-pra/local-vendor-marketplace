@@ -1,3 +1,4 @@
+import { addGuest } from '../../lib/guestBasket.js';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { PageLayout } from '../../components/layout/PageLayout/index.jsx';
@@ -21,6 +22,7 @@ import { getItem, setItem } from '../../utils/storage.js';
 import Breadcrumbs from '../../components/Product/Breadcrumbs.jsx';
 import HighlightsSection from '../../components/Product/HighlightsSection.jsx';
 import RatingSummary from '../../components/Product/RatingSummary.jsx';
+import { optionName } from '../../lib/optionName.js';
 import VariantSelector from '../../components/Product/VariantSelector.jsx';
 import BuyBox from '../../components/Product/BuyBox.jsx';
 import TrustBadges from '../../components/Product/TrustBadges.jsx';
@@ -58,8 +60,7 @@ export default function ProductDetails() {
   const [isAdding, setIsAdding] = useState(false);
 
   // Variant & Purchasing states
-  const [selectedColor, setSelectedColor] = useState('Default');
-  const [selectedSize, setSelectedSize] = useState('');
+  const [selectedId, setSelectedId] = useState(null);
   const [quantity, setQuantity] = useState(1);
 
   useDocumentTitle(product
@@ -89,11 +90,9 @@ export default function ProductDetails() {
       setProduct(productData);
 
       // Auto-select first/default variant parameters
-      const defaultVar = productData.variants?.find(v => v.is_default === 1) || productData.variants?.[0];
-      if (defaultVar) {
-        setSelectedColor(defaultVar.color || 'Default');
-        setSelectedSize(defaultVar.size || '');
-      }
+      const variants = productData.variants || [];
+      const available = variants.filter(v => v.status === 'active' && Number(v.available_stock) > 0);
+      setSelectedId((available.find(v => Number(v.is_default) === 1) || available[0] || variants[0])?.variant_id);
       setQuantity(1);
     } catch (err) {
       if (requestId === fetchRequestRef.current) {
@@ -203,14 +202,15 @@ export default function ProductDetails() {
   }, []);
 
   // Get active selected variant
-  const activeVariant = product?.variants?.find(
-    v => (v.color || 'Default') === selectedColor && (selectedSize ? v.size === selectedSize : true)
-  ) || product?.variants?.[0];
+  const activeVariant = product?.variants?.find(v => v.variant_id === selectedId);
 
   // Add to cart handler
   const handleAddToCart = useCallback(async (qty) => {
     if (!isAuthenticated) {
-      showToast('info', 'Please log in to add items to your cart.');
+      try {
+        addGuest(product, activeVariant, qty);
+        showToast('success', product.product_name + ' ✓');
+      } catch (err) { showToast('error', err.message); }
       return;
     }
     if (!product) return;
@@ -250,7 +250,8 @@ export default function ProductDetails() {
   // Buy Now handler
   const handleBuyNow = useCallback(async (qty) => {
     if (!isAuthenticated) {
-      showToast('info', 'Please log in to make a purchase.');
+      try { addGuest(product, activeVariant, qty); navigate(ROUTES.CHECKOUT); }
+      catch (err) { showToast('error', err.message); }
       return;
     }
     if (!product) return;
@@ -303,15 +304,13 @@ export default function ProductDetails() {
     );
   }
 
-  const purchaseDisabled = String(product.sku || '').startsWith('DEMO-GROCERY-');
+  const purchaseDisabled = !activeVariant || activeVariant.status !== 'active' || String(product.sku || '').startsWith('DEMO-GROCERY-');
   const primaryName = language === 'mr' && product.product_name_mr ? product.product_name_mr : product.product_name;
   const secondaryName = product.product_name_mr && product.product_name_mr !== product.product_name
     ? (language === 'mr' ? product.product_name : product.product_name_mr)
     : '';
   const canReview = isAuthenticated && role === 'customer' && !purchaseDisabled;
-  const selectedVariantDesc = activeVariant
-    ? [activeVariant.color && activeVariant.color !== 'Default' ? `${t('color')}: ${activeVariant.color}` : '', activeVariant.size ? `${t('size')}: ${activeVariant.size}` : ''].filter(Boolean).join(' · ')
-    : '';
+  const selectedVariantDesc = activeVariant ? optionName(activeVariant) : '';
 
   return (
     <PageLayout>
@@ -358,10 +357,8 @@ export default function ProductDetails() {
             {/* Dynamic Variant Selector */}
             <VariantSelector
               variants={product.variants}
-              selectedColor={selectedColor}
-              selectedSize={selectedSize}
-              onSelectColor={setSelectedColor}
-              onSelectSize={setSelectedSize}
+              selectedId={selectedId}
+              onSelect={id => { setSelectedId(id); setQuantity(1); }}
             />
 
             {/* Privileged Stock & Last Movement Date Display */}

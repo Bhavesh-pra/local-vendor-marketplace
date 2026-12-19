@@ -8,6 +8,7 @@ import { validateRequired } from '../../../../utils/validators.js';
 import { extractErrorMessage } from '../../../../utils/extractErrorMessage.js';
 import { Spinner } from '../../../../components/ui/Spinner/index.jsx';
 import { Camera, Trash2 } from 'lucide-react';
+import { resolveMediaUrl } from '../../../../lib/mediaUrl.js';
 import { useLanguage } from '../../../../context/useLanguage.js';
 import './index.css';
 
@@ -292,7 +293,7 @@ export function ReviewForm({ productId, onSubmitSuccess }) {
           <div className="review-form__images-preview">
             {mediaUrls.map((url, idx) => (
               <div key={url} className="review-form__image-thumb">
-                <img src={`${import.meta.env.VITE_API_BASE_URL || ''}${url}`} alt="Preview" width="120" height="120" loading="lazy" />
+                <img src={resolveMediaUrl(url, import.meta.env.VITE_API_BASE_URL)} alt="Preview" width="120" height="120" loading="lazy" />
                 <button
                   type="button"
                   className="review-form__delete-image-btn"

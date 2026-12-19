@@ -40,8 +40,8 @@ export async function getSession() {
     return null;
   }
 }
-export function getError(error, fallback = 'काहीतरी चुकले. पुन्हा प्रयत्न करा.') {
-  if (!error?.response && error?.code === 'ECONNABORTED') return 'नेटवर्क प्रतिसाद देत नाही. पुन्हा प्रयत्न करा.';
+export function getError(error, fallback = 'Something went wrong. Please retry.') {
+  if (!error?.response && error?.code === 'ECONNABORTED') return 'Network timeout. Please retry.';
   return error?.response?.data?.message || error?.response?.data?.error || fallback;
 }
 let refreshPromise;

@@ -157,7 +157,7 @@ export function CartSummary({
           {/* Grand Total */}
           <div className="cart-summary-card__row cart-summary-card__row--total">
             <span className="cart-summary-card__label cart-summary-card__label--total">{t('total')}</span>
-            <span className="cart-summary-card__value cart-summary-card__value--total">{formatCurrency(total)}</span>
+            <span className="cart-summary-card__value cart-summary-card__value--total">{summaryLoading ? '—' : formatCurrency(total)}</span>
           </div>
         </div>
 

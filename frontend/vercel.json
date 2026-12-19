@@ -1,0 +1,18 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "vite",
+  "redirects": [
+    {
+      "source": "/downloads/hariom-kirana.apk",
+      "destination": "https://expo.dev/artifacts/eas/xo0rK-zKXhf3gQ0Ro4DXBitKyIqWz6SULM5H3m26nto.apk",
+      "permanent": false
+    }
+  ],
+  "headers": [
+    { "source": "/sw.js", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] }
+  ],
+  "rewrites": [
+    { "source": "/api/(.*)", "destination": "https://hariom-kirana-api.vercel.app/$1" },
+    { "source": "/(.*)", "destination": "/index.html" }
+  ]
+}

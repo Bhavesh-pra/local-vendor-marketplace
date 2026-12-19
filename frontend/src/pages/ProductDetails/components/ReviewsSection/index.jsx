@@ -1,5 +1,6 @@
 import { useState, useMemo, useEffect, useRef } from 'react';
 import { MessageSquare, ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { resolveMediaUrl } from '../../../../lib/mediaUrl.js';
 import { StarRating } from '../../../../components/ui/StarRating/index.jsx';
 import { Skeleton } from '../../../../components/ui/Skeleton/index.jsx';
 import { EmptyState } from '../../../../components/ui/EmptyState/index.jsx';
@@ -161,7 +162,7 @@ function ReviewItem({ review }) {
                 requestAnimationFrame(() => lightboxCloseRef.current?.focus());
               }}
             >
-              <img src={`${import.meta.env.VITE_API_BASE_URL || ''}${img.image_url}`} alt="" width="120" height="120" loading="lazy" />
+              <img src={resolveMediaUrl(img.image_url, import.meta.env.VITE_API_BASE_URL)} alt="" width="120" height="120" loading="lazy" />
             </button>
           ))}
         </div>
@@ -197,7 +198,7 @@ function ReviewItem({ review }) {
             </>
           )}
           <div className="reviews-lightbox__content" onClick={(e) => e.stopPropagation()}>
-            <img src={`${import.meta.env.VITE_API_BASE_URL || ''}${review.images[activeImageIdx].image_url}`} alt="Enlarged review media" width="800" height="600" />
+            <img src={resolveMediaUrl(review.images[activeImageIdx].image_url, import.meta.env.VITE_API_BASE_URL)} alt="Enlarged review media" width="800" height="600" />
           </div>
         </div>
       )}

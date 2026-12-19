@@ -29,7 +29,7 @@ export function ProductGrid({
   onSearch = () => {},
 }) {
   const [recentSearches, setRecentSearches] = useState([]);
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
 
   useEffect(() => {
     try {
@@ -93,7 +93,7 @@ export function ProductGrid({
           <div className="empty-state__recovery-item empty-state__popular">
             <h4 className="empty-state__recovery-title">{t('popularSearches')}</h4>
             <div className="empty-state__tags">
-              {['गव्हाचे पीठ', 'तांदूळ', 'साखर', 'चहा'].map(tag => (
+              {(language === 'mr' ? ['गव्हाचे पीठ', 'तांदूळ', 'साखर', 'चहा'] : language === 'hi' ? ['आटा','चावल','चीनी','चाय'] : ['Wheat flour','Rice','Sugar','Tea']).map(tag => (
                 <button
                   key={tag}
                   type="button"

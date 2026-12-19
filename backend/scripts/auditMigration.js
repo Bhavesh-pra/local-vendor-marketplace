@@ -1,12 +1,17 @@
-require('dotenv').config();
 const path = require('path');
 const fs = require('fs');
 const { open } = require('sqlite');
 const sqlite3 = require('sqlite3');
 const { Client } = require('pg');
 const { postgresTlsOptions } = require('../securityConfig');
+const { requireNonProductionPostgresTarget } = require('./nonProductionTarget');
 
 async function audit() {
+  const targetUrl = requireNonProductionPostgresTarget({
+    url: process.env.PG_PARITY_DATABASE_URL,
+    projectRef: process.env.PG_PARITY_PROJECT_REF,
+    approved: process.env.PG_PARITY_APPROVED,
+  });
   console.log('=====================================================');
   console.log('PHASE 1: SQLite & Supabase PostgreSQL Migration Audit');
   console.log('=====================================================');
@@ -139,7 +144,8 @@ async function audit() {
 
   try {
     pgClient = new Client({
-      connectionString: process.env.DATABASE_URL,
+      connectionString: targetUrl,
+      options: '-c default_transaction_read_only=on',
       ssl: postgresTlsOptions()
     });
     await pgClient.connect();

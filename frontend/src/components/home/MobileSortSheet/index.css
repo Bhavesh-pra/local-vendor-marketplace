@@ -96,7 +96,7 @@
 }
 
 .mobile-sort-sheet__option-btn--selected {
-  background: rgba(230, 180, 10, 0.05);
+  background: var(--color-surface-elevated);
 }
 
 .mobile-sort-sheet__option-label {
@@ -106,12 +106,12 @@
 }
 
 .mobile-sort-sheet__option-btn--selected .mobile-sort-sheet__option-label {
-  color: var(--color-text-brand, #EAB308);
+  color: var(--color-brand-primary);
   font-weight: var(--font-weight-bold);
 }
 
 .mobile-sort-sheet__check-icon {
-  color: var(--color-text-brand, #EAB308);
+  color: var(--color-brand-primary);
 }
 
 /* Animations */

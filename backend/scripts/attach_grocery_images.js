@@ -1,3 +1,5 @@
-require('dotenv').config({quiet:true});
-const {Pool}=require('pg');const p=new Pool({connectionString:process.env.DATABASE_URL,ssl:require('../securityConfig').postgresTlsOptions()});
-(async()=>{for(let id=10001;id<=10015;id++){const image=`/uploads/products/grocery-demo/${id}.jpg`;const r=await p.query('UPDATE products SET image_url=$1,updated_at=CURRENT_TIMESTAMP WHERE product_id=$2 AND sku LIKE $3',[image,id,'DEMO-GROCERY-%']);if(r.rowCount!==1)throw Error(`Product ${id} missing or not demo`);}})().then(()=>console.log('Attached 15 local grocery images')).catch(e=>{console.error(e.message);process.exitCode=1}).finally(()=>p.end());
+if (!process.argv.includes('--confirm-demo-catalog-update')) {
+  throw new Error('Requires --confirm-demo-catalog-update for a dedicated non-production database.');
+}
+
+throw new Error('Demo image attachment is disabled because this legacy utility writes local /uploads references. Use the reviewed Supabase Storage staging workflow instead.');

@@ -1,3 +1,4 @@
+import { PickupDetails } from '../../../../components/Pickup.jsx';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { ArrowLeft, ShoppingBag, User, CreditCard, MapPin, ClipboardList, CheckCircle2, Truck, XCircle, RefreshCw, Banknote, Phone, MessageCircle } from 'lucide-react';
@@ -72,16 +73,18 @@ export default function OrderDetail() {
   };
 
   const handleQuickStatusUpdate = async (newStatus) => {
+    if (newStatus === 'cancelled' && !window.confirm('Cancel this order and restore its stock?')) return;
     try {
       setUpdating(true);
       await adminService.updateOrderStatus(id, newStatus);
-      showToast('success', `Order status updated to ${newStatus}`);
-      // reload
+      showToast('success', `Order status updated to ${STATUS_MAP[newStatus].label}`);
+      // Reload the available actions alongside the current status.
       const updated = await adminService.getOrderById(id);
       setOrder(updated);
     } catch (err) {
       const errMsg = extractErrorMessage(err, 'Failed to update order status');
       showToast('error', errMsg);
+      if (err.response?.status === 409) await fetchOrderDetail();
     } finally {
       setUpdating(false);
     }
@@ -114,7 +117,7 @@ export default function OrderDetail() {
   }
 
   const currentStatusConfig = STATUS_MAP[order.status] || { label: order.status, badgeClass: 'ap-badge--gray' };
-  const nextStatus = ({
+  const fallbackStatus = ({
     placed: 'confirmed',
     pending: 'confirmed',
     confirmed: 'packed',
@@ -122,6 +125,11 @@ export default function OrderDetail() {
     ready_for_pickup: 'completed',
     out_for_delivery: 'completed',
   })[order.status];
+  const nextStatus = order.allowed_statuses
+    ? order.allowed_statuses.find(status => !['cancelled', 'returned'].includes(status))
+    : fallbackStatus;
+  const canCancel = order.allowed_statuses?.includes('cancelled') ??
+    ['placed', 'pending', 'confirmed', 'packed', 'ready_for_pickup'].includes(order.status);
   const nextStatusLabel = ({
     confirmed: 'Confirm order',
     packed: 'Mark packed',
@@ -406,40 +414,43 @@ export default function OrderDetail() {
               <span>Fulfillment Actions</span>
             </h2>
             <div className="order-detail__operations">
+              <PickupDetails order={order} reload={fetchOrderDetail}/>
               <p><strong>Fulfillment:</strong> {order.fulfillment_method === 'pickup' ? 'Store pickup' : 'Local delivery'}</p>
               {order.fulfillment_method === 'delivery' && <>
                 <p><strong>Village:</strong> {[order.delivery_village, order.delivery_landmark, order.delivery_pincode].filter(Boolean).join(' · ') || order.address_line_1 || 'Not provided'}</p>
                 {order.delivery_run_date && <p><strong>Delivery run:</strong> {order.delivery_run_date} · {order.delivery_run_time}</p>}
               </>}
               <p><strong>Unavailable items:</strong> {order.substitution_preference === 'no_substitutes' ? 'Do not substitute' : 'Contact customer first'}</p>
-              <p><strong>Payment:</strong> {order.payment_method} · {order.payment_status}</p>
+              <p><strong>Payment:</strong> {order.payment_mode === 'udhari' ? 'Udhari' : order.payment_method} · {order.payment_status}</p>
               {customerPhone && <div className="order-detail__contact-actions">
                 <a className="ap-btn ap-btn--ghost" href={`tel:${customerPhone.replace(/[^\d+]/g, '')}`}><Phone size={15}/> Call customer</a>
                 {whatsappNumber && <a className="ap-btn ap-btn--ghost" href={`https://wa.me/${whatsappNumber}`} target="_blank" rel="noreferrer"><MessageCircle size={15}/> WhatsApp</a>}
               </div>}
             </div>
             <div className="order-detail__actions-block" style={{ marginTop: '16px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
-              {nextStatus && <button className="ap-btn ap-btn--primary" disabled={updating} onClick={() => handleQuickStatusUpdate(nextStatus)}>
+              {!nextStatus && canCancel && order.payment_method !== 'COD' && order.payment_status !== 'paid' &&
+                <p>Waiting for payment confirmation before fulfilment.</p>}
+              {nextStatus && <button className="ap-btn ap-btn--primary" disabled={updating || collectingCod} onClick={() => handleQuickStatusUpdate(nextStatus)}>
                 {nextStatusLabel}
               </button>}
-              {['placed', 'pending', 'confirmed', 'packed', 'ready_for_pickup'].includes(order.status) && (
-                <button className="ap-btn ap-btn--danger" disabled={updating} onClick={() => handleQuickStatusUpdate('cancelled')}>Cancel order</button>
+              {canCancel && (
+                <button className="ap-btn ap-btn--danger" disabled={updating || collectingCod} onClick={() => handleQuickStatusUpdate('cancelled')}>Cancel order</button>
               )}
-              {!nextStatus && !['placed', 'pending', 'confirmed', 'packed', 'ready_for_pickup'].includes(order.status) && (
+              {!nextStatus && !canCancel && (
                 <p style={{ color: 'var(--color-text-muted)', fontSize: '13px', textAlign: 'center', padding: '12px 0', border: '1px dashed var(--color-border)', borderRadius: '6px' }}>
                   No further fulfillment actions are available.
                 </p>
               )}
 
               {/* COD: Mark Cash Collected */}
-              {order.payment_method === 'COD' && order.payment_status !== 'paid' && !['cancelled'].includes(order.status) && (
+              {order.payment_method === 'COD' && order.payment_mode !== 'udhari' && ['pending','failed'].includes(order.payment_status) && !['cancelled','returned'].includes(order.status) && (
                 <div style={{ marginTop: '16px', padding: '12px', background: 'hsla(43, 90%, 55%, 0.08)', border: '1px solid hsla(43, 90%, 55%, 0.3)', borderRadius: '8px' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '10px' }}>
                     <Banknote size={16} style={{ color: 'var(--color-warning)' }} />
                     <span style={{ fontWeight: '700', fontSize: '13px', color: 'var(--color-warning)' }}>COD Cash Not Yet Collected</span>
                   </div>
                   <p style={{ fontSize: '12px', color: 'var(--color-text-muted)', marginBottom: '10px', lineHeight: '1.5' }}>
-                    Confirm when delivery agent has physically collected the cash from the customer.
+                    Confirm once the customer has paid in cash.
                   </p>
                   <input
                     type="text"
@@ -450,7 +461,7 @@ export default function OrderDetail() {
                   />
                   <button
                     className="ap-btn ap-btn--success"
-                    disabled={collectingCod}
+                    disabled={collectingCod || updating}
                     onClick={handleMarkCodPaid}
                     style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
                   >
@@ -471,7 +482,7 @@ export default function OrderDetail() {
             <div className="order-detail__row-grid" style={{ marginTop: '16px' }}>
               <div className="order-detail__row">
                 <span className="order-detail__label">Method</span>
-                <span className="order-detail__value" style={{ textTransform: 'uppercase' }}>{order.payment_method}</span>
+                <span className="order-detail__value" style={{ textTransform: 'uppercase' }}>{order.payment_mode === 'udhari' ? 'Udhari' : order.payment_method}</span>
               </div>
               <div className="order-detail__row">
                 <span className="order-detail__label">Status</span>

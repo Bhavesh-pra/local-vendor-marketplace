@@ -1,4 +1,6 @@
 """Fetch product photos from Wikimedia Commons and retain full attribution metadata."""
+raise SystemExit("Disabled: this legacy image downloader writes into persistent backend/uploads. Use the reviewed Supabase Storage staging workflow instead.")
+
 import json
 import pathlib
 import time

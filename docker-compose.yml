@@ -9,20 +9,26 @@ services:
       - NODE_ENV=production
       - PORT=3000
       - JWT_SECRET=${JWT_SECRET:?Set a unique random JWT_SECRET of at least 32 characters}
-      - USE_POSTGRES=${USE_POSTGRES:-true}
-      - DATABASE_URL=${DATABASE_URL:-}
+      - DATABASE_URL=${DATABASE_URL:?Set DATABASE_URL to the Supabase PostgreSQL connection URL}
+      - SUPABASE_URL=${SUPABASE_URL:?Set SUPABASE_URL to your Supabase project HTTPS URL}
+      - SUPABASE_SECRET_KEY=${SUPABASE_SECRET_KEY:?Set the backend-only Supabase secret key}
+      - TWILIO_ACCOUNT_SID=${TWILIO_ACCOUNT_SID:-}
+      - TWILIO_AUTH_TOKEN=${TWILIO_AUTH_TOKEN:-}
+      - TWILIO_VERIFY_SERVICE_SID=${TWILIO_VERIFY_SERVICE_SID:-}
+      - PG_POOL_MAX=${PG_POOL_MAX:-10}
       - PG_CA_CERT_PATH=${PG_CA_CERT_PATH:-certs/supabase-root-ca.crt}
-      - DATABASE_PATH=/app/data/ecommerce.sqlite
-      - FRONTEND_URL=http://localhost:8080
+      - FRONTEND_URL=${FRONTEND_URL:?Set FRONTEND_URL to the public frontend origin}
       - RAZORPAY_ENABLED=${RAZORPAY_ENABLED:-false}
       - RAZORPAY_KEY_ID=${RAZORPAY_KEY_ID:-}
       - RAZORPAY_KEY_SECRET=${RAZORPAY_KEY_SECRET:-}
       - RAZORPAY_WEBHOOK_SECRET=${RAZORPAY_WEBHOOK_SECRET:-}
-    volumes:
-      - backend_data:/app/data
-      - backend_backups:/app/backups
-      - backend_uploads:/app/uploads
-    restart: always
+    restart: on-failure:5
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/ready').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 30s
+      timeout: 17s
+      retries: 3
+      start_period: 30s
 
   frontend:
     build:
@@ -31,10 +37,6 @@ services:
     ports:
       - "8080:80"
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
     restart: always
-
-volumes:
-  backend_data:
-  backend_uploads:
-  backend_backups:

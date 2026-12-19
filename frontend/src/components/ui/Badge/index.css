@@ -19,18 +19,21 @@
 .badge--brand {
   background: var(--color-brand-primary-muted);
   color: var(--color-brand-primary);
+  border: 1px solid rgba(163, 217, 119, 0.45);
 }
 .badge--success {
   background: var(--color-status-success-bg);
   color: var(--color-status-success);
+  border: 1px solid rgba(163, 217, 119, 0.45);
 }
 .badge--error {
   background: var(--color-status-error-bg);
   color: var(--color-status-error);
 }
 .badge--warning {
-  background: var(--color-status-warning-bg);
+  background: var(--color-brand-amber-bg);
   color: var(--color-status-warning);
+  border: 1px solid rgba(233, 162, 59, 0.45);
 }
 .badge--info {
   background: var(--color-status-info-bg);

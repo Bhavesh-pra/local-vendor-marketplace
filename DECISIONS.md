@@ -2,21 +2,25 @@
 
 This document serves as a chronological record of architectural decisions, justifications, and trade-offs made during the development of the **Local Vendor Marketplace** project.
 
+## Current foundation status (2026-12-14)
+
+The intended product direction is a **single-store HariOm Kirana grocery application**, not a multi-vendor marketplace. The intended runtime is React website (including admin), React Native/Expo, Express, Supabase PostgreSQL and Supabase Storage. Phase 0 remains **incomplete**: runtime safeguards and source-grounded design docs are present, but PostgreSQL migration execution/parity, deployed-role review, Storage migration and client verification are not complete. See [the Phase 0 checklist](docs/phase-0-completion-checklist.md). This status supersedes older roadmap language that says the product or foundation is complete.
+
 ---
 
-## ADR-001: Database Engine - SQLite (Initial Schema & Migration Baseline)
+## ADR-001: Database Engine - Supabase PostgreSQL
 
 ### Decision
-Use **SQLite** as the primary relational database engine (`ecommerce.sqlite` stored inside the `/backend` folder).
+Use **Supabase-hosted PostgreSQL** as the only application runtime database. Express is the sole application-facing business API. SQLite is retained only in historical migration/import utilities and local archives; it is not a supported runtime or test database.
 
 ### Context & Justification
-*   **Simple Deployment:** Requires no external database daemon to manage, minimizing developer setup overhead and infrastructure hosting costs.
-*   **Zero Admin:** SQLite uses file-backed storage, which simplifies backups and environment synchronization.
-*   **Transaction Guarantee:** Fully supports ACID transactions, foreign keys, and indexes necessary for e-commerce integrity.
+*   **Managed PostgreSQL:** Supabase provides the hosted database endpoint and managed backups.
+*   **Shared production architecture:** Deployments use PostgreSQL URL and pool/TLS configuration matching the backend runtime.
+*   **Transaction Guarantee:** PostgreSQL transactions, constraints, and indexes protect e-commerce integrity.
 
 ### Trade-offs
-*   *Concurrency Limits:* SQLite utilizes file-level locking for write operations, meaning high write concurrency can result in database busy states.
-*   *Future Mitigation:* If profiling shows write-locks bottlenecking checkout operations under load, the database layer will migrate to PostgreSQL (Phase 13: Scalability Evolution).
+*   *Connectivity Dependency:* Backend startup and readiness require Supabase PostgreSQL availability; no SQLite fallback is permitted.
+*   *Historical Data:* Existing SQLite files may contain records requiring a separately approved preservation/import plan before archival.
 
 ---
 
@@ -62,3 +66,23 @@ Instantiate controllers as factory functions that take a database instance as a 
 
 ### Trade-offs
 *   *Boilerplate:* Requires factory declarations and manual controller initialization inside server bootstrap scripts.
+
+---
+
+## ADR-005: Storage and schema changes are explicit backend operations
+
+### Decision
+Use Supabase Storage for new permanent product, review and video uploads. Keep the Storage credential on the backend. Keep the existing local media route/volume only as a transition path until database references and object hashes are reconciled. Runtime schema changes are applied through explicit ordered migrations; API startup validates the recorded version and does not mutate schema.
+
+### Confirmed
+- New media uploads return Supabase bucket/object references and do not overwrite an existing object.
+- Runtime startup no longer executes schema DDL/data normalization.
+- Ordered upgrade migrations, checksums, an advisory lock, transaction and explicit approval gate exist in the repository.
+
+### Unresolved
+- Whether all existing PostgreSQL media references are represented in the local inventory.
+- Public/private bucket policies, signed access for private files, safe replacement/deletion lifecycle and orphan cleanup.
+- PostgreSQL evidence for the fresh-install baseline, upgrade path and real migration rollback.
+- Actual backend PostgreSQL role grants/RLS bypass behavior in a dedicated test project.
+
+Do not remove local media serving or run a migration/cutover until the corresponding reconciliation and rollback evidence has been reviewed.

@@ -17,6 +17,7 @@ const ICON_MAP = {
 };
 
 const EVENT_MESSAGE_KEYS = {
+  cash_collected: 'cashReceived',
   placed: 'orderMessagePending',
   confirmed: 'orderMessagePreparing',
   processing: 'orderMessagePreparing',
@@ -69,7 +70,7 @@ export default function OrderActivityCard({ events, error = false, onRetry }) {
         ) : (
           <div className="order-activity-card__timeline">
             {events.map((event, idx) => {
-              const statusKey = event.status?.toLowerCase() || 'placed';
+              const statusKey = event.event_type || event.status?.toLowerCase() || 'placed';
               const IconComponent = ICON_MAP[statusKey] || ShoppingBag;
 
               return (

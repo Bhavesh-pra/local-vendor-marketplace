@@ -92,13 +92,13 @@
 .product-list__sku {
   display: block;
   margin-top: 3px;
-  color: #725B55;
+  color: #5B645D;
   font-family: 'Spline Sans Mono', monospace;
-  font-size: 10px;
+  font-size: 12px;
 }
 
 .product-list__price {
-  color: #1E463A !important;
+  color: #173F35 !important;
   font-family: 'Spline Sans Mono', monospace;
   font-weight: 600;
   white-space: nowrap;
@@ -107,9 +107,9 @@
 .product-list__price small {
   display: block;
   margin-top: 3px;
-  color: #725B55;
+  color: #5B645D;
   font-family: Alata, sans-serif;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 400;
 }
 

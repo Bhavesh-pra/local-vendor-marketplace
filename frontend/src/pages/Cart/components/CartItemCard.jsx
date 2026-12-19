@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Trash2, Minus, Plus } from 'lucide-react';
 import { ImageWithFallback } from '../../../components/ui/ImageWithFallback/index.jsx';
@@ -23,14 +24,32 @@ export function CartItemCard({ item, onUpdateQuantity, onRemoveItem, pending = f
     brand,
   } = item;
 
+  const [qtyPulse, setQtyPulse] = useState('');
+  const pulseTimerRef = useRef(null);
+
+  useEffect(() => () => {
+    if (pulseTimerRef.current) clearTimeout(pulseTimerRef.current);
+  }, []);
+
+  const triggerPulse = (dir) => {
+    setQtyPulse('');
+    requestAnimationFrame(() => {
+      setQtyPulse(dir);
+      if (pulseTimerRef.current) clearTimeout(pulseTimerRef.current);
+      pulseTimerRef.current = setTimeout(() => setQtyPulse(''), 360);
+    });
+  };
+
   const handleDecrement = () => {
     if (quantity > 1) {
+      triggerPulse('down');
       onUpdateQuantity(cart_item_id, quantity - 1);
     }
   };
 
   const handleIncrement = () => {
     if (quantity < available_stock) {
+      triggerPulse('up');
       onUpdateQuantity(cart_item_id, quantity + 1);
     }
   };
@@ -107,17 +126,17 @@ export function CartItemCard({ item, onUpdateQuantity, onRemoveItem, pending = f
           <div className="cart-item-card__stepper">
             <button
               type="button"
-              className="cart-item-card__stepper-btn"
+              className={`cart-item-card__stepper-btn cart-item-card__stepper-btn--minus ${qtyPulse === 'down' ? 'is-pulsing' : ''}`}
               onClick={handleDecrement}
               disabled={pending || quantity <= 1 || available_stock === 0}
               aria-label={t('decreaseQuantity')}
             >
               <Minus size={14} />
             </button>
-            <span className="cart-item-card__stepper-val">{quantity}</span>
+            <span className={`cart-item-card__stepper-val ${qtyPulse ? `cart-item-card__stepper-val--${qtyPulse}` : ''}`}>{quantity}</span>
             <button
               type="button"
-              className="cart-item-card__stepper-btn"
+              className={`cart-item-card__stepper-btn cart-item-card__stepper-btn--plus ${qtyPulse === 'up' ? 'is-pulsing' : ''}`}
               onClick={handleIncrement}
               disabled={pending || quantity >= available_stock || available_stock === 0}
               aria-label={t('increaseQuantity')}

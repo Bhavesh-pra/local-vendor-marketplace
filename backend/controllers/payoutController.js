@@ -1,3 +1,4 @@
+const { safeErrorMetadata } = require('../middleware/logger');
 const createPayoutController = (database) => {
   // Helper to log platform financial event
   const logFinancialEvent = async (entityType, entityId, action, actor, metadata = {}) => {
@@ -8,7 +9,7 @@ const createPayoutController = (database) => {
         [entityType, entityId, action, actor, JSON.stringify(metadata)]
       );
     } catch (err) {
-      console.error('[Financial Event Log Error]:', err.message);
+      console.error('[Financial Event Log Error]:', safeErrorMetadata(err));
     }
   };
 
@@ -22,7 +23,7 @@ const createPayoutController = (database) => {
         [eventName, userId, sessionId, productId, categoryId, JSON.stringify(metadata)]
       );
     } catch (err) {
-      console.error('[Telemetry Event Log Error]:', err.message);
+      console.error('[Telemetry Event Log Error]:', safeErrorMetadata(err));
     }
   };
 
@@ -95,7 +96,7 @@ const createPayoutController = (database) => {
           }
         });
       } catch (err) {
-        console.error('[Supplier payouts error]:', err.message);
+        console.error('[Supplier payouts error]:', safeErrorMetadata(err));
         return res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
       }
     },
@@ -175,7 +176,7 @@ const createPayoutController = (database) => {
           settings
         });
       } catch (err) {
-        console.error('[Admin finance metrics error]:', err.message);
+        console.error('[Admin finance metrics error]:', safeErrorMetadata(err));
         return res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
       }
     },
@@ -268,7 +269,7 @@ const createPayoutController = (database) => {
           throw trxErr;
         }
       } catch (err) {
-        console.error('[Trigger payout error]:', err.message);
+        console.error('[Trigger payout error]:', safeErrorMetadata(err));
         return res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
       }
     },
@@ -486,7 +487,7 @@ const createPayoutController = (database) => {
           throw trxErr;
         }
       } catch (err) {
-        console.error('[Approve refund error]:', err.message);
+        console.error('[Approve refund error]:', safeErrorMetadata(err));
         return res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
       }
     }

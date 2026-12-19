@@ -38,8 +38,8 @@ const createCartController = (database) => ({
       return;
     }
     const parsedQty = Number(quantity);
-    if (!Number.isInteger(parsedQty) || parsedQty < 1) {
-      res.status(400).json({ message: 'Quantity must be a positive integer' });
+    if (!Number.isInteger(parsedQty) || parsedQty < 1 || parsedQty > 99) {
+      res.status(400).json({ message: 'Quantity must be between 1 and 99' });
       return;
     }
     try {
@@ -79,6 +79,9 @@ const createCartController = (database) => ({
       if (!variant) {
         return res.status(400).json({ message: 'Active product variant not found' });
       }
+      if (product_id && Number(product_id) !== Number(variant.product_id)) {
+        return res.status(400).json({ message: 'Selected pack does not belong to this product.' });
+      }
       if (String(variant.product_sku || '').startsWith('DEMO-GROCERY-')) {
         return res.status(409).json({ message: 'This demo product is not available for ordering.' });
       }
@@ -91,6 +94,7 @@ const createCartController = (database) => ({
 
       if (existingItem) {
         const newQty = existingItem.quantity + parsedQty;
+        if (newQty > 99) return res.status(400).json({ message: 'Maximum quantity is 99 packs.' });
         await database.run(
           `UPDATE cart_items SET quantity = ?, unit_price = ?, updated_at = datetime('now') WHERE cart_item_id = ?`,
           [newQty, unit_price, existingItem.cart_item_id]
@@ -154,7 +158,7 @@ const createCartController = (database) => ({
           p.brand,
           p.category_id,
           COALESCE(pv.mrp_override, p.mrp, ci.unit_price) AS mrp,
-          pi.image_url,
+          COALESCE(NULLIF(pi.image_url, ''), p.image_url) AS image_url,
           IFNULL(i.available_stock, 0) AS available_stock,
           IFNULL(ps.free_shipping, 0) AS free_shipping
         FROM cart_items ci
@@ -199,7 +203,7 @@ const createCartController = (database) => ({
           p.brand,
           p.category_id,
           COALESCE(pv.mrp_override, p.mrp, ci.unit_price) AS mrp,
-          pi.image_url,
+          COALESCE(NULLIF(pi.image_url, ''), p.image_url) AS image_url,
           IFNULL(i.available_stock, 0) AS available_stock,
           IFNULL(ps.free_shipping, 0) AS free_shipping
         FROM cart_items ci

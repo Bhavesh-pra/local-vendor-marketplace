@@ -21,7 +21,7 @@ export function OrderCard({ order }) {
   } = order;
 
   // 1. Format order ID
-  const paddedOrderId = `SC-${String(order_id).padStart(6, '0')}`;
+  const paddedOrderId = order.order_number || `SC-${String(order_id).padStart(6, '0')}`;
 
   // 2. Format payment method label.
   const getDisplayPaymentMethod = (method) => {
@@ -60,10 +60,10 @@ export function OrderCard({ order }) {
           <div className="order-list-card__meta-info">
             <span className="order-list-card__price">{formatCurrency(total_amount)}</span>
             <span className="order-list-card__divider-dot">&bull;</span>
-            <span className="order-list-card__payment">{getDisplayPaymentMethod(payment_method)}</span>
+            <span className="order-list-card__payment">{order.payment_mode === 'udhari' ? t('orderCredit') : getDisplayPaymentMethod(payment_method)} · {t(order.payment_status || 'pending')}</span>
           </div>
           <span className="order-list-card__delivery">
-            {t('orderDeliveryNote')}
+            {t(order.fulfillment_method === 'pickup' ? 'storePickupLabel' : 'homeDelivery')}
           </span>
         </div>
       </div>

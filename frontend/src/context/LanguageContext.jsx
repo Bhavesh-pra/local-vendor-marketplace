@@ -18,7 +18,7 @@ const storeCategories = {
 
 const messages = {
   en: {
-    language: 'Language', shop: 'Shop', orders: 'Orders', products: 'Products', cart: 'Cart', profile: 'Profile',
+    freeDeliveryFrom: 'Free from', language: 'Language', shop: 'Shop', orders: 'Orders', products: 'Products', cart: 'Cart', profile: 'Profile',
     notifications: 'Notifications', markAllRead: 'Mark all as read', noNotifications: 'No notifications', viewAllNotifications: 'View all notifications',
     notificationsSubtitle: '{count} unread messages', loadingNotifications: 'Loading notifications…', notificationsLoadError: 'Notifications could not be loaded. Check your connection and try again.', notificationUpdateError: 'Could not update the notification. Please try again.',
     notificationsEmptyHint: 'Important updates about your orders will appear here.', notificationMarkRead: 'Mark as read',
@@ -30,6 +30,18 @@ const messages = {
     homeDescription: 'Shop groceries and household essentials from HariOm Kirana Store in Kashele, Karjat.',
     directions: 'Get directions', hours: 'Hours', footerShop: 'Shop', footerLogin: 'Login',
     deliveryPolicy: 'Delivery areas', returnsPolicy: 'Returns and missing items', supportPolicy: 'Contact and support',
+    orderDiscount: 'Coupon discount', orderTax: 'Tax', orderCredit: 'Udhari', refunded: 'Refunded', partially_refunded: 'Partially refunded', cashReceived: 'Cash collected',
+    otpLogin: 'Sign in with mobile OTP',
+    otpPassword: 'Use email and password',
+    otpLink: 'Link a mobile number for sign-in',
+    otpHint: 'Use the number you verified in your profile.',
+    otpPhone: 'Mobile number',
+    otpCode: 'SMS verification code',
+    otpSend: 'Send code',
+    otpVerify: 'Verify code',
+    otpRetry: 'Change number or request another code',
+    otpSent: 'If eligible, your number will receive a code. You can request another after 30 seconds.',
+    otpLinked: 'Mobile number verified for sign-in.',
     signInTitle: 'Sign in', welcomeBack: 'Welcome back to HariOm Kirana Store', email: 'Email address', password: 'Password',
     noAccount: "Don't have an account?", signUp: 'Sign up', createAccount: 'Create account', joinStore: 'Join HariOm Kirana Store',
     name: 'Name', username: 'Username',
@@ -172,7 +184,7 @@ const messages = {
     orderStatusDelivered: 'Delivered', orderStatusCancelled: 'Cancelled', orderStatusReturned: 'Returned',
   },
   mr: {
-    language: 'भाषा', shop: 'खरेदी', orders: 'ऑर्डर्स', products: 'उत्पादने', cart: 'कार्ट', profile: 'प्रोफाइल',
+    freeDeliveryFrom: 'मोफत वितरण किमान', language: 'भाषा', shop: 'खरेदी', orders: 'ऑर्डर्स', products: 'उत्पादने', cart: 'कार्ट', profile: 'प्रोफाइल',
     notifications: 'सूचना', markAllRead: 'सर्व वाचले म्हणून चिन्हांकित करा', noNotifications: 'सूचना नाहीत', viewAllNotifications: 'सर्व सूचना पाहा',
     notificationsSubtitle: '{count} न वाचलेले संदेश', loadingNotifications: 'सूचना लोड होत आहेत…', notificationsLoadError: 'सूचना लोड झाल्या नाहीत. इंटरनेट तपासून पुन्हा प्रयत्न करा.', notificationUpdateError: 'सूचना बदलता आली नाही. पुन्हा प्रयत्न करा.',
     notificationsEmptyHint: 'तुमच्या ऑर्डरबद्दलच्या महत्त्वाच्या सूचना येथे दिसतील.', notificationMarkRead: 'वाचले म्हणून चिन्हांकित करा',
@@ -184,6 +196,18 @@ const messages = {
     homeDescription: 'काशेळे, कर्जत येथील हरीओम किराणा स्टोअरमधून किराणा आणि घरगुती गरजेच्या वस्तू खरेदी करा.',
     directions: 'मार्ग पहा', hours: 'वेळ', footerShop: 'खरेदी', footerLogin: 'लॉगिन',
     deliveryPolicy: 'वितरण क्षेत्रे', returnsPolicy: 'परतावा आणि हरवलेल्या वस्तू', supportPolicy: 'संपर्क आणि मदत',
+    orderDiscount: 'कूपन सवलत', orderTax: 'कर', orderCredit: 'उधारी', refunded: 'परतावा दिला', partially_refunded: 'अंशतः परतावा', cashReceived: 'रोख रक्कम मिळाली',
+    otpLogin: 'मोबाइल OTP ने प्रवेश करा',
+    otpPassword: 'ईमेल आणि पासवर्ड वापरा',
+    otpLink: 'प्रवेशासाठी मोबाइल क्रमांक जोडा',
+    otpHint: 'प्रोफाइलमध्ये सत्यापित केलेला क्रमांक वापरा.',
+    otpPhone: 'मोबाइल क्रमांक',
+    otpCode: 'एसएमएस कोड',
+    otpSend: 'कोड पाठवा',
+    otpVerify: 'कोड तपासा',
+    otpRetry: 'क्रमांक बदला किंवा पुन्हा कोड मागवा',
+    otpSent: 'पात्र क्रमांकावर कोड येईल. ३० सेकंदांनंतर पुन्हा विनंती करा.',
+    otpLinked: 'मोबाइल क्रमांक सत्यापित झाला.',
     signInTitle: 'साइन इन', welcomeBack: 'हरीओम किराणा स्टोअरमध्ये पुन्हा स्वागत आहे', email: 'ईमेल पत्ता', password: 'पासवर्ड',
     noAccount: 'खाते नाही?', signUp: 'नोंदणी करा', createAccount: 'खाते तयार करा', joinStore: 'हरीओम किराणा स्टोअरमध्ये सामील व्हा',
     name: 'नाव', username: 'वापरकर्ता नाव',
@@ -326,7 +350,7 @@ const messages = {
     orderStatusDelivered: 'पोहोचली', orderStatusCancelled: 'रद्द', orderStatusReturned: 'परत केली',
   },
   hi: {
-    language: 'भाषा', shop: 'खरीदें', orders: 'ऑर्डर', products: 'उत्पाद', cart: 'कार्ट', profile: 'प्रोफ़ाइल',
+    freeDeliveryFrom: 'मुफ्त डिलीवरी न्यूनतम', language: 'भाषा', shop: 'खरीदें', orders: 'ऑर्डर', products: 'उत्पाद', cart: 'कार्ट', profile: 'प्रोफ़ाइल',
     notifications: 'सूचनाएँ', markAllRead: 'सभी को पढ़ा हुआ मानें', noNotifications: 'कोई सूचना नहीं', viewAllNotifications: 'सभी सूचनाएँ देखें',
     signIn: 'साइन इन', signOut: 'साइन आउट', accountProfile: 'खाता प्रोफ़ाइल', skipContent: 'मुख्य सामग्री पर जाएँ',
     storeTagline: 'रोज़मर्रा का किराना और ज़रूरी सामान, आपके पास।', homeEyebrow: 'हरिओम किराना स्टोर · काशेले',
@@ -335,6 +359,18 @@ const messages = {
     homeDescription: 'काशेले, करजत के हरिओम किराना स्टोर से किराना और घरेलू ज़रूरतें खरीदें।',
     directions: 'रास्ता देखें', hours: 'समय', footerShop: 'खरीदें', footerLogin: 'लॉगिन',
     deliveryPolicy: 'डिलीवरी क्षेत्र', returnsPolicy: 'वापसी और छूटी हुई वस्तुएँ', supportPolicy: 'संपर्क और सहायता',
+    orderDiscount: 'कूपन छूट', orderTax: 'कर', orderCredit: 'उधार', refunded: 'राशि लौटाई गई', partially_refunded: 'आंशिक वापसी', cashReceived: 'नकद भुगतान मिला',
+    otpLogin: 'मोबाइल OTP से प्रवेश करें',
+    otpPassword: 'ईमेल और पासवर्ड का उपयोग करें',
+    otpLink: 'प्रवेश के लिए मोबाइल नंबर जोड़ें',
+    otpHint: 'प्रोफ़ाइल में सत्यापित नंबर का उपयोग करें।',
+    otpPhone: 'मोबाइल नंबर',
+    otpCode: 'एसएमएस कोड',
+    otpSend: 'कोड भेजें',
+    otpVerify: 'कोड सत्यापित करें',
+    otpRetry: 'नंबर बदलें या फिर से कोड माँगें',
+    otpSent: 'पात्र नंबर पर कोड आएगा। 30 सेकंड बाद फिर कोशिश करें।',
+    otpLinked: 'मोबाइल नंबर सत्यापित हो गया।',
     signInTitle: 'साइन इन', welcomeBack: 'हरिओम किराना स्टोर में आपका फिर से स्वागत है', email: 'ईमेल पता', password: 'पासवर्ड',
     noAccount: 'खाता नहीं है?', signUp: 'साइन अप', createAccount: 'खाता बनाएँ', joinStore: 'हरिओम किराना स्टोर से जुड़ें',
     name: 'नाम', username: 'यूज़रनेम',
@@ -349,8 +385,10 @@ const messages = {
 
 export function LanguageProvider({ children }) {
   const [language, setLanguage] = useState(() => {
-    const saved = localStorage.getItem(LANGUAGE_KEY);
-    return Object.hasOwn(messages, saved) ? saved : 'mr';
+    try {
+      const saved = localStorage.getItem(LANGUAGE_KEY);
+      return Object.hasOwn(messages, saved) ? saved : 'en';
+    } catch { return 'en'; }
   });
   useEffect(() => { document.documentElement.lang = language; }, [language]);
 
@@ -358,7 +396,7 @@ export function LanguageProvider({ children }) {
     language,
     setLanguage(nextLanguage) {
       if (!Object.hasOwn(messages, nextLanguage)) return;
-      localStorage.setItem(LANGUAGE_KEY, nextLanguage);
+      try { localStorage.setItem(LANGUAGE_KEY, nextLanguage); } catch { /* Session only */ }
       setLanguage(nextLanguage);
       document.documentElement.lang = nextLanguage;
     },

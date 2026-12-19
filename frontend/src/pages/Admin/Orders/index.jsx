@@ -275,9 +275,9 @@ export default function Orders() {
                             <td style={{ fontWeight: '600' }}>₹{Number(o.total_amount).toLocaleString('en-IN')}</td>
                             <td>
                               <div>
-                                <span style={{ textTransform: 'uppercase', fontSize: '11px', fontWeight: '700' }}>{o.payment_method}</span>
+                                <span style={{ textTransform: 'uppercase', fontSize: '11px', fontWeight: '700' }}>{o.payment_mode === 'udhari' ? 'Udhari' : o.payment_method}</span>
                                 <div style={{ fontSize: '10px', color: o.payment_status === 'paid' ? 'var(--color-success)' : 'var(--color-warning)' }}>
-                                  {o.payment_status === 'paid' ? 'Paid' : 'Unpaid'}
+                                  {(o.payment_status || 'pending').replaceAll('_', ' ')}
                                 </div>
                               </div>
                             </td>
@@ -331,8 +331,8 @@ export default function Orders() {
                           <div className="orders-page__m-row">
                             <span className="orders-page__m-label">Payment</span>
                             <span className="orders-page__m-val">
-                              {o.payment_method} • <span style={{ color: o.payment_status === 'paid' ? 'var(--color-success)' : 'var(--color-warning)', fontWeight: '600' }}>
-                                {o.payment_status === 'paid' ? 'Paid' : 'Unpaid'}
+                              {o.payment_mode === 'udhari' ? 'Udhari' : o.payment_method} • <span style={{ color: o.payment_status === 'paid' ? 'var(--color-success)' : 'var(--color-warning)', fontWeight: '600' }}>
+                                {(o.payment_status || 'pending').replaceAll('_', ' ')}
                               </span>
                             </span>
                           </div>

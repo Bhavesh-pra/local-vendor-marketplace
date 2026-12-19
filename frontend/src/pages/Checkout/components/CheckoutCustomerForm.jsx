@@ -27,7 +27,8 @@ export function CheckoutCustomerForm({
   return (
     <div className="checkout-customer-form">
       <fieldset className="checkout-customer-form__section" disabled={submitting}>
-        <legend className="checkout-customer-form__section-header checkout-customer-form__section-title"><User size={18} /><span>{t('customerInformation')}</span></legend>
+        <legend className="sr-only">{t('customerInformation')}</legend>
+        <div className="checkout-customer-form__section-header checkout-customer-form__section-title" aria-hidden="true"><User size={18} /><span>{t('customerInformation')}</span></div>
         <div className="checkout-customer-form__row">
           <InputField id="name" label={t('fullName')} autoComplete="name" value={formData.name} onChange={onChange} error={errors.name} required />
           <InputField id="phone" label={t('mobileNumber')} type="tel" autoComplete="tel" value={formData.phone} onChange={handlePhoneChange} error={errors.phone} required />
@@ -36,7 +37,8 @@ export function CheckoutCustomerForm({
       </fieldset>
 
       <fieldset className="checkout-customer-form__section" disabled={submitting}>
-        <legend className="checkout-customer-form__section-header checkout-customer-form__section-title"><Store size={18} /><span>{t('fulfillmentChoice')}</span></legend>
+        <legend className="sr-only">{t('fulfillmentChoice')}</legend>
+        <div className="checkout-customer-form__section-header checkout-customer-form__section-title" aria-hidden="true"><Store size={18} /><span>{t('fulfillmentChoice')}</span></div>
         <div className="checkout-fulfillment-options" role="radiogroup" aria-label={t('fulfillmentChoice')}>
           <button type="button" role="radio" aria-checked={formData.fulfillment_method === 'delivery'} disabled={!deliveryOptions.delivery_enabled}
             className={`checkout-fulfillment-option ${formData.fulfillment_method === 'delivery' ? 'is-selected' : ''}`}
@@ -53,12 +55,13 @@ export function CheckoutCustomerForm({
 
       {formData.fulfillment_method === 'delivery' && (
         <fieldset className="checkout-customer-form__section" disabled={submitting || !deliveryOptions.delivery_enabled}>
-          <legend className="checkout-customer-form__section-header checkout-customer-form__section-title"><MapPin size={18} /><span>{t('deliveryAddress')}</span></legend>
+          <legend className="sr-only">{t('deliveryAddress')}</legend>
+          <div className="checkout-customer-form__section-header checkout-customer-form__section-title" aria-hidden="true"><MapPin size={18} /><span>{t('deliveryAddress')}</span></div>
           <div className="checkout-customer-form__row">
             <InputField id="addressLine1" label={t('houseStreetAddress')} autoComplete="shipping address-line1" value={formData.addressLine1} onChange={onChange} error={errors.addressLine1} required />
             <InputField id="delivery_area_id" label={t('villageLocality')} as="select" value={formData.delivery_area_id} onChange={handleAreaChange} error={errors.delivery_area_id} required>
               <option value="">{t('selectVillage')}</option>
-              {areas.map((area) => <option key={area.delivery_area_id} value={area.delivery_area_id}>{area.village_name}</option>)}
+              {areas.map((area) => <option key={area.delivery_area_id} value={area.delivery_area_id}>{area.village_name}{area.fixed_fee != null && ` · ₹${Number(area.fixed_fee)}`}{area.free_above != null && ` · ${t('freeDeliveryFrom')} ₹${Number(area.free_above)}`}</option>)}
             </InputField>
           </div>
           <InputField id="delivery_landmark" label={t('landmarkOptional')} autoComplete="off" value={formData.delivery_landmark} onChange={onChange} className="checkout-customer-form__field-full" />
@@ -73,7 +76,8 @@ export function CheckoutCustomerForm({
       )}
 
       <fieldset className="checkout-customer-form__section" disabled={submitting}>
-        <legend className="checkout-customer-form__section-header checkout-customer-form__section-title"><NotebookPen size={18} /><span>{t('orderNotesOptional')}</span></legend>
+        <legend className="sr-only">{t('orderNotesOptional')}</legend>
+        <div className="checkout-customer-form__section-header checkout-customer-form__section-title" aria-hidden="true"><NotebookPen size={18} /><span>{t('orderNotesOptional')}</span></div>
         <InputField id="notes" label={t('additionalInstructions')} as="textarea" rows="3" value={formData.notes} onChange={onChange} className="checkout-customer-form__field-full" />
       </fieldset>
     </div>
