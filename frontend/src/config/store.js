@@ -1,8 +1,8 @@
+import { address, storeName } from '../lib/seo.js';
 const env = import.meta.env;
-const address = 'Shop No 2, Neral Rd, opp. Nr Gayatri Clinic, Kashele, Maharashtra 410201';
 
 export const STORE = {
-  name: 'HariOm Kirana Store',
+  name: storeName,
   address,
   phone: env.VITE_STORE_PHONE || '',
   whatsapp: env.VITE_STORE_WHATSAPP || '',

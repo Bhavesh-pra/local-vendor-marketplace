@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { categoryPath } from '../../lib/seo.js';
 import { useLanguage } from '../../context/useLanguage.js';
 import './Breadcrumbs.css';
 
@@ -14,7 +15,8 @@ export default function Breadcrumbs({ category, categorySlug, productName }) {
         {category && (
           <>
             <li className="breadcrumbs-item">
-              <span className="breadcrumbs-text">{tCategory(category, categorySlug)}</span>
+              {categorySlug ? <Link className="breadcrumbs-link" to={categoryPath(categorySlug)}>{tCategory(category, categorySlug)}</Link>
+                : <span className="breadcrumbs-text">{tCategory(category, categorySlug)}</span>}
             </li>
             <li className="breadcrumbs-separator" aria-hidden="true">&gt;</li>
           </>

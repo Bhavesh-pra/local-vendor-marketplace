@@ -8,7 +8,8 @@ import { ErrorState } from '../../components/ui/ErrorState/index.jsx';
 import { useAuth } from '../../hooks/useAuth.js';
 import { useCart } from '../../hooks/useCart.js';
 import { useToast } from '../../hooks/useToast.js';
-import { useDocumentTitle } from '../../hooks/useDocumentTitle.js';
+import { useStoreSeo } from '../../hooks/useStoreSeo.js';
+import { productIdFrom, productPage } from '../../lib/seo.js';
 import { getProduct } from '../../services/productService.js';
 import { getReviews } from '../../services/reviewService.js';
 import { createCart, addCartItem } from '../../services/cartService.js';
@@ -38,7 +39,8 @@ import './index.css';
  * ProductDetails Page — displays the product details, reviews, and related products recommendations.
  */
 export default function ProductDetails() {
-  const { productId } = useParams();
+  const { productId: segment } = useParams();
+  const productId = productIdFrom(segment);
   const navigate = useNavigate();
   const { isAuthenticated, role } = useAuth();
   const { cartId, setCartId, incrementCount } = useCart();
@@ -63,12 +65,15 @@ export default function ProductDetails() {
   const [selectedId, setSelectedId] = useState(null);
   const [quantity, setQuantity] = useState(1);
 
-  useDocumentTitle(product
-    ? (language === 'mr' && product.product_name_mr ? product.product_name_mr : product.product_name)
-    : error ? t('productErrorTitle') : t('loadingProduct'));
+  useStoreSeo(loading ? undefined : error || !product ? null : productPage(product));
 
   // Fetch the product and its optional review section independently.
   const fetchData = useCallback(async () => {
+    if (!productId) {
+      setError(t('productNotFound'));
+      setLoading(false);
+      return;
+    }
     const requestId = ++fetchRequestRef.current;
     setLoading(true);
     setReviewsLoading(true);

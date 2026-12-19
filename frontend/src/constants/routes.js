@@ -45,11 +45,4 @@ export const ROUTES = {
   ADMIN_FINANCE:              '/admin/finance',
 };
 
-/**
- * Build a concrete product details URL from a product ID.
- * @param {number|string} productId
- * @returns {string}
- */
-export function productPath(productId) {
-  return `/products/${productId}`;
-}
+export { productPath } from '../lib/seo.js';

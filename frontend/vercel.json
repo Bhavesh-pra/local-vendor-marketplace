@@ -1,7 +1,14 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "vite",
+  "buildCommand": "npm run build && node scripts/prepare-storefront.mjs",
+  "functions": {
+    "api/storefront.js": { "includeFiles": "dist/app.html" }
+  },
   "redirects": [
+    { "source": "/shop", "destination": "/", "permanent": true },
+    { "source": "/products", "destination": "/", "permanent": true },
+    { "source": "/index.html", "destination": "/", "permanent": true },
     {
       "source": "/downloads/hariom-kirana.apk",
       "destination": "https://expo.dev/artifacts/eas/xo0rK-zKXhf3gQ0Ro4DXBitKyIqWz6SULM5H3m26nto.apk",
@@ -13,6 +20,10 @@
   ],
   "rewrites": [
     { "source": "/api/(.*)", "destination": "https://hariom-kirana-api.vercel.app/$1" },
-    { "source": "/(.*)", "destination": "/index.html" }
+    { "source": "/", "destination": "/api/storefront?pagePath=/" },
+    { "source": "/sitemap.xml", "destination": "/api/storefront?pagePath=/sitemap.xml" },
+    { "source": "/products/:slug", "destination": "/api/storefront?pagePath=/products/:slug" },
+    { "source": "/categories/:slug", "destination": "/api/storefront?pagePath=/categories/:slug" },
+    { "source": "/(.*)", "destination": "/app.html" }
   ]
 }

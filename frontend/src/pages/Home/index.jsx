@@ -1,6 +1,6 @@
 import { addGuest } from '../../lib/guestBasket.js';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { PageLayout } from '../../components/layout/PageLayout/index.jsx';
 import { DiscoveryBar } from '../../components/home/DiscoveryBar/index.jsx';
 import { ProductGrid } from '../../components/home/ProductGrid/index.jsx';
@@ -10,7 +10,9 @@ import { MobileSortSheet } from '../../components/home/MobileSortSheet/index.jsx
 import { useAuth } from '../../hooks/useAuth.js';
 import { useCart } from '../../hooks/useCart.js';
 import { useToast } from '../../hooks/useToast.js';
-import { useDocumentTitle } from '../../hooks/useDocumentTitle.js';
+import { useStoreSeo } from '../../hooks/useStoreSeo.js';
+import { categoryPage, categoryPath, hasFilters, homePage, isPublicProduct } from '../../lib/seo.js';
+import { STORE } from '../../config/store.js';
 import { useTelemetry } from '../../hooks/useTelemetry.js';
 import { useLanguage } from '../../context/useLanguage.js';
 import { getProduct, getProducts, getStoreCategories } from '../../services/productService.js';
@@ -55,7 +57,6 @@ const SORT_OPTIONS = [
  */
 export default function Home() {
   const { t, language } = useLanguage();
-  useDocumentTitle('Shop');
 
   const { isAuthenticated } = useAuth();
   const { cartId, setCartId, incrementCount } = useCart();
@@ -72,9 +73,25 @@ export default function Home() {
   const [error, setError] = useState(null);
 
   // URL driven discovery state
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams] = useSearchParams();
+  const { categorySlug } = useParams();
+  const navigate = useNavigate();
+  const setSearchParams = useCallback(update => {
+    const current = new URLSearchParams(searchParams);
+    if (categorySlug) current.set('category', categorySlug);
+    const next = update(current);
+    const category = next.get('category');
+    next.delete('category');
+    navigate({ pathname: category && category !== 'all' ? categoryPath(category) : '/', search: next.toString() });
+  }, [categorySlug, navigate, searchParams]);
   const q = searchParams.get('q') || '';
-  const activeCategory = searchParams.get('category') || 'all';
+  const activeCategory = categorySlug || searchParams.get('category') || 'all';
+  const selected = categoryTabs.find(tab => tab.slug === activeCategory);
+  const filtered = hasFilters(searchParams);
+  const page = activeCategory === 'all' ? { ...homePage(STORE.phone), index: !filtered }
+    : loading || categoriesLoading ? undefined
+      : selected ? categoryPage(selected, !filtered && products.some(isPublicProduct)) : null;
+  useStoreSeo(page);
   const sortOption = searchParams.get('sort') || 'relevance';
   const priceRange = searchParams.get('priceRange') || null;
   const minRating = searchParams.get('rating') ? parseInt(searchParams.get('rating'), 10) : null;
@@ -103,6 +120,7 @@ export default function Home() {
         id: category.category_id,
         name: category.category_name,
         slug: category.category_slug,
+        ...category,
       }))]);
     }).catch((err) => {
       if (!isCurrentRequest) return;
@@ -488,7 +506,7 @@ export default function Home() {
   return (
     <PageLayout>
       {/* Hero is full-bleed — hidden when any filter/search is active */}
-      <h1 className="sr-only">{t('homeHeadingOne')} {t('homeHeadingTwo')}</h1>
+      <h1 className="sr-only">{activeCategory !== 'all' && selected ? selected.name : STORE.name} · Kashele</h1>
 
       <DiscoveryBar
         searchQuery={searchQuery}

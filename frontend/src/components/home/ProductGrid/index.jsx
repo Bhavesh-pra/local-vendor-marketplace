@@ -191,8 +191,9 @@ export function ProductGrid({
 
   return (
     <div className="product-grid" id="products">
-      {products.map((product) => (
+      {products.map((product, index) => (
         <ProductCard
+          eager={index === 0}
           key={product.product_id}
           product={product}
           onAddToCart={onAddToCart}

@@ -84,13 +84,16 @@ jobs:
       - run: npm audit --audit-level=moderate
       - run: npm run lint
       - run: npm run test:media
-      - run: node --test tests/pwa.test.mjs
+      - run: node --test tests/pwa.test.mjs tests/seo.test.mjs
       - name: Build with the Vercel API proxy
         env:
           VITE_API_BASE_URL: /api
         run: |
           npm run build
-          test -s dist/index.html
+          node scripts/prepare-storefront.mjs
+          test -s dist/app.html
+          test -s dist/robots.txt
+          grep -q 'data-seo name="robots"' dist/app.html
 
   dependencies:
     runs-on: ubuntu-latest

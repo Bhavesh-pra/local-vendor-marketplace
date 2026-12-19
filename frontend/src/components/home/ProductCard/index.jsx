@@ -8,7 +8,7 @@ import { productPath } from '../../../constants/routes.js';
 import { useLanguage } from '../../../context/useLanguage.js';
 import './index.css';
 
-export function ProductCard({ product, onAddToCart, isAdding, onClick }) {
+export function ProductCard({ product, onAddToCart, isAdding, onClick, eager = false }) {
   const { language, t } = useLanguage();
   const {
     product_id,
@@ -63,11 +63,12 @@ export function ProductCard({ product, onAddToCart, isAdding, onClick }) {
   return (
     <article className={`product-card ${isOutOfStock ? 'product-card--oos' : ''}`}>
       {/* Image Stage */}
-      <Link to={productPath(product_id)} className="product-card__image-link" tabIndex={-1} aria-hidden="true" onClick={onClick}>
+      <Link to={productPath(product_id, product.slug)} className="product-card__image-link" tabIndex={-1} aria-hidden="true" onClick={onClick}>
         <div className="product-card__image-wrap">
           <ImageWithFallback
             src={image_url}
-            alt={primaryName}
+            alt={[primaryName, product.size_or_quantity].filter(Boolean).join(' ')}
+            eager={eager}
             className="product-card__image"
           />
 
@@ -98,7 +99,7 @@ export function ProductCard({ product, onAddToCart, isAdding, onClick }) {
       <div className="product-card__body">
         {brand && <span className="product-card__brand">{brand}</span>}
 
-        <Link to={productPath(product_id)} className="product-card__name-link" onClick={onClick}>
+        <Link to={productPath(product_id, product.slug)} className="product-card__name-link" onClick={onClick}>
           <h2 className="product-card__name">
             <span className="product-card__name-primary">{primaryName}</span>
             {secondaryName && <span className="product-card__name-secondary">{secondaryName}</span>}
