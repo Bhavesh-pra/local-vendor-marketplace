@@ -79,6 +79,8 @@ test('COD pickup rolls back failed stock writes, then converts a cart exactly on
     ALTER TABLE inventory_movements ADD CONSTRAINT simulate_failure CHECK (false);
   `);
   const controller = createOrderController(database, async () => {});
+  const [slot] = await require('../services/pickupService').options(database);
+  assert.ok(slot, 'The fixture must offer a pickup slot');
   const place = async (userId = 7) => {
     const response = {
       status(code) { this.code = code; return this; },
@@ -87,6 +89,7 @@ test('COD pickup rolls back failed stock writes, then converts a cart exactly on
     await controller.placeOrder({ userId, body: {
       cart_id: 1, name: 'Fixture', phone: '9000000000', email: 'test@example.invalid',
       paymentMethod: 'COD', fulfillment_method: 'pickup', notes: 'Collect tomorrow',
+      pickup_time: slot.pickup_time, pickup_date: slot.pickup_date,
     } }, response);
     return response;
   };

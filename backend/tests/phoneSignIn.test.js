@@ -5,7 +5,7 @@ const request = require('supertest');
 const bcrypt = require('bcrypt');
 const { Pool } = require('pg');
 const { createPgAdapter } = require('../pgAdapter');
-const { postgresTlsOptions } = require('../securityConfig');
+const { testConnection } = require('./testConnection');
 const { createAuthController } = require('../controllers/authController');
 const { createAuthRoutes } = require('../routes/authRoutes');
 const { createProfileRoutes } = require('../routes/profileRoutes');
@@ -19,7 +19,12 @@ test('customer password, verified phone, session refresh and one-time use', {
     if (originalSecret === undefined) delete process.env.JWT_SECRET;
     else process.env.JWT_SECRET = originalSecret;
   });
-  const pool = new Pool({connectionString: process.env.DATABASE_URL, ssl: postgresTlsOptions(), max: 1});
+  const target = testConnection({
+    url: process.env.PG_TEST_DATABASE_URL,
+    projectRef: process.env.PG_TEST_PROJECT_REF,
+    approved: process.env.PG_TEST_DATABASE_APPROVED,
+  });
+  const pool = new Pool({ ...target, max: 1 });
 
   const client = await pool.connect();
   t.after(() => { client.release(); return pool.end(); });
@@ -45,7 +50,7 @@ test('customer password, verified phone, session refresh and one-time use', {
     if (token) call.set('Authorization','Bearer ' + token);
     return call.send(body);
   };
-  await post('/login',{email,password:'wrong'}).expect(400);
+  await post('/login',{email,password:'wrong'}).expect(401);
   const passwordSession = (await post('/login',{email,password}).expect(200)).body;
   const token = passwordSession.jwtToken;
   await post('/me/phone/start',{phone}).expect(401);

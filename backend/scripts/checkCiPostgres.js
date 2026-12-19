@@ -4,11 +4,15 @@ const { createPgAdapter } = require('../pgAdapter');
 
 // Only exercise the local disposable database, never the store's DATABASE_URL.
 const db = createPgAdapter(new Pool({
-  host: '127.0.0.1', database: 'hariom_ci', user: 'postgres',
-  port: Number(process.env.PGPORT || 5432), connectionTimeoutMillis: 5000,
+  host: '127.0.0.1', database: 'p5_test', user: 'postgres',
+  port: 55487, connectionTimeoutMillis: 5000,
 }));
 
 async function check() {
+  const { runMigrations } = require('./migrate');
+  const applied = await runMigrations(db);
+  assert.deepEqual(await runMigrations(db), applied);
+  await require('../requiredSchema').assertRequiredSchema(db);
   assert.ok(await db.get('SELECT version FROM schema_versions WHERE version = ?', ['v1.0.0']));
   const exposed = await db.all(`
     SELECT relname FROM pg_class

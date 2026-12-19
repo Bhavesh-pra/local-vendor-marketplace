@@ -232,7 +232,10 @@ const createCartController = (database) => ({
     }
     try {
       const item = await database.get(
-        `SELECT ci.*, c.user_id, c.status AS cart_status FROM cart_items ci JOIN cart c ON ci.cart_id = c.cart_id WHERE ci.cart_item_id = ?`,
+        `SELECT ci.*, c.user_id, c.status AS cart_status, p.sku AS product_sku
+         FROM cart_items ci JOIN cart c ON ci.cart_id = c.cart_id
+         JOIN product_variants pv ON pv.variant_id = ci.variant_id
+         JOIN products p ON p.product_id = pv.product_id WHERE ci.cart_item_id = ?`,
         [cart_item_id]
       );
       if (!item) {
@@ -245,6 +248,9 @@ const createCartController = (database) => ({
         return res.status(409).json({ message: 'Cart is not active' });
       }
 
+      if (String(item.product_sku || '').startsWith('DEMO-GROCERY-')) {
+        return res.status(409).json({ message: 'This demo product is not available to order.' });
+      }
       await database.run(
         `UPDATE cart_items SET quantity = ?, updated_at = datetime('now') WHERE cart_item_id = ?`,
         [parsedQty, cart_item_id]

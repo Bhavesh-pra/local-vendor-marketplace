@@ -148,6 +148,7 @@ test('PostgreSQL auth routes enforce user role, active session, order ownership,
     );
     CREATE TEMP TABLE orders (order_id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, status TEXT NOT NULL);
     CREATE TEMP TABLE order_items (
+      product_snapshot JSONB,
       order_item_id INTEGER PRIMARY KEY,
       order_id INTEGER NOT NULL,
       variant_id INTEGER NOT NULL,

@@ -109,7 +109,7 @@ test('password changes verify the old password and revoke every existing session
   assert.equal(staleSession.status, 401);
 
   const oldLogin = await request(app).post('/login/').send({ email: 'admin@example.test', password: oldPassword });
-  assert.equal(oldLogin.status, 400);
+  assert.equal(oldLogin.status, 401);
   const newLogin = await request(app).post('/login/').send({ email: 'admin@example.test', password: 'New-Strong-Password-2026!' });
   assert.equal(newLogin.status, 200);
 });

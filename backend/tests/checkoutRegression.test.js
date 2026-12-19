@@ -1,6 +1,8 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { initDb } = require('../db');
+const { Pool } = require('pg');
+const { createPgAdapter } = require('../pgAdapter');
+const { testConnection } = require('./testConnection');
 const { createOrderController } = require('../controllers/orderController');
 const { createAdminController } = require('../controllers/adminController');
 const { createPaymentController } = require('../controllers/paymentController');
@@ -15,18 +17,30 @@ const request = require('supertest');
 const jwt = require('jsonwebtoken');
 
 test('fresh database, concurrent checkout, notes, COD settlement and current account authorization',async t=>{
-  process.env.USE_POSTGRES='false';process.env.DATABASE_PATH=':memory:';
+  const target = testConnection({
+    url: process.env.PG_TEST_DATABASE_URL, projectRef: 'local-fixture',
+    approved: process.env.PG_TEST_DATABASE_APPROVED,
+  });
+  // Clone only the disposable loopback fixture, retaining real constraints and indexes.
+  const admin = new Pool({ ...target, connectionString: target.connectionString.replace('/p5_test', '/postgres') });
+  const name = 'checkout_' + process.pid;
+  await admin.query(`CREATE DATABASE ${name} TEMPLATE p5_test`);
+  const db = createPgAdapter(new Pool({ ...target, connectionString: target.connectionString.replace('/p5_test', '/' + name) }));
+  t.after(async () => {
+    await db.close();
+    try { await admin.query(`DROP DATABASE ${name}`); } finally { await admin.end(); }
+  });
   process.env.JWT_SECRET='integration-only-secret-'.repeat(4);
-  const db=await initDb();t.after(()=>db.close());
-  assert.ok((await db.all('PRAGMA table_info(orders)')).some(x=>x.name==='notes'));
-  const paymentColumns = new Set((await db.all('PRAGMA table_info(payments)')).map((column) => column.name));
+  await require('../requiredSchema').assertRequiredSchema(db);
+  const paymentColumns = new Set((await db.all("SELECT column_name FROM information_schema.columns WHERE table_name='payments'")).map(column => column.column_name));
   assert.ok(['provider', 'provider_order_id', 'provider_payment_id'].every((column) => paymentColumns.has(column)));
-  assert.ok(await db.get("SELECT name FROM sqlite_master WHERE type='table' AND name='razorpay_webhook_events'"));
+  assert.ok(await db.get("SELECT tablename FROM pg_tables WHERE tablename='razorpay_webhook_events'"));
   await db.exec(`
     INSERT INTO users(user_id,username,email,password_hash,role) VALUES
     (1,'Admin','admin@test.invalid','unused','admin'),(2,'Supplier','supplier@test.invalid','unused','supplier'),
     (3,'Buyer','buyer@test.invalid','unused','customer'),(4,'Buyer2','buyer2@test.invalid','unused','customer');
     INSERT INTO suppliers(supplier_id,user_id,supplier_name) VALUES(90,2,'Supplier');
+
     INSERT INTO products(product_id,supplier_id,category_id,product_name,description,cost_price,selling_price) VALUES(1,90,1,'Fixture','Test product',50,100);
     INSERT INTO product_variants(variant_id,product_id,sku,is_default) VALUES(1,1,'TEST-SKU',1);
     INSERT INTO inventory(variant_id,supplier_id,available_stock,purchase_price) VALUES(1,90,1,50);
@@ -41,7 +55,8 @@ test('fresh database, concurrent checkout, notes, COD settlement and current acc
   app.use(createAdminRoutes(createAdminController(db)));
   app.use('/api/payments',createPaymentRoutes(db,createPaymentController(db),createPayoutController(db)));
   const token=(id,role)=>'Bearer '+jwt.sign({userId:id,role},process.env.JWT_SECRET);
-  const orderBody=id=>({cart_id:id,name:'Buyer',address:'123 Test Street',phone:'9876543210',paymentMethod:'COD',fulfillment_method:'pickup',notes:'Call on arrival'});
+  const [slot] = await require('../services/pickupService').options(db);
+  const orderBody=id=>({cart_id:id,name:'Buyer',address:'123 Test Street',phone:'9876543210',paymentMethod:'COD',fulfillment_method:'pickup',notes:'Call on arrival',pickup_time:slot.pickup_time,pickup_date:slot.pickup_date});
   await db.run("UPDATE products SET sku='DEMO-GROCERY-1' WHERE product_id=1");
   const demoAdd = await request(app).post('/cart-items/').set('Authorization',token(3,'customer')).send({cart_id:1,product_id:1,quantity:1});
   assert.equal(demoAdd.status,409,JSON.stringify(demoAdd.body));
@@ -49,15 +64,14 @@ test('fresh database, concurrent checkout, notes, COD settlement and current acc
   const savedDemo = await db.get('SELECT id FROM saved_items WHERE user_id=3 AND variant_id=1');
   const moveDemo = await request(app).post(`/cart-items/saved/${savedDemo.id}/move`).set('Authorization',token(3,'customer'));
   assert.equal(moveDemo.status,409,JSON.stringify(moveDemo.body));
-  assert.equal((await db.get('SELECT COUNT(*) AS n FROM saved_items WHERE id=?',[savedDemo.id])).n,1,
+  assert.equal((await db.get('SELECT COUNT(*)::int AS n FROM saved_items WHERE id=?',[savedDemo.id])).n,1,
     'unavailable demo products remain saved when moving to cart is rejected');
   const demoOrder = await request(app).post('/orders').set('Authorization',token(3,'customer')).send(orderBody(1));
   assert.equal(demoOrder.status,409,JSON.stringify(demoOrder.body));
-  await assert.rejects(
-    db.run('UPDATE cart_items SET quantity=2 WHERE cart_id=1 AND variant_id=1'),
-    /Demo catalog: ordering is disabled/
-  );
-  assert.equal((await db.get('SELECT COUNT(*) AS n FROM orders')).n,0);
+  const item = await db.get('SELECT cart_item_id FROM cart_items WHERE cart_id=1 AND variant_id=1');
+  await request(app).put('/cart-items/' + item.cart_item_id).set('Authorization',token(3,'customer')).send({quantity:2}).expect(409);
+  assert.equal((await db.get('SELECT quantity FROM cart_items WHERE cart_item_id=?',[item.cart_item_id])).quantity,1);
+  assert.equal((await db.get('SELECT COUNT(*)::int AS n FROM orders')).n,0);
   assert.equal((await db.get('SELECT status FROM cart WHERE cart_id=1')).status,'active');
   assert.equal((await db.get('SELECT available_stock FROM inventory WHERE variant_id=1')).available_stock,1);
   await db.run("UPDATE products SET sku='TEST-SKU' WHERE product_id=1");
@@ -69,17 +83,17 @@ test('fresh database, concurrent checkout, notes, COD settlement and current acc
   assert.equal((await db.get('SELECT available_stock FROM inventory')).available_stock,0);
   const duplicate=await request(app).post('/orders').set('Authorization',token(order.user_id,'customer')).send(orderBody(order.user_id-2));
   assert.notEqual(duplicate.status,201);
-  assert.equal((await db.get('SELECT COUNT(*) AS n FROM orders')).n,1);
+  assert.equal((await db.get('SELECT COUNT(*)::int AS n FROM orders')).n,1);
   const invalidOptionalEmail = await request(app).post('/orders').set('Authorization',token(order.user_id,'customer'))
     .send({ ...orderBody(order.user_id - 2), email: 'not-an-email' });
   assert.equal(invalidOptionalEmail.status,400);
-  assert.equal((await db.get('SELECT COUNT(*) AS n FROM orders')).n,1);
+  assert.equal((await db.get('SELECT COUNT(*)::int AS n FROM orders')).n,1);
   const collected=await request(app).post('/api/payments/cod/collect').set('Authorization',token(1,'admin')).send({order_id:order.order_id});
   assert.equal(collected.status,200,JSON.stringify(collected.body));
   assert.equal((await db.get('SELECT payment_status FROM orders')).payment_status,'paid');
   assert.equal((await request(app).post('/api/payments/cod/collect').set('Authorization',token(1,'admin')).send({order_id:order.order_id})).status,400);
   const payout=await db.get('SELECT * FROM supplier_payouts');
-  assert.equal(payout.supplier_id,90);assert.equal(payout.commission_deducted,10);assert.equal(payout.platform_fee_deducted,15);assert.equal(payout.amount,75);
+  assert.equal(payout.supplier_id,90);assert.equal(Number(payout.commission_deducted),10);assert.equal(Number(payout.platform_fee_deducted),15);assert.equal(Number(payout.amount),75);
   const supplierView=await request(app).get('/api/payments/payouts').set('Authorization',token(2,'supplier'));
   assert.equal(supplierView.status,200);assert.equal(supplierView.body.payouts.length,1);
   const refundRequest=await request(app).post('/api/payments/refund/request').set('Authorization',token(order.user_id,'customer')).send({payment_id:collected.body.payment_id,amount:10,reason:'Test return',idempotency_key:'refund-once'});
