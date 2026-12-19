@@ -46,9 +46,28 @@ describe('Refund Money Traceability', () => {
       expect(payoutControllerSrc).toContain('INSERT INTO refund_disbursements');
     });
 
-    it('should set status to pending_manual for non-wallet refunds', () => {
-      expect(payoutControllerSrc).toContain('pending_manual');
-      expect(payoutControllerSrc).toContain("disbursementStatus = 'pending_manual'");
+    it.each(['COD', 'UPI', 'CARD'])('keeps %s refunds pending and records approval until settlement', async (method) => {
+      const { createPayoutController } = require('../controllers/payoutController');
+      const db = {
+        get: jest.fn()
+          .mockResolvedValueOnce({ status: 'requested', payment_id: 7, amount: 100 })
+          .mockResolvedValueOnce({ payment_method: method, order_id: 8 })
+          .mockResolvedValueOnce({ user_id: 9 }),
+        run: jest.fn().mockResolvedValue({ changes: 1 }),
+      };
+      const res = { json: jest.fn() };
+      await createPayoutController(db).approveRefund({
+        role: 'admin', userId: 1, body: { refund_id: 6, outcome: 'approved' },
+      }, res);
+      expect(res.json).toHaveBeenCalledWith(expect.objectContaining({
+        status: 'approved',
+        refund_destination: { method, status: 'pending_manual', requires_manual_action: true },
+      }));
+      expect(db.run).toHaveBeenCalledWith(expect.stringMatching(/INSERT INTO refund_disbursements[\s\S]*'pending_manual'/),
+        [6, 8, 9, method, 100, expect.any(String), 'disbursement-refund-6']);
+      expect(db.run).toHaveBeenCalledWith(expect.stringContaining('INSERT INTO financial_events'),
+        ['refund', 6, 'refund_approved_pending_disbursement', 'admin', expect.any(String)]);
+      expect(db.run).toHaveBeenLastCalledWith('COMMIT');
     });
 
     it('should include the notes field explaining what manual action is needed', () => {
@@ -61,9 +80,6 @@ describe('Refund Money Traceability', () => {
       expect(payoutControllerSrc).toContain('existingDisbursement');
     });
 
-    it('should log a manual_refund_pending financial event', () => {
-      expect(payoutControllerSrc).toContain('manual_refund_pending');
-    });
 
     it('should return requires_manual_action: true in the response', () => {
       expect(payoutControllerSrc).toContain('requires_manual_action');

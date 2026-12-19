@@ -40,12 +40,15 @@ async function runTests() {
   if (fs.existsSync(testDatabasePath)) fs.unlinkSync(testDatabasePath);
   fs.copyFileSync(path.join(__dirname, '../ecommerce.sqlite'), testDatabasePath);
   const testDb = await open({ filename: testDatabasePath, driver: sqlite3.Database });
-  await testDb.run("UPDATE users SET role = 'customer', status = 'active' WHERE user_id = 9");
-  await testDb.run("UPDATE users SET role = 'supplier', status = 'active' WHERE user_id = 10");
-  await testDb.run("INSERT OR IGNORE INTO users (user_id, username, email, password_hash, role, status) VALUES (101, 'AuthRegressionCustomerB', 'auth-regression-customer-b@example.test', 'test-hash', 'customer', 'active')");
-  await testDb.run("INSERT OR IGNORE INTO users (user_id, username, email, password_hash, role, status) VALUES (999, 'AuthRegressionAdmin', 'auth-regression-admin@example.test', 'test-hash', 'admin', 'active')");
-  await testDb.run("UPDATE users SET role = 'customer', status = 'active' WHERE user_id = 101");
-  await testDb.run("UPDATE users SET role = 'admin', status = 'active' WHERE user_id = 999");
+  for (const [id, role] of [[9, 'customer'], [10, 'supplier'], [101, 'customer'], [999, 'admin']]) {
+    await testDb.run(`INSERT INTO users (user_id, username, email, password_hash, role, status)
+      VALUES (?, ?, ?, 'test-hash', ?, 'active')
+      ON CONFLICT(user_id) DO UPDATE SET role = excluded.role, status = 'active', session_version = 0`,
+      [id, 'AuthFixture' + id, 'auth-' + id + '@example.test', role]);
+  }
+  await testDb.run(`INSERT INTO orders (order_id, user_id, order_number, payment_method, customer_name, customer_email)
+    VALUES (1, 9, 'AUTH-001', 'COD', 'Customer A', 'auth-9@example.test')
+    ON CONFLICT(order_id) DO UPDATE SET user_id = 9`);
   await testDb.close();
   process.env.DATABASE_PATH = testDatabasePath;
   process.env.FRONTEND_URL = 'http://localhost:5173';
@@ -136,9 +139,9 @@ async function runTests() {
     const resNoTokenWallet = await makeRequest('GET', '/api/payments/wallet/balance', null);
     expect(resNoTokenWallet.statusCode === 401, 'Unauthenticated access to wallet should be 401 Unauthorized');
 
-    // 3. IDOR: Customer A accessing Customer B's order
+    // 3. Verify the owner can read the order before testing cross-account denial.
     const resCustomerBOrder1 = await makeRequest('GET', '/orders/1', customerAToken);
-    // The copied fixture assigns order 1 to customer A (user 9).
+    expect(resCustomerBOrder1.statusCode === 200, 'Customer A can read their own order');
     // If customer B (user 101) accesses order 1, they should get 403 Forbidden.
     const customerBToken = generateToken(101, 'CustomerB', 'customer');
     const resCustomerBOrder1Forbidden = await makeRequest('GET', '/orders/1', customerBToken);
