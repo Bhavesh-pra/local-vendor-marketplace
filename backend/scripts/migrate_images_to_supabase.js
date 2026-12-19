@@ -125,13 +125,10 @@ async function migrateImagesToSupabase({ dryRun, inventoryPath, manifestPath, co
   const resolvedInventoryPath = path.resolve(inventoryPath || DEFAULT_INVENTORY);
   const resolvedManifestPath = path.resolve(manifestPath);
   const uploadsRoot = path.resolve(ROOT, 'uploads');
-  if (!fs.existsSync(resolvedInventoryPath)) throw new Error('Media inventory file was not found.');
   if (fs.existsSync(resolvedManifestPath)) throw new Error('Manifest output already exists; refusing to overwrite it.');
   if (resolvedManifestPath.startsWith(`${uploadsRoot}${path.sep}`)) throw new Error('Manifest output must be outside the persistent uploads directory.');
   if (!dryRun && !confirmUpload) throw new Error('Storage uploads require --confirm-upload-to-non-production.');
 
-  const inventory = JSON.parse(fs.readFileSync(resolvedInventoryPath, 'utf8'));
-  const plan = resolveInventoryPlan(inventory, uploadsRoot);
   let targetStorage = storage;
   let targetProjectRef = null;
   let targetStorageUrl = null;
@@ -148,6 +145,10 @@ async function migrateImagesToSupabase({ dryRun, inventoryPath, manifestPath, co
   } else if (!dryRun) {
     targetStorageUrl = process.env.SUPABASE_TEST_URL || null;
   }
+  // Reject unsafe targets even on clean checkouts without the local inventory.
+  if (!fs.existsSync(resolvedInventoryPath)) throw new Error('Media inventory file was not found.');
+  const inventory = JSON.parse(fs.readFileSync(resolvedInventoryPath, 'utf8'));
+  const plan = resolveInventoryPlan(inventory, uploadsRoot);
   const manifest = {
     generated_at: new Date().toISOString(),
     mode: dryRun ? 'dry-run' : 'dedicated-non-production-upload',

@@ -43,8 +43,8 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Verify the runner's Android SDK
+        run: test -x "$ANDROID_HOME/platform-tools/adb"
 
       - name: Install mobile dependencies
         run: npm ci
