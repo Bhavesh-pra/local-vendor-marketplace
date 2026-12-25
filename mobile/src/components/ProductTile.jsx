@@ -1,3 +1,5 @@
+import { Watch } from '../Deals';
+import { choosePack, unitPrice } from '../packs.mjs';
 import { useRouter } from 'expo-router';
 import { addPack } from '../basket';
 import { useRef, useState } from 'react';
@@ -12,7 +14,10 @@ import { resolveMediaUrl } from '../mediaUrl.mjs';
 
 const money = value => `₹${Number(value || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 
-export function ProductTile({ product, cartItem, onQuantity, onAdded }) {
+export function ProductTile({ product: item, cartItems, cartItem: original, onQuantity, onAdded }) {
+  const [packId,setPackId] = useState(null);
+  const product = choosePack(item,packId);
+  const cartItem = cartItems ? cartItems.find(row=>String(row.variant_id)===String(product.variant_id)) : original;
   const router = useRouter();
   const { language, text } = useLanguage();
   const [busy, setBusy] = useState(false);
@@ -22,7 +27,7 @@ export function ProductTile({ product, cartItem, onQuantity, onAdded }) {
   const stock = Number(product.total_stock ?? product.available_stock ?? 0);
   const isDemo = String(product.sku || '').startsWith('DEMO-GROCERY-');
   const available = stock > 0 && !isDemo && product.product_status === 'active';
-  const productName = language === 'mr' ? product.product_name_mr || product.product_name : product.product_name;
+  const productName = language === 'hi' && product.product_name_hi || (language === 'mr' ? product.product_name_mr || product.product_name : product.product_name);
 
   const animatePress = (toValue) => {
     Animated.spring(scaleAnim, {
@@ -41,11 +46,11 @@ export function ProductTile({ product, cartItem, onQuantity, onAdded }) {
   };
 
   const change = async nextQuantity => {
-    if (busy || !available) return;
+    if (busy || (!available && nextQuantity >= quantity)) return;
     pulseQty();
     setBusy(true);
     try {
-      if (onQuantity) await onQuantity(nextQuantity);
+      if (onQuantity) await onQuantity(nextQuantity,product,cartItem);
       else if (nextQuantity > 0) {
         const {data} = await api.get('/products/' + product.product_id);
         const variant = data.variants.find(v=>v.variant_id===product.variant_id) || data.variants.find(v=>v.status==='active' && v.available_stock>0);
@@ -71,14 +76,14 @@ export function ProductTile({ product, cartItem, onQuantity, onAdded }) {
   const stockLabel = isDemo
     ? text('डेमो', 'Demo')
     : !available ? text('संपले', 'Out of stock')
-      : stock <= 3 ? text('फक्त ' + stock + ' शिल्लक', 'Only ' + stock + ' left') : '';
+      : stock <= 3 ? text('फक्त ' + stock + ' शिल्लक', 'Only ' + stock + ' left', 'केवल ' + stock + ' बाकी') : '';
 
   return <Animated.View style={[styles.card, { transform: [{ scale: scaleAnim }] }]}>
     <Pressable
       accessibilityRole="button"
       onPressIn={() => animatePress(0.98)}
       onPressOut={() => animatePress(1)}
-      onPress={() => router.push({ pathname: '/product', params: { id: product.product_id } })}
+      onPress={() => router.push({ pathname: '/product', params: { id: product.product_id, pack: product.variant_id } })}
       style={styles.details}
     >
       <View style={styles.imageWrap}>
@@ -120,6 +125,22 @@ export function ProductTile({ product, cartItem, onQuantity, onAdded }) {
       </View>
     </Pressable>
 
+    {!isDemo&&item.packs?.filter(p=>!Number(p.available_stock)).map(p=><View key={p.variant_id}><Text>{p.size}</Text><Watch id={p.variant_id} language={language}/></View>)}
+    {!!product.variant_id && <Pressable accessibilityRole="button" style={{paddingVertical:10}} onPress={()=>router.push({pathname:'/shopping',params:{pack:product.variant_id}})}>
+      <Text style={{fontWeight:'700',color:colors.forest}}>♡ {language==='hi'?'पसंदीदा':language==='mr'?'आवडत्या वस्तू':'Favourites'}</Text>
+    </Pressable>}
+    {item.packs?.length > 1 && <View style={{flexDirection:'row',flexWrap:'wrap',gap:4}}>
+      {item.packs.map(p=>{
+        const selected = p.variant_id===product.variant_id;
+        return <Pressable key={p.variant_id} accessibilityRole="radio" accessibilityState={{checked:selected}}
+          disabled={busy || !Number(p.available_stock)} onPress={()=>setPackId(p.variant_id)}
+          style={{borderRadius:9,paddingHorizontal:8,minHeight:40,justifyContent:'center',opacity:Number(p.available_stock)?1:0.45,
+            backgroundColor:selected?colors.forest:colors.mint}}>
+          <Text style={{fontSize:13,color:selected?'white':colors.forest}}>{p.size}</Text>
+        </Pressable>;
+      })}
+    </View>}
+    {!!unitPrice(pack,product.selling_price) && <Text style={{fontSize:12,color:colors.muted}}>{unitPrice(pack,product.selling_price)}</Text>}
     <View style={styles.footer}>
       <View style={styles.priceWrap}>
         <Text style={styles.price}>{money(product.selling_price)}</Text>

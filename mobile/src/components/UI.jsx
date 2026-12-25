@@ -4,7 +4,7 @@ import { useLanguage } from '../LanguageContext';
 
 export function PageTitle({ title, subtitle }) {
   const {language,toggle}=useLanguage();
-  return <View style={styles.titleWrap}><View style={styles.titleRow}><Text style={styles.title}>{title}</Text><Pressable accessibilityRole="button" accessibilityLabel={language==='mr'?'Switch to English':'मराठीत बदला'} onPress={toggle} style={styles.language}><Text style={styles.languageText}>{language==='mr'?'EN':'मराठी'}</Text></Pressable></View>{subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}</View>;
+  return <View style={styles.titleWrap}><View style={styles.titleRow}><Text style={styles.title}>{title}</Text><Pressable accessibilityRole="button" accessibilityLabel={'Language · मराठी · हिन्दी'} onPress={toggle} style={styles.language}><Text style={styles.languageText}>{{en:'EN ▾',mr:'मराठी ▾',hi:'हिन्दी ▾'}[language]}</Text></Pressable></View>{subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}</View>;
 }
 export function ActionButton({ title, onPress, disabled, secondary, loading, style }) {
   return <Pressable accessibilityRole="button" onPress={onPress} disabled={disabled || loading} style={({pressed})=>[styles.button,secondary&&styles.secondary,pressed&&styles.pressed,(disabled||loading)&&styles.disabled,style]}>
@@ -36,7 +36,7 @@ export function RetryState({ title, message, onRetry, retryLabel, loading = fals
   </View>;
 }
 const styles=StyleSheet.create({
-  titleWrap:{gap:5,marginBottom:4},titleRow:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:10},title:{fontFamily:'InstrumentSans_700Bold',fontSize:27,color:colors.ink,letterSpacing:-0.5},subtitle:{fontFamily:'Alata_400Regular',fontSize:14,color:colors.muted,lineHeight:20},language:{minHeight:44,paddingHorizontal:12,alignItems:'center',justifyContent:'center',borderWidth:1,borderColor:colors.outline,borderRadius:10,backgroundColor:colors.mint},languageText:{fontFamily:'InstrumentSans_700Bold',fontSize:12,color:colors.forest},
+  titleWrap:{gap:5,marginBottom:4},titleRow:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:10},title:{flexShrink:1,fontFamily:'InstrumentSans_700Bold',fontSize:27,color:colors.ink,letterSpacing:-0.5},subtitle:{flexShrink:1,fontFamily:'Alata_400Regular',fontSize:14,color:colors.muted,lineHeight:20},language:{minHeight:44,paddingHorizontal:12,alignItems:'center',justifyContent:'center',borderWidth:1,borderColor:colors.outline,borderRadius:10,backgroundColor:colors.mint},languageText:{fontFamily:'InstrumentSans_700Bold',fontSize:12,color:colors.forest},
   button:{minHeight:48,paddingHorizontal:18,backgroundColor:colors.forest,borderRadius:radius.control,alignItems:'center',justifyContent:'center'},secondary:{backgroundColor:colors.mint,borderColor:colors.outline,borderWidth:1},buttonText:{fontFamily:'InstrumentSans_700Bold',color:'#FFFFFF',fontSize:15},secondaryText:{color:colors.forest},pressed:{opacity:0.88,transform:[{scale:0.98}]},disabled:{opacity:0.55},
   fieldWrap:{gap:6},label:{fontFamily:'Alata_400Regular',fontSize:13,color:colors.ink},input:{fontFamily:'Alata_400Regular',minHeight:48,borderWidth:1,borderColor:colors.outline,borderRadius:radius.control,backgroundColor:colors.surface,paddingHorizontal:12,color:colors.ink,fontSize:16},
   notice:{backgroundColor:colors.mint,borderWidth:1,borderColor:'#CBE4B8',borderRadius:radius.control,padding:12},noticeError:{backgroundColor:'#FEE2E2',borderColor:'#FECACA'},noticeText:{color:colors.ink,fontSize:14,lineHeight:20},

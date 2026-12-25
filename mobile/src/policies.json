@@ -1,0 +1,162 @@
+{
+  "phone": "+917276186976",
+  "email": "pbhavesh9088@gmail.com",
+  "pages": {
+    "privacy-policy": {
+      "en": [
+        "Privacy policy",
+        "Your account",
+        "HariOm Kirana Store uses your name, email and sign-in details to recognise your account. Google sign-in requests your basic profile and email. We use Google’s account identifier to recognise you on future visits. We never receive your Google password.",
+        "Shopping and delivery",
+        "We use your basket, orders, phone, address, payment references and any credit ledger to fulfil orders, resolve problems and keep accounts. We record searches, product interactions and technical logs to improve the store. Your device stores sign-in details, preferences and guest basket items.",
+        "Services and permissions",
+        "Vercel and Supabase host the store and its data. Depending on your choices, Google, Razorpay, our SMS provider and Expo process information for sign-in, payments, verification or notifications. Voice search uses your microphone and device speech service. You can turn off microphone and notification permissions in device settings.",
+        "Your choices",
+        "Edit your delivery details in Profile. Contact the shop to access, correct or delete other information. We keep records needed for active orders, accounts, disputes and legal obligations. See Account deletion for the request process."
+      ],
+      "mr": [
+        "गोपनीयता धोरण",
+        "तुमचे खाते",
+        "हरिओम किराणा स्टोअर तुमचे खाते ओळखण्यासाठी नाव, ईमेल आणि प्रवेशाची माहिती वापरते. Google द्वारे प्रवेश करताना आम्ही तुमची मूलभूत प्रोफाइल माहिती व ईमेल मागतो. पुढच्या वेळी तुम्हाला ओळखण्यासाठी Google चा खाते क्रमांक वापरतो. तुमचा Google पासवर्ड आम्हाला मिळत नाही.",
+        "खरेदी आणि वितरण",
+        "ऑर्डर पूर्ण करण्यासाठी, अडचणी सोडवण्यासाठी आणि हिशेब ठेवण्यासाठी आम्ही टोपली, ऑर्डर, फोन, पत्ता, पेमेंट संदर्भ व लागू असल्यास उधारीच्या नोंदी वापरतो. सेवा सुधारण्यासाठी शोध, वस्तूंवरील कृती व तांत्रिक नोंदी ठेवतो. प्रवेशाची माहिती, पसंती आणि पाहुण्याची टोपली तुमच्या उपकरणावर साठवली जाते.",
+        "सेवा आणि परवानग्या",
+        "Vercel आणि Supabase दुकानाची सेवा व माहिती साठवतात. तुमच्या निवडीनुसार Google, Razorpay, आमचा SMS पुरवठादार व Expo प्रवेश, पेमेंट, पडताळणी किंवा सूचनांसाठी माहिती हाताळतात. आवाजाने शोधताना मायक्रोफोन व उपकरणाची आवाज ओळख सेवा वापरली जाते. उपकरणाच्या सेटिंग्जमध्ये मायक्रोफोन आणि सूचनांच्या परवानग्या बंद करता येतात.",
+        "तुमचे पर्याय",
+        "प्रोफाइलमध्ये वितरणाचा तपशील बदला. इतर माहिती पाहण्यासाठी, दुरुस्त करण्यासाठी किंवा हटवण्यासाठी दुकानाशी संपर्क करा. चालू ऑर्डर, हिशेब, वाद आणि कायदेशीर गरजांसाठी आवश्यक नोंदी आम्ही ठेवतो. विनंती कशी करावी हे ‘खाते हटवा’ पानावर पहा."
+      ],
+      "hi": [
+        "गोपनीयता नीति",
+        "आपका खाता",
+        "हरिओम किराना स्टोर आपका खाता पहचानने के लिए नाम, ईमेल और साइन इन की जानकारी इस्तेमाल करता है। Google से साइन इन करते समय हम आपकी सामान्य प्रोफ़ाइल और ईमेल माँगते हैं। अगली बार आपको पहचानने के लिए हम Google की खाता आईडी इस्तेमाल करते हैं। आपका Google पासवर्ड हमें नहीं मिलता।",
+        "खरीदारी और डिलीवरी",
+        "ऑर्डर पूरी करने, समस्याएँ सुलझाने और हिसाब रखने के लिए हम कार्ट, ऑर्डर, फ़ोन, पता, भुगतान संदर्भ और लागू होने पर उधार का ब्योरा इस्तेमाल करते हैं। सेवा सुधारने के लिए हम खोज, उत्पादों से जुड़ी गतिविधियाँ और तकनीकी लॉग दर्ज करते हैं। साइन इन की जानकारी, पसंद और अतिथि का कार्ट आपके डिवाइस पर रहते हैं।",
+        "सेवाएँ और अनुमतियाँ",
+        "Vercel और Supabase स्टोर और उसके डेटा की होस्टिंग करते हैं। आपके विकल्प के अनुसार Google, Razorpay, हमारे SMS प्रदाता और Expo साइन इन, भुगतान, सत्यापन या सूचनाओं के लिए जानकारी का उपयोग करते हैं। बोलकर खोजने में माइक्रोफ़ोन और डिवाइस की आवाज़ पहचान सेवा का इस्तेमाल होता है। डिवाइस सेटिंग में माइक्रोफ़ोन और सूचनाएँ बंद कर सकते हैं।",
+        "आपके विकल्प",
+        "प्रोफ़ाइल में डिलीवरी का विवरण बदलें। बाकी जानकारी देखने, सुधारने या हटाने के लिए दुकान से संपर्क करें। हम चालू ऑर्डर, हिसाब, विवाद और कानूनी ज़रूरतों के लिए आवश्यक रिकॉर्ड रखते हैं। अनुरोध का तरीका ‘खाता हटाएँ’ पेज पर देखें।"
+      ]
+    },
+    "terms-and-conditions": {
+      "en": [
+        "Terms and conditions",
+        "Placing an order",
+        "HariOm Kirana Store sells directly to you. Check pack sizes, quantities, prices, discounts and delivery charges before you confirm. Availability can change. If an item is unavailable, contact us to agree on a change or cancellation.",
+        "Payment and account safety",
+        "Use the payment options shown at checkout. Coupons and store credit are subject to eligibility. Keep your contact information accurate and your sign-in codes private. Tell us promptly about an unfamiliar order or charge."
+      ],
+      "mr": [
+        "अटी व शर्ती",
+        "ऑर्डर देताना",
+        "हरिओम किराणा स्टोअर थेट तुम्हाला वस्तू विकते. ऑर्डर पक्की करण्यापूर्वी पॅकचे वजन, संख्या, किंमत, सवलत आणि वितरण शुल्क तपासा. साठा बदलू शकतो. वस्तू उपलब्ध नसल्यास बदल किंवा रद्द करण्यासाठी आमच्याशी संपर्क करा.",
+        "पेमेंट आणि खात्याची सुरक्षा",
+        "ऑर्डर देताना दिसणारे पेमेंट पर्याय वापरा. कूपन आणि उधारी पात्रतेनुसार मिळतात. संपर्काची माहिती अचूक ठेवा आणि प्रवेशाचे कोड गुप्त ठेवा. अनोळखी ऑर्डर किंवा शुल्क दिसल्यास लगेच कळवा."
+      ],
+      "hi": [
+        "नियम और शर्तें",
+        "ऑर्डर देते समय",
+        "हरिओम किराना स्टोर सीधे आपको सामान बेचता है। पुष्टि से पहले पैक का आकार, मात्रा, कीमत, छूट और डिलीवरी शुल्क जाँचें। स्टॉक बदल सकता है। सामान उपलब्ध न होने पर बदलाव या रद्द करने के लिए हमसे संपर्क करें।",
+        "भुगतान और खाते की सुरक्षा",
+        "चेकआउट पर दिखने वाले भुगतान विकल्प इस्तेमाल करें। कूपन और उधार पात्रता पर निर्भर हैं। संपर्क जानकारी सही रखें और साइन इन कोड गोपनीय रखें। कोई अनजान ऑर्डर या शुल्क दिखे तो हमें तुरंत बताएँ।"
+      ]
+    },
+    "cancellation-and-refund-policy": {
+      "en": [
+        "Cancellation and refunds",
+        "Before delivery",
+        "Open Orders, select your order and use Cancel if available. If the option has disappeared, contact the store with the order number. We will check whether dispatch can still be stopped.",
+        "Missing, wrong or damaged groceries",
+        "Report the issue promptly with the item name, quantity and order number. Keep the packaging and a photo if available. Do not consume damaged or spoiled food. We will review the order and explain available replacement or refund options.",
+        "Tracking a refund",
+        "For an approved refund, ask the store for the amount, payment route and reference. Bank processing times vary. For a debit without a confirmed order, share the payment reference before trying again."
+      ],
+      "mr": [
+        "ऑर्डर रद्द करणे आणि परतावा",
+        "वितरणापूर्वी",
+        "ऑर्डर यादीतून ऑर्डर निवडा. ‘रद्द करा’ पर्याय असल्यास वापरा. पर्याय नसल्यास ऑर्डर क्रमांकासह दुकानाशी संपर्क करा. माल पाठवणे अजून थांबवता येईल का ते तपासू.",
+        "कमी, चुकीच्या किंवा खराब वस्तू",
+        "वस्तूचे नाव, संख्या आणि ऑर्डर क्रमांकासह समस्या लगेच कळवा. शक्य असल्यास पॅकिंग व फोटो ठेवा. खराब किंवा नासलेले अन्न खाऊ नका. ऑर्डर तपासून बदल किंवा परताव्याचे पर्याय कळवू.",
+        "परताव्याची चौकशी",
+        "परतावा मंजूर झाल्यास रक्कम, पेमेंटची पद्धत व संदर्भ क्रमांक दुकानाकडून घ्या. बँकेनुसार वेळ बदलतो. ऑर्डर पक्की न होता पैसे कापले गेल्यास पुन्हा पेमेंट करण्याआधी संदर्भ क्रमांक कळवा."
+      ],
+      "hi": [
+        "रद्द करना और रिफ़ंड",
+        "डिलीवरी से पहले",
+        "ऑर्डर सूची में अपनी ऑर्डर खोलें और उपलब्ध होने पर ‘रद्द करें’ चुनें। विकल्प न दिखे तो ऑर्डर नंबर के साथ दुकान से संपर्क करें। हम जाँचेंगे कि सामान भेजना अभी रोका जा सकता है या नहीं।",
+        "कम, गलत या खराब सामान",
+        "वस्तु का नाम, मात्रा और ऑर्डर नंबर देकर तुरंत समस्या बताएँ। उपलब्ध हो तो पैकिंग और फ़ोटो रखें। खराब या सड़ा खाना न खाएँ। हम ऑर्डर जाँचकर बदलने या रिफ़ंड के विकल्प बताएँगे।",
+        "रिफ़ंड की जानकारी",
+        "रिफ़ंड मंज़ूर होने पर दुकान से राशि, भुगतान का तरीका और संदर्भ नंबर पूछें। बैंक के अनुसार समय अलग हो सकता है। पैसे कट जाएँ और ऑर्डर पक्की न हो तो दोबारा भुगतान करने से पहले संदर्भ नंबर बताएँ।"
+      ]
+    },
+    "shipping-and-delivery-policy": {
+      "en": [
+        "Shipping and delivery",
+        "Local delivery",
+        "Enter your village, PIN code, phone and a clear landmark at checkout. Check whether delivery is available and review the fee and final total before placing your order. Contact the shop if your area is missing.",
+        "Pickup and delays",
+        "When pickup is available, choose a date and time and bring your order number. Check Orders for progress. If you need to change an address or the order is delayed, call the store with your order number."
+      ],
+      "mr": [
+        "वाहतूक आणि वितरण",
+        "स्थानिक वितरण",
+        "ऑर्डर देताना गाव, पिन कोड, फोन आणि जवळची खूण द्या. वितरण उपलब्ध आहे का ते पाहा. ऑर्डर पक्की करण्याआधी शुल्क आणि एकूण रक्कम तपासा. तुमचा भाग दिसत नसल्यास दुकानाशी संपर्क करा.",
+        "दुकानातून घेणे आणि उशीर",
+        "दुकानातून घेण्याचा पर्याय असल्यास तारीख व वेळ निवडा आणि ऑर्डर क्रमांक घेऊन या. स्थिती ऑर्डर यादीत पहा. पत्ता बदलायचा असल्यास किंवा उशीर झाल्यास ऑर्डर क्रमांकासह दुकानाला फोन करा."
+      ],
+      "hi": [
+        "शिपिंग और डिलीवरी",
+        "स्थानीय डिलीवरी",
+        "चेकआउट पर गाँव, पिन कोड, फ़ोन और पास की कोई पहचान बताएं। ऑर्डर देने से पहले डिलीवरी की उपलब्धता, शुल्क और कुल रकम जाँचें। आपका इलाका न दिखे तो दुकान से संपर्क करें।",
+        "दुकान से लेना और देरी",
+        "दुकान से लेने का विकल्प हो तो तारीख और समय चुनें और ऑर्डर नंबर साथ लाएँ। स्थिति ऑर्डर सूची में देखें। पता बदलना हो या देरी हो तो ऑर्डर नंबर के साथ दुकान को फ़ोन करें।"
+      ]
+    },
+    "account-deletion": {
+      "en": [
+        "Account deletion",
+        "Request deletion",
+        "Ask HariOm Kirana Store to delete your account and associated data using the email link below. Write from your registered email or call from your registered number. You can also request deletion of specific information without closing the account. You do not need to sign in or install the app.",
+        "What happens next",
+        "The shop will verify ownership and review open orders, refunds or credit balances with you. Ask for confirmation of removal of your profile, saved address and sign-in links. Order, payment and credit records may need to remain while required for accounting, disputes or legal duties. Uninstalling the app does not delete your account."
+      ],
+      "mr": [
+        "खाते हटवा",
+        "विनंती कशी कराल",
+        "खाते आणि संबंधित माहिती हटवण्यासाठी खालील ईमेल दुव्याद्वारे हरिओम किराणा स्टोअरला विनंती करा. नोंदणीकृत ईमेल किंवा फोन वापरा. खाते बंद न करता विशिष्ट माहिती हटवण्याची विनंतीही करता येते. अ‍ॅप स्थापित करण्याची किंवा प्रवेश करण्याची गरज नाही.",
+        "पुढे काय होईल",
+        "दुकान खात्याची मालकी पडताळेल आणि चालू ऑर्डर, परतावे व उधारीचा तुमच्यासोबत आढावा घेईल. प्रोफाइल, जतन केलेला पत्ता व प्रवेशाचे दुवे हटवल्याची पुष्टी मागा. हिशेब, वाद किंवा कायदेशीर गरज असेपर्यंत ऑर्डर, पेमेंट आणि उधारीच्या नोंदी ठेवाव्या लागू शकतात. अ‍ॅप काढल्याने खाते हटत नाही."
+      ],
+      "hi": [
+        "खाता हटाएँ",
+        "अनुरोध कैसे करें",
+        "खाता और उससे जुड़ी जानकारी हटाने के लिए नीचे दिए ईमेल लिंक से हरिओम किराना स्टोर को अनुरोध भेजें। पंजीकृत ईमेल या फ़ोन का उपयोग करें। आप खाता बंद किए बिना कुछ जानकारी हटाने का अनुरोध भी कर सकते हैं। ऐप इंस्टॉल करना या साइन इन करना आवश्यक नहीं है।",
+        "आगे क्या होगा",
+        "दुकान खाते की पुष्टि करेगी और आपके साथ खुले ऑर्डर, रिफ़ंड और उधार की समीक्षा करेगी। प्रोफ़ाइल, सहेजे पते और साइन इन लिंक हटने की पुष्टि माँगें। हिसाब, विवाद या कानूनी ज़रूरत रहने तक ऑर्डर, भुगतान और उधार के रिकॉर्ड रखने पड़ सकते हैं। ऐप हटाने से खाता नहीं मिटता।"
+      ]
+    },
+    "contact-us": {
+      "en": [
+        "Contact us",
+        "Order support",
+        "Call or email HariOm Kirana Store with your order number and a brief description. For a payment query, include the transaction reference. Never share a password, OTP, UPI PIN or full card number.",
+        "Visit the store",
+        "Shop 2, Neral Road, opposite Gayatri Clinic, Kashele, Maharashtra 410201."
+      ],
+      "mr": [
+        "संपर्क करा",
+        "ऑर्डरसाठी मदत",
+        "ऑर्डर क्रमांक व अडचणीची थोडक्यात माहिती फोन किंवा ईमेलने हरिओम किराणा स्टोअरला कळवा. पेमेंटबाबत प्रश्न असल्यास व्यवहार क्रमांक द्या. पासवर्ड, ओटीपी, UPI पिन किंवा पूर्ण कार्ड क्रमांक देऊ नका.",
+        "दुकानात या",
+        "दुकान क्र. २, नेरळ रोड, गायत्री क्लिनिकसमोर, कशेळे, महाराष्ट्र ४१०२०१."
+      ],
+      "hi": [
+        "संपर्क करें",
+        "ऑर्डर में सहायता",
+        "ऑर्डर नंबर और समस्या का संक्षिप्त विवरण फ़ोन या ईमेल से हरिओम किराना स्टोर को बताएँ। भुगतान से जुड़ा सवाल हो तो लेनदेन का संदर्भ दें। पासवर्ड, ओटीपी, UPI पिन या पूरा कार्ड नंबर साझा न करें।",
+        "दुकान आएँ",
+        "दुकान नं. २, नेरल रोड, गायत्री क्लिनिक के सामने, कशेले, महाराष्ट्र ४१०२०१।"
+      ]
+    }
+  }
+}

@@ -1,0 +1,235 @@
+{
+  "Basmati Rice": [
+    "basmati tandul",
+    "basmati chawal",
+    "bansmati"
+  ],
+  "Everyday Rice": [
+    "tandul",
+    "roz ka chawal",
+    "roj ka chawal",
+    "rojcha tandul",
+    "sada chawal"
+  ],
+  "Whole Wheat Atta": [
+    "gavhache peeth",
+    "gehun ka atta",
+    "gahu pith",
+    "gavhacha atta",
+    "gehu ka aata",
+    "gawhache pit",
+    "wheat flour",
+    "गेहूं का आटा",
+    "gehoon ka aata",
+    "gehun ka aata",
+    "gavhache pith",
+    "gavache peeth",
+    "gahu peeth"
+  ],
+  "Kabuli Chana": [
+    "kabuli chane",
+    "kabuli chana",
+    "chole",
+    "kabulichana",
+    "harbhara",
+    "छोले",
+    "chickpeas",
+    "chhole"
+  ],
+  "Fine Rava": [
+    "barik rava",
+    "bareek suji",
+    "rawa",
+    "sooji",
+    "barik rawa",
+    "semolina"
+  ],
+  "Gram Flour Besan": [
+    "besan",
+    "chana pith",
+    "chane ka atta",
+    "harbhara peeth",
+    "chickpea flour"
+  ],
+  "Groundnut Oil": [
+    "shengdana tel",
+    "moongfali ka tel",
+    "shengdanyache tel",
+    "mungfali tel",
+    "peanut oil",
+    "शेंगदाण्याचे तेल",
+    "shengdanyach tel",
+    "singdana tel",
+    "moongphali ka tel"
+  ],
+  "White Sugar": [
+    "sakhar",
+    "safed chini",
+    "saakhar",
+    "cheeni",
+    "shakkar",
+    "shakar",
+    "सफेद चीनी",
+    "sakkar",
+    "sakar",
+    "chini",
+    "sakkhar"
+  ],
+  "Iodised Salt": [
+    "ayodinyukt mith",
+    "iodine yukt namak",
+    "meeth",
+    "ayodin yukt meet",
+    "iodized salt"
+  ],
+  "Turmeric Powder": [
+    "halad",
+    "haldi powder",
+    "halad pud",
+    "haldi paudar"
+  ],
+  "Red Chilli Powder": [
+    "lal tikhat",
+    "lal mirch powder",
+    "laal mirchi",
+    "tikhath",
+    "lal mirchi pavdar",
+    "लाल मिरची",
+    "chili powder"
+  ],
+  "CTC Tea": [
+    "chaha powder",
+    "ctc chai",
+    "chaha pavdar",
+    "chay patti",
+    "chai patti",
+    "चाय पत्ती",
+    "tea leaves",
+    "chai ki patti"
+  ],
+  "Neem & Tulsi Bath Soap": [
+    "kadunimb ani tulas saban",
+    "neem aur tulsi ka sabun",
+    "kadulimb tulsi",
+    "nim tulshi",
+    "neem saboon"
+  ],
+  "Glycerin Bath Soap": [
+    "gliserin saban",
+    "glycerin sabun",
+    "glycerine",
+    "glycerin saboon"
+  ],
+  "Sandal Bath Soap": [
+    "chandan saban",
+    "chandan sabun",
+    "sandalwood",
+    "chandan saboon"
+  ],
+  "Laundry Soap Bar": [
+    "kapde dhunyacha saban",
+    "kapde dhone ka sabun",
+    "kapdyacha saban",
+    "kapde dhunyache",
+    "detergent",
+    "washing soap",
+    "kapde dhone wala sabun"
+  ],
+  "Liquid Handwash Refill": [
+    "drav haat dhunyache saban",
+    "handwash refill",
+    "hat dhunyacha saban",
+    "hand wash",
+    "हैंडवाश"
+  ],
+  "Cumin Seeds (Jeera)": [
+    "jire",
+    "jeera",
+    "jira",
+    "jeere",
+    "jeeray"
+  ],
+  "Coriander Powder": [
+    "dhane pud",
+    "dhaniya powder",
+    "dhane pood",
+    "dhania",
+    "dhana pavdar"
+  ],
+  "Garam Masala": [
+    "garam masala",
+    "garam masalaa"
+  ],
+  "Mustard Seeds (Rai)": [
+    "mohri",
+    "rai",
+    "mohari",
+    "sarson",
+    "राइ",
+    "सरसों"
+  ],
+  "Black Pepper Powder": [
+    "kali miri pud",
+    "kali mirch powder",
+    "kaali meeri pood",
+    "kalimiri",
+    "kalimirch",
+    "kali miri pavdar"
+  ],
+  "Classic Potato Chips": [
+    "batata chips",
+    "aloo chips",
+    "batata wafers",
+    "alu chips",
+    "aalu chips"
+  ],
+  "Salted Banana Chips": [
+    "keliche chips",
+    "namkeen kele ke chips",
+    "kelyache chips",
+    "keli wafers",
+    "namkin kela chips"
+  ],
+  "Masala Peanuts": [
+    "masala shengdane",
+    "masala moongfali",
+    "masala mungfali",
+    "shengdana",
+    "masala singdana",
+    "masala moongphali"
+  ],
+  "Aloo Bhujia Sev": [
+    "alu bhujia shev",
+    "aloo bhujia sev",
+    "bhujiya",
+    "bhujya",
+    "aalu bhujia"
+  ],
+  "Poha Chivda": [
+    "pohe chivda",
+    "poha chivda",
+    "chivada",
+    "chiwda",
+    "poha chidwa"
+  ],
+  "Toor Dal": [
+    "tur dal",
+    "arhar dal",
+    "tuvar daal",
+    "toor daal",
+    "tuwar dal"
+  ],
+  "Moong Dal": [
+    "mug dal",
+    "moong dal",
+    "mung daal",
+    "moog dal"
+  ],
+  "Thick Poha": [
+    "jad pohe",
+    "mota poha",
+    "jaad pohe",
+    "mote pohe",
+    "jadsar pohe"
+  ]
+}

@@ -3,11 +3,11 @@
   bottom: 0;
   left: 0;
   right: 0;
-  background: var(--bg-card, #1e2028);
-  border-top: 1px solid var(--border-color, #2d3139);
+  background: var(--color-surface-raised);
+  border-top: 1px solid var(--color-border-subtle);
   padding: 12px 16px;
-  box-shadow: 0 -4px 12px rgba(0, 0, 0, 0.4);
-  z-index: 1000;
+  box-shadow: var(--shadow-lg);
+  z-index: var(--z-sticky);
   display: none; /* Hidden by default (desktop) */
 }
 
@@ -17,7 +17,7 @@
   justify-content: space-between;
   max-width: 1200px;
   margin: 0 auto;
-  gap: 16px;
+  gap: 12px;
 }
 
 .sticky-bar-info {
@@ -28,9 +28,10 @@
 }
 
 .sticky-bar-title {
-  font-size: 0.85rem;
-  font-weight: 700;
-  color: var(--text-main, #ffffff);
+  font-family: var(--font-family-heading);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-bold);
+  color: var(--color-text-heading);
   margin: 0;
   white-space: nowrap;
   overflow: hidden;
@@ -45,22 +46,26 @@
 }
 
 .sticky-bar-price {
-  font-size: 1rem;
-  font-weight: 800;
-  color: var(--text-main, #ffffff);
+  font-family: var(--font-family-mono);
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-bold);
+  color: var(--color-brand-primary);
+  font-variant-numeric: tabular-nums;
 }
 
 .sticky-bar-variant {
-  font-size: 0.72rem;
-  color: var(--text-muted, #8a8d93);
-  background: rgba(255, 255, 255, 0.04);
-  padding: 1px 6px;
-  border-radius: 4px;
-  border: 1px solid var(--border-color, #2d3139);
+  font-family: var(--font-family-heading);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-muted);
+  background: var(--color-surface-base);
+  padding: 2px 8px;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--color-border-subtle);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 120px;
+  max-width: 140px;
 }
 
 .sticky-bar-actions {
@@ -69,37 +74,38 @@
 }
 
 .sticky-action-btn {
-  padding: 10px 16px;
-  font-size: 0.85rem;
-  font-weight: 700;
-  border-radius: 6px;
+  padding: 0 16px;
+  min-height: 44px;
+  font-family: var(--font-family-heading);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-bold);
+  border-radius: var(--radius-lg);
   cursor: pointer;
-  border: none;
   white-space: nowrap;
   transition:
-    background-color 0.2s ease,
-    color 0.2s ease,
-    transform 0.2s ease;
+    background-color var(--duration-fast) var(--easing-out),
+    border-color var(--duration-fast) var(--easing-out);
 }
 
 .sticky-action-btn.primary {
-  background: var(--accent-color, #a855f7);
-  color: #ffffff;
+  background: var(--color-brand-primary);
+  color: var(--color-text-inverted);
+  border: 1.5px solid var(--color-brand-primary);
 }
 
 .sticky-action-btn.primary:hover:not(:disabled) {
-  background: var(--accent-color-hover, #c084fc);
+  background: var(--color-brand-primary-hover);
+  border-color: var(--color-brand-primary-hover);
 }
 
 .sticky-action-btn.secondary {
-  background: rgba(255, 255, 255, 0.04);
-  color: var(--text-main, #ffffff);
-  border: 1px solid var(--border-color, #2d3139);
+  background: var(--color-brand-primary-muted);
+  color: var(--color-brand-primary);
+  border: 1.5px solid var(--color-border-strong);
 }
 
 .sticky-action-btn.secondary:hover:not(:disabled) {
-  background: rgba(168, 85, 247, 0.08);
-  border-color: var(--accent-color, #a855f7);
+  background: var(--color-brand-secondary-hover);
 }
 
 .sticky-action-btn:disabled {
@@ -107,23 +113,41 @@
   cursor: not-allowed;
 }
 
-/* Show on mobile viewports */
-@media (max-width: 768px) {
+/* Show on mobile viewports when inline BuyBox is scrolled out of view */
+@media (max-width: 767px) {
   .sticky-purchase-bar-wrapper {
     display: block;
     padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+    transform: translateY(110%);
+    opacity: 0;
+    pointer-events: none;
+    transition: transform var(--duration-normal) var(--easing-out),
+      opacity var(--duration-normal) var(--easing-out);
+  }
+  .sticky-purchase-bar-wrapper.is-visible {
+    transform: translateY(0);
+    opacity: 1;
+    pointer-events: auto;
   }
   .sticky-purchase-bar-content {
     flex-direction: column;
     align-items: stretch;
-    gap: 12px;
+    gap: 10px;
   }
   .sticky-bar-info {
     width: 100%;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .sticky-bar-meta {
+    margin-top: 0;
+    flex-shrink: 0;
   }
   .sticky-bar-actions {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: 8px;
     width: 100%;
   }
@@ -133,6 +157,6 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 0;
+    padding: 0 10px;
   }
 }

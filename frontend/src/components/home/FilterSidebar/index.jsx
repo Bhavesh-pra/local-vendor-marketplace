@@ -4,10 +4,9 @@ import { useLanguage } from '../../../context/useLanguage.js';
 import './index.css';
 
 const PRICE_OPTIONS = [
-  { labelKey: 'under500', value: 'under500' },
-  { labelKey: 'range5002000', value: '500-2000' },
-  { labelKey: 'range20005000', value: '2000-5000' },
-  { labelKey: 'over5000', value: '5000+' },
+  { labelKey: 'below50', value: 'under50' },
+  { labelKey: 'between50and100', value: '50-100' },
+  { labelKey: 'above100', value: '100+' },
 ];
 
 const RATING_OPTIONS = [
@@ -36,8 +35,6 @@ export function FilterSidebar({
   activeBrand = '',
   onBrandChange,
   loadingFacets = false,
-  searchActive = false,
-  searchProducts = [],
 }) {
   const { t, tCategory } = useLanguage();
   const sidebarRef = useRef(null);
@@ -117,26 +114,8 @@ export function FilterSidebar({
       document.removeEventListener('keydown', handleKeyDown);
     };
   }, [isOpen]);
-  const priceMatches = (range, price) => {
-    if (range === 'under500') return price < 500;
-    if (range === '500-2000') return price >= 500 && price < 2000;
-    if (range === '2000-5000') return price >= 2000 && price < 5000;
-    return price >= 5000;
-  };
-  const visiblePriceOptions = searchActive
-    ? PRICE_OPTIONS.filter((option) => option.value === priceRange || searchProducts.some((product) => priceMatches(option.value, Number(product.selling_price || 0))))
-    : PRICE_OPTIONS;
-  const visibleRatingOptions = searchActive
-    ? RATING_OPTIONS.filter((option) => option.value === minRating || searchProducts.some((product) => Number(product.average_rating || 0) >= option.value))
-    : RATING_OPTIONS;
-
-  const handleCategoryClick = (slug) => {
-    onCategoryChange(activeCategory === slug ? 'all' : slug);
-  };
-
-  const handleBrandClick = (brandName) => {
-    onBrandChange(activeBrand === brandName ? '' : brandName);
-  };
+  const visiblePriceOptions = PRICE_OPTIONS;
+  const visibleRatingOptions = RATING_OPTIONS;
 
   return (
     <>
@@ -219,7 +198,7 @@ export function FilterSidebar({
               <li>
                 <label className="filter-sidebar__option">
                   <input
-                    type="radio"
+                    type="checkbox"
                     name="category-filter"
                     className="filter-sidebar__radio"
                     checked={activeCategory === 'all'}
@@ -232,11 +211,11 @@ export function FilterSidebar({
                 <li key={cat.id}>
                   <label className="filter-sidebar__option">
                     <input
-                      type="radio"
+                      type="checkbox"
                       name="category-filter"
                       className="filter-sidebar__radio"
-                      checked={activeCategory === cat.slug}
-                      onChange={() => handleCategoryClick(cat.slug)}
+                      checked={activeCategory.split(',').includes(cat.slug)}
+                      onChange={() => onCategoryChange(cat.slug)}
                     />
                     <span className="filter-sidebar__option-label">{tCategory(cat.name, cat.slug)}</span>
                   </label>
@@ -276,11 +255,11 @@ export function FilterSidebar({
                       <li key={br.name}>
                         <label className={`filter-sidebar__option ${isDisabled ? 'filter-sidebar__option--disabled' : ''}`}>
                           <input
-                            type="radio"
+                            type="checkbox"
                             name="brand-filter"
                             className="filter-sidebar__radio"
-                            checked={activeBrand === br.name}
-                            onChange={() => handleBrandClick(br.name)}
+                            checked={activeBrand.split(',').includes(br.name)}
+                            onChange={() => onBrandChange(br.name)}
                           />
                           <span className="filter-sidebar__option-label">
                             {br.name} <span className="filter-sidebar__facet-count">({br.count})</span>

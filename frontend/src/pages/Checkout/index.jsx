@@ -4,6 +4,8 @@ import { PageLayout } from '../../components/layout/PageLayout/index.jsx';
 import { CheckoutCustomerForm } from './components/CheckoutCustomerForm.jsx';
 import { CheckoutDeliveryCard } from './components/CheckoutDeliveryCard.jsx';
 import { CheckoutPaymentSelector } from './components/CheckoutPaymentSelector.jsx';
+import { Offers } from '../../Deals';
+import {useLocation} from 'react-router-dom';
 import { OrderSummary } from './components/OrderSummary/index.jsx';
 import { CouponInput } from './components/CouponInput/index.jsx';
 import { Spinner } from '../../components/ui/Spinner/index.jsx';
@@ -62,7 +64,8 @@ const clearCheckoutDraft = () => {
  * pre-fills user details, validates inputs, and handles order submission.
  */
 export default function Checkout() {
-  const { t } = useLanguage();
+  const { t,language } = useLanguage();
+  const {state}=useLocation();
   useDocumentTitle(t('checkoutTitle'));
 
   const navigate = useNavigate();
@@ -122,7 +125,7 @@ export default function Checkout() {
   }, []);
 
   // Coupon state — the applied coupon result from the backend, or null
-  const [appliedCoupon, setAppliedCoupon] = useState(null);
+  const [appliedCoupon, setAppliedCoupon] = useState(()=>typeof state?.coupon==='string'?{coupon_code:state.coupon,discount_amount:0}:null);
 
   // Pricing summary state (Phase 5F)
   const [summary, setSummary] = useState({
@@ -232,6 +235,12 @@ export default function Checkout() {
     setQuoteError(null);
     getCartSummary(appliedCoupon?.coupon_code || '', quoteInput).then((result) => {
       if (!current) return;
+      if(appliedCoupon&&!result.coupon_valid){
+        setAppliedCoupon(null);
+        showToast('error',result.coupon_message||t('invalidCoupon'));
+      } else if(appliedCoupon&&Number(appliedCoupon.discount_amount)!==Number(result.coupon_savings)){
+        setAppliedCoupon({...appliedCoupon,discount_amount:result.coupon_savings});
+      }
       setSummary(result);
       setBackendError(null);
       if (result.run_shifted && result.delivery_run_id) {
@@ -585,6 +594,7 @@ export default function Checkout() {
 
             {/* Right Column: Order Summary */}
             <div className="checkout-page__summary-wrap">
+              {!submitting&&!quoteLoading&&<div className="shopping-page promo-area"><Offers language={language} offers={summary.offers} code={appliedCoupon?.coupon_code} apply={code=>handleApplyCoupon(code).catch(()=>{})}/></div>}
               <CouponInput
                 onApply={handleApplyCoupon}
                 onRemove={handleRemoveCoupon}

@@ -1,0 +1,30 @@
+.store-highlights { margin: 18px 0 30px; }
+.store-feature { display:flex; align-items:center; gap:26px; background:#164535; padding:26px; border-radius:18px; color:white; }
+.store-feature > div:first-child { flex:1; }
+.store-feature h2 { color:#fff; font-size:clamp(1.6rem,2.6vw,2.55rem); line-height:1.15; margin:8px 0 14px; }
+.store-feature p, .store-feature > div:first-child a { color:#e6f6b4; font-weight:600; }
+.store-picks,.store-suggestions { display:flex; gap:12px; overflow-x:auto; padding:4px; scroll-snap-type:x proximity; }
+.store-picks { max-width:70%; }
+.store-picks a,.store-suggestions a { flex:1 0 125px; max-width:175px; background:#fff; color:#173f35; border-radius:12px; padding:10px; display:flex; flex-direction:column; gap:8px; font-size:.88rem; font-weight:600; scroll-snap-align:start; }
+.store-picks img,.store-suggestions img { height:94px; width:100%; object-fit:contain; border-radius:6px; }
+.store-highlights strong { display:block; margin-top:4px; font-variant-numeric:tabular-nums; }
+.store-highlights del { color:#62766a; font-weight:400; }
+.store-suggestions { margin-top:10px; padding-bottom:10px; }
+.store-suggestions a { flex:1 0 160px; flex-direction:row; align-items:center; max-width:none; border:1px solid #dbe4dc; }
+.store-suggestions img { width:52px; height:60px; }
+.store-highlights a:hover { text-decoration:underline; }
+.store-coupon { margin:12px 0 24px; padding:14px 18px; display:flex; align-items:center; gap:12px; flex-wrap:wrap; color:#51360e; background:#fff0cd; border-radius:12px; }
+.store-coupon a { color:inherit; font-weight:600; }
+.store-coupon b { border:1px dashed currentColor; padding:3px 6px; }
+.result-heading { margin:18px 0; display:flex; gap:16px; align-items:center; flex-wrap:wrap; overflow-wrap:anywhere; }
+.result-heading button { padding:10px 15px; background:#e7f1df; color:#173f35; border-radius:10px; border:none; cursor:pointer; }
+#catalogue { scroll-margin-top:230px; }
+@media(max-width:760px){
+ .store-feature { display:block; padding:17px; }
+ .store-picks { max-width:100%; margin-top:14px; }
+ .store-picks a { flex-basis:119px; }
+ .store-coupon { font-size:.875rem; flex-wrap:nowrap; overflow-x:auto; }
+ .store-coupon > * { flex:none; }
+}
+
+.store-service { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:5px 18px; margin-bottom:12px; padding:12px 16px; border-radius:12px; background:#eaf5ee; color:#174f40; font-size:.92rem; }

@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import './ShareButton.css';
+import { Check, Share2 } from 'lucide-react';
 import { useLanguage } from '../../context/useLanguage.js';
+import './ShareButton.css';
 
 export default function ShareButton() {
-  const { t } = useLanguage();
+  const { language, t } = useLanguage();
   const [feedback, setFeedback] = useState(null);
   const feedbackTimer = useRef(null);
+  const shortLabel = { mr: 'शेअर', hi: 'शेयर', en: 'Share' }[language] || 'Share';
 
   useEffect(() => () => window.clearTimeout(feedbackTimer.current), []);
 
@@ -57,13 +59,33 @@ export default function ShareButton() {
     }
   };
 
+  const isSuccess = Boolean(feedback && !feedback.isError);
+
   return (
     <div className="share-button-wrapper">
-      <button type="button" className="share-btn" onClick={handleShare} aria-label={t('shareProduct')}>
-        <span className="share-icon">🔗</span>
-        <span className="share-text">{t('shareProduct')}</span>
+      <button
+        type="button"
+        className={`share-btn${isSuccess ? ' share-btn--copied' : ''}`}
+        onClick={handleShare}
+        aria-label={t('shareProduct')}
+        title={t('shareProduct')}
+      >
+        {isSuccess ? (
+          <Check size={16} strokeWidth={2.2} aria-hidden="true" />
+        ) : (
+          <Share2 size={16} strokeWidth={2} aria-hidden="true" />
+        )}
+        <span className="share-text">{shortLabel}</span>
       </button>
-      {feedback && <span className={`share-tooltip${feedback.isError ? ' share-tooltip--error' : ''}`} role="status" aria-live="polite">{feedback.message}</span>}
+      {feedback && (
+        <span
+          className={`share-tooltip${feedback.isError ? ' share-tooltip--error' : ''}`}
+          role="status"
+          aria-live="polite"
+        >
+          {feedback.message}
+        </span>
+      )}
     </div>
   );
 }

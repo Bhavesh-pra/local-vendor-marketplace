@@ -330,18 +330,19 @@ export function DiscoveryBar({
               <select
                 id="discovery-category-select"
                 className="discovery-bar__sort-select"
-                value={activeCategory}
+                value={activeCategory.includes(',') ? 'multiple' : activeCategory}
                 onChange={(e) => setActiveCategory(e.target.value)}
                 aria-label={t('filterByCategory')}
                 aria-busy={categoriesLoading}
                 aria-describedby={categoriesError ? 'discovery-category-error' : undefined}
                 disabled={categoriesLoading || categoriesError}
               >
+                {activeCategory.includes(',') && <option disabled value="multiple">{t('category')} ({activeCategory.split(',').length})</option>}
                 {categoriesLoading ? (
                   <option value="all">{t('loadingCategories')}</option>
                 ) : categories.map((cat) => (
                   <option key={cat.id} value={cat.slug}>
-                    {tCategory(cat.name, cat.slug)}
+                    {cat.slug !== 'all' && activeCategory.split(',').includes(cat.slug) ? '✓ ' : ''}{tCategory(cat.name, cat.slug)}
                   </option>
                 ))}
               </select>

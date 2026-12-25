@@ -1,3 +1,6 @@
+const saleableInventory = require('../services/saleableInventory');
+const { grocerySearch, searchGroceries } = require('../services/grocerySearch');
+const hindiProducts = require('../services/hindiProducts.json');
 const { safeErrorMetadata } = require('../middleware/logger');
 const getFullUrl = (req, filePath) => {
   if (!filePath) return '';
@@ -446,7 +449,15 @@ const createProductController = (database) => ({
 
       // Preserve original query string for telemetry / corrections
       const originalQuery = req.query.q || '';
-      const isMarathiQuery = /[\u0900-\u097F]/.test(String(originalQuery));
+      const grocery = String(req.query.storefront).toLowerCase() === 'kirana'
+        ? await searchGroceries(database, originalQuery) : null;
+      q = grocery ? '' : grocerySearch(q);
+      const hindiMatches = !q ? [] : Object.keys(hindiProducts).filter(key => hindiProducts[key].includes(String(q).trim()));
+      const localSearch = grocery ? "p.product_id IN (" + grocery.matches.map(() => "?").join(",") + ")" : "(COALESCE(p.product_name_mr,'') LIKE ? OR p.product_name LIKE ?" +
+        (hindiMatches.length ? ' OR p.product_name IN (' + hindiMatches.map(()=>'?').join(',') + ')' : '') + ')';
+      const localParams = grocery ? grocery.matches.map(p => p.product_id)
+        : [`%${String(q).trim()}%`, `%${String(q).trim()}%`, ...hindiMatches];
+      const isDevanagariQuery = /[\u0900-\u097F]/.test(String(q));
 
       // ─── Query Intent Mappings (Hidden Overrides) ───
       let intentOverride = null;
@@ -611,7 +622,7 @@ const createProductController = (database) => ({
         LEFT JOIN (
           SELECT pv.product_id, SUM(i.available_stock) as total_stock
           FROM product_variants pv
-          JOIN inventory i ON pv.variant_id = i.variant_id
+          JOIN ${saleableInventory(database)} i ON pv.variant_id = i.variant_id
           WHERE pv.status <> 'archived'
           GROUP BY pv.product_id
         ) stock_info ON p.product_id = stock_info.product_id
@@ -622,9 +633,9 @@ const createProductController = (database) => ({
       if (String(req.query.storefront || '').toLowerCase() === 'kirana') {
         query += ` AND c.category_slug LIKE 'kirana-%' `;
       }
-      if (isMarathiQuery) {
-        query += ` AND (COALESCE(p.product_name_mr,'') LIKE ? OR p.product_name LIKE ?) `;
-        params.push(`%${String(originalQuery).trim()}%`,`%${String(originalQuery).trim()}%`);
+      if (grocery || isDevanagariQuery) {
+        query += ` AND ${localSearch} `;
+        params.push(...localParams);
       }
 
       if (matchQuery && database.isPostgres) {
@@ -639,22 +650,23 @@ const createProductController = (database) => ({
         for (const pattern of postgresSearchPatterns) params.push(...Array(5).fill(pattern));
       }
 
-      // Category filter
-      if (category && category !== 'all') {
-        if (/^\d+$/.test(category)) {
-          query += ` AND p.category_id = ? `;
-          params.push(parseInt(category, 10));
-        } else {
-          query += ` AND (lower(c.category_name) = ? OR lower(c.category_slug) = ?) `;
-          params.push(category.toLowerCase(), category.toLowerCase());
-        }
+      // A comma-separated list keeps older clients' single-value requests valid.
+      const values = input => [...new Set(String(input || '').split(',').map(v => v.trim().toLowerCase()).filter(Boolean))];
+      const categories = values(category).filter(v => v !== 'all');
+      const brands = values(brand);
+      if (categories.length > 100 || brands.length > 100) {
+        return res.status(400).json({ message: 'Too many filter values.' });
       }
-
-      // Brand filter
-      if (brand) {
-        query += ` AND lower(p.brand) = ? `;
-        params.push(brand.toLowerCase());
-      }
+      const slots = list => list.map(() => '?').join(',');
+      const categoryClause = categories.length
+        ? 'p.category_id IN (SELECT category_id FROM categories WHERE CAST(category_id AS TEXT) IN (' + slots(categories)
+          + ') OR lower(category_name) IN (' + slots(categories) + ') OR lower(category_slug) IN (' + slots(categories) + '))'
+        : '';
+      const categoryValues = [...categories, ...categories, ...categories];
+      const brandClause = brands.length ? 'lower(p.brand) IN (' + slots(brands) + ')' : '';
+      const selections = [categoryClause, brandClause].filter(Boolean).map(clause => ' AND ' + clause + ' ').join('');
+      query += selections;
+      params.push(...categoryValues, ...brands);
 
       // Price filters
       if (minPrice) {
@@ -759,7 +771,7 @@ const createProductController = (database) => ({
         LEFT JOIN (
           SELECT pv.product_id, SUM(i.available_stock) as total_stock
           FROM product_variants pv
-          JOIN inventory i ON pv.variant_id = i.variant_id
+          JOIN ${saleableInventory(database)} i ON pv.variant_id = i.variant_id
           WHERE pv.status <> 'archived'
           GROUP BY pv.product_id
         ) stock_info ON p.product_id = stock_info.product_id
@@ -768,9 +780,9 @@ const createProductController = (database) => ({
       if (String(req.query.storefront || '').toLowerCase() === 'kirana') {
         countQuery += ` AND c.category_slug LIKE 'kirana-%' `;
       }
-      if (isMarathiQuery) {
-        countQuery += ` AND (COALESCE(p.product_name_mr,'') LIKE ? OR p.product_name LIKE ?) `;
-        countParams.push(`%${String(originalQuery).trim()}%`,`%${String(originalQuery).trim()}%`);
+      if (grocery || isDevanagariQuery) {
+        countQuery += ` AND ${localSearch} `;
+        countParams.push(...localParams);
       }
 
       // Apply same WHERE conditions to countQuery
@@ -790,20 +802,8 @@ const createProductController = (database) => ({
         }
       }
 
-      if (category && category !== 'all') {
-        if (/^\d+$/.test(category)) {
-          countQuery += ` AND p.category_id = ? `;
-          countParams.push(parseInt(category, 10));
-        } else {
-          countQuery += ` AND (lower(c.category_name) = ? OR lower(c.category_slug) = ?) `;
-          countParams.push(category.toLowerCase(), category.toLowerCase());
-        }
-      }
-
-      if (brand) {
-        countQuery += ` AND lower(p.brand) = ? `;
-        countParams.push(brand.toLowerCase());
-      }
+      countQuery += selections;
+      countParams.push(...categoryValues, ...brands);
 
       if (minPrice) {
         countQuery += ` AND p.selling_price >= ? `;
@@ -837,9 +837,23 @@ const createProductController = (database) => ({
       ]);
 
       const total_count = totalCountRow?.total || 0;
+      const packs = new Map();
+      if (req.query.storefront === 'kirana' && products.length) {
+        const rows = await database.all(`SELECT v.product_id,v.variant_id,v.size,v.price_override,v.is_default,
+            COALESCE(i.available_stock,0) AS available_stock
+          FROM product_variants v LEFT JOIN ${saleableInventory(database)} i ON i.variant_id=v.variant_id
+          WHERE v.status='active' AND v.product_id IN (${slots(products)})
+          ORDER BY v.is_default DESC, v.variant_id`, products.map(p=>p.product_id));
+        for (const row of rows) {
+          if (!packs.has(row.product_id)) packs.set(row.product_id,[]);
+          packs.get(row.product_id).push(row);
+        }
+      }
 
       const mapped = products.map(p => ({
         ...p,
+        packs: packs.get(p.product_id),
+        product_name_hi: hindiProducts[p.product_name] || null,
         image_url: getFullUrl(req, p.image_url),
         return_policy: mapReturnPolicy(p.return_policy_type, p.return_policy_days)
       }));
@@ -860,10 +874,13 @@ const createProductController = (database) => ({
 
         const facetParams = [];
         const facetConditions = [];
+        if (String(req.query.storefront || '').toLowerCase() === 'kirana') {
+          facetConditions.push("p.category_id IN (SELECT category_id FROM categories WHERE category_slug LIKE 'kirana-%')");
+        }
 
-        if (isMarathiQuery) {
-          facetConditions.push("(COALESCE(p.product_name_mr,'') LIKE ? OR p.product_name LIKE ?)");
-          facetParams.push(`%${String(originalQuery).trim()}%`,`%${String(originalQuery).trim()}%`);
+        if (grocery || isDevanagariQuery) {
+          facetConditions.push(localSearch);
+          facetParams.push(...localParams);
         }
 
         if (matchQuery) {
@@ -887,14 +904,9 @@ const createProductController = (database) => ({
           }
         }
 
-        if (category && category !== 'all') {
-          if (/^\d+$/.test(category)) {
-            facetConditions.push(` p.category_id = ? `);
-            facetParams.push(parseInt(category, 10));
-          } else {
-            facetConditions.push(` p.category_id IN (SELECT category_id FROM categories WHERE lower(category_name) = ? OR lower(category_slug) = ?) `);
-            facetParams.push(category.toLowerCase(), category.toLowerCase());
-          }
+        if (categoryClause) {
+          facetConditions.push(categoryClause);
+          facetParams.push(...categoryValues);
         }
 
         if (minPrice) {
@@ -910,7 +922,7 @@ const createProductController = (database) => ({
           facetConditions.push(` p.product_id IN (
             SELECT pv.product_id
             FROM product_variants pv
-            JOIN inventory i ON pv.variant_id = i.variant_id
+            JOIN ${saleableInventory(database)} i ON pv.variant_id = i.variant_id
             WHERE pv.status <> 'archived'
             GROUP BY pv.product_id
             HAVING SUM(i.available_stock) > 0
@@ -943,7 +955,7 @@ const createProductController = (database) => ({
       let didYouMean = null;
       let trending = [];
 
-      if (mapped.length === 0 && originalQuery) {
+      if (mapped.length === 0 && originalQuery && !grocery) {
         const cleanOrig = originalQuery.toLowerCase().trim().replace(/[^a-zA-Z0-9\s]/g, '').replace(/\s+/g, ' ');
         if (cleanOrig.length > 0) {
           didYouMean = await getTypoCorrection(database, cleanOrig);
@@ -973,7 +985,7 @@ const createProductController = (database) => ({
               LEFT JOIN (
                 SELECT pv.product_id, SUM(i.available_stock) as total_stock
                 FROM product_variants pv
-                JOIN inventory i ON pv.variant_id = i.variant_id
+                JOIN ${saleableInventory(database)} i ON pv.variant_id = i.variant_id
                 WHERE pv.status <> 'archived'
                 GROUP BY pv.product_id
               ) stock_info ON p.product_id = stock_info.product_id
@@ -1046,6 +1058,7 @@ const createProductController = (database) => ({
         },
         intentOverride,
         didYouMean,
+        correctedQuery: grocery?.correction || null,
         trending
       });
     } catch (err) {
@@ -1056,12 +1069,15 @@ const createProductController = (database) => ({
 
   getProductSuggestions: async (req, res) => {
     try {
-      const { q } = req.query;
+      const q = grocerySearch(req.query.q);
       
       // Rule: minimum query length = 3 characters
       if (!q || q.trim().length < 3) {
         return res.json([]);
       }
+
+      const grocery = await searchGroceries(database, req.query.q);
+      if (grocery) return res.json(grocery.matches.slice(0, 8).map(p => p.product_name));
 
       let cleanQ = q.toLowerCase().trim();
       cleanQ = cleanQ.replace(/[^\p{L}\p{M}\p{N}\s]/gu, '');
@@ -1182,7 +1198,7 @@ const createProductController = (database) => ({
                 i.last_restock_date,
                 (SELECT MAX(created_at) FROM inventory_movements WHERE variant_id = pv.variant_id) AS last_movement_date
          FROM product_variants pv
-         LEFT JOIN inventory i ON pv.variant_id = i.variant_id
+         LEFT JOIN ${saleableInventory(database)} i ON pv.variant_id = i.variant_id
          WHERE pv.product_id = ? AND pv.status <> 'archived'`,
         [id]
       ),
@@ -1388,6 +1404,7 @@ const createProductController = (database) => ({
 
         res.json({
           ...baseProduct,
+          product_name_hi: hindiProducts[product.product_name] || null,
           image_url: getFullUrl(req, product.image_url),
           variants: mappedVariants,
           trust_metrics: trustMetrics,
@@ -1440,7 +1457,7 @@ const createProductController = (database) => ({
                 p.category_id, c.category_name, p.badge, p.product_status,
                 COALESCE((SELECT SUM(i.available_stock)
                           FROM product_variants pv
-                          JOIN inventory i ON i.variant_id = pv.variant_id
+                          JOIN ${saleableInventory(database)} i ON i.variant_id = pv.variant_id
                           WHERE pv.product_id = p.product_id AND pv.status = 'active'), 0) AS total_stock
          FROM products p
          LEFT JOIN categories c ON c.category_id = p.category_id

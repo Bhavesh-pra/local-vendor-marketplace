@@ -1,0 +1,12 @@
+.shopping-page.counter-page{width:min(1080px,94%);background:#fafbf6;border-radius:22px;padding:clamp(10px,2vw,28px);margin:18px auto}
+.counter-page>.shopping-stack>.shopping-row:nth-child(3){padding:10px;background:#e4ecdf;border-radius:18px}
+.counter-page>.shopping-stack>.shopping-row:nth-child(3) button{flex:auto}
+.counter-page .shopping-row{gap:9px}
+.counter-page .shopping-row button{border-radius:11px}
+.counter-page input{background:white;color:#173f35}
+.counter-page .shopping-card{box-shadow:0 3px 9px #253c2108;white-space:pre-line}
+.counter-page .shopping-card:has(strong:nth-child(5)){grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr))}
+.counter-page .shopping-card:has(strong:nth-child(5)) strong{padding:18px;border-radius:14px;background:#eff5e9}
+.counter-page button:focus-visible,.counter-page input:focus-visible{outline:3px solid #639449}
+@media(max-width:600px){.counter-page .shopping-card{padding:13px}.counter-page button{font-size:14px;padding:10px}}
+

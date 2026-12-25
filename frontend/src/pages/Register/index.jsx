@@ -12,6 +12,7 @@ import { register } from '../../services/authService.js';
 import { ROUTES } from '../../constants/routes.js';
 import { validateEmail, validatePassword } from '../../utils/validators.js';
 import { extractErrorMessage } from '../../utils/extractErrorMessage.js';
+import { GoogleSignIn } from '../../components/GoogleSignIn.jsx';
 import './index.css';
 
 /**
@@ -103,6 +104,7 @@ export default function Register() {
             <h1 className="register-page__title">{t('createAccount')}</h1>
             <p className="register-page__subtitle">{t('joinStore')}</p>
           </header>
+          <GoogleSignIn disabled={submitting} />
 
           {backendError && (
             <div className="register-page__error-banner" role="alert">

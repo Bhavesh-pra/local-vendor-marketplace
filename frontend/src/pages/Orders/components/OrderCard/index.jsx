@@ -69,6 +69,7 @@ export function OrderCard({ order }) {
       </div>
 
       <div className="order-list-card__footer">
+        {status==='completed'&&<Link className="btn btn--primary" to={'/shopping?order='+order_id}>{language==='mr'?'पुन्हा खरेदी':language==='hi'?'फिर से खरीदें':'Buy again'}</Link>}
         <Link to={`/orders/${order_id}`} className="btn btn--primary order-list-card__btn-details">
           <span>{t('viewOrderDetails')}</span>
           <ArrowRight size={14} />

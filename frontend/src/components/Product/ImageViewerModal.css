@@ -188,11 +188,11 @@
 }
 
 .ivm-thumb.active {
-  border-color: #a855f7;
+  border-color: var(--color-brand-accent, #A3D977);
 }
 
 .ivm-thumb:hover {
-  border-color: rgba(168, 85, 247, 0.5);
+  border-color: rgba(163, 217, 119, 0.55);
 }
 
 /* Mobile adjustments */

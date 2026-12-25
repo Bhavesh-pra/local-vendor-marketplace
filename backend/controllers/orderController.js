@@ -1,3 +1,4 @@
+const hindiProducts = require('../services/hindiProducts.json');
 const lifecycle = require('../services/orderLifecycle');
 const { guestTransaction } = require('../services/guestPickup');
 const { safeErrorMetadata } = require('../middleware/logger');
@@ -85,6 +86,7 @@ const createOrderController = (database, sendOrderEmail) => ({
         const eligibility = await returnEligibilityService.getReturnEligibility(database, id, item.variant_id);
         enrichedItems.push({
           ...item,
+          product_name_hi: hindiProducts[item.product_name] || null,
           return_eligibility: eligibility
         });
       }
@@ -259,7 +261,7 @@ const createOrderController = (database, sendOrderEmail) => ({
       const discountAmount = summaryResult.coupon_savings;
       const total = summaryResult.final_total;
       const appliedCouponId = summaryResult.coupon_id;
-      const couponCodeSnapshot = coupon_code ? coupon_code.toUpperCase() : null;
+      const couponCodeSnapshot = coupon_code ? coupon_code.trim().toUpperCase() : null;
 
       const now = new Date();
       const dateStr = now.getFullYear().toString() +
@@ -433,6 +435,7 @@ const createOrderController = (database, sendOrderEmail) => ({
              VALUES (?, ?, ?, ?)`,
             [appliedCouponId, order_id, request.userId, discountAmount]
           );
+          if(summaryResult.profit!=null)await database.run('UPDATE coupon_redemptions SET promoted_profit=?,promoted_net=? WHERE order_id=?',[summaryResult.profit,summaryResult.net,order_id]);
 
           // Generate transactional notification
           await createNotification(database, {

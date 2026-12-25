@@ -154,3 +154,12 @@
     box-shadow: none;
   }
 }
+
+.profile-actions { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+.profile-actions a { text-align:center; padding:14px; background:#edf5e5; color:#154333; border-radius:10px; font-weight:600; }
+.profile-actions a:hover { background:#ddedcf; }
+.profile-page summary { cursor:pointer; font-weight:600; padding-block:10px; }
+.profile-page__details input { border:1px solid #a6b7ad; border-radius:8px; margin-top:5px; }
+.profile-page__details form button { color:white; background:#173f35; padding:12px; border-radius:8px; cursor:pointer; }
+.profile-delete-link { text-decoration:underline; color:#9f3326; }
+.profile-page__name, .profile-page__details p { overflow-wrap:anywhere; }

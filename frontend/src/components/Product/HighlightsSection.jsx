@@ -1,34 +1,20 @@
+import { Check } from 'lucide-react';
 import './HighlightsSection.css';
 
 export default function HighlightsSection({ specifications }) {
-  // Filter specifications that are marked as highlights
   const highlights = specifications?.filter(spec => spec.is_highlight === 1) || [];
+  const items = highlights.length > 0 ? highlights : (specifications?.slice(0, 3) || []);
 
-  if (highlights.length === 0) {
-    // If no explicit highlights exist, fallback to the first 3 specifications as highlights
-    const fallback = specifications?.slice(0, 3) || [];
-    if (fallback.length === 0) return null;
-    return (
-      <div className="highlights-container">
-        <ul className="highlights-list">
-          {fallback.map((hl, idx) => (
-            <li key={idx} className="highlights-item">
-              <span className="highlights-bullet">✓</span>
-              <span className="highlights-label">{hl.name}:</span>
-              <span className="highlights-val">{hl.value}</span>
-            </li>
-          ))}
-        </ul>
-      </div>
-    );
-  }
+  if (items.length === 0) return null;
 
   return (
     <div className="highlights-container">
       <ul className="highlights-list">
-        {highlights.map((hl, idx) => (
+        {items.map((hl, idx) => (
           <li key={idx} className="highlights-item">
-            <span className="highlights-bullet">✓</span>
+            <span className="highlights-bullet" aria-hidden="true">
+              <Check size={14} strokeWidth={2.5} />
+            </span>
             <span className="highlights-label">{hl.name}:</span>
             <span className="highlights-val">{hl.value}</span>
           </li>

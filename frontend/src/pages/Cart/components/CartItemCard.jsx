@@ -14,6 +14,7 @@ export function CartItemCard({ item, onUpdateQuantity, onRemoveItem, pending = f
     product_id,
     product_name,
     product_name_mr,
+    product_name_hi,
     image_url,
     quantity,
     unit_price,
@@ -55,7 +56,7 @@ export function CartItemCard({ item, onUpdateQuantity, onRemoveItem, pending = f
   };
 
   const hasVariants = size || (color && color !== 'Default' && color !== 'none');
-  const displayName = language === 'mr' && product_name_mr ? product_name_mr : product_name;
+  const displayName = language === 'hi' && product_name_hi ? product_name_hi : language === 'mr' && product_name_mr ? product_name_mr : product_name;
 
   return (
     <div className={`cart-item-card ${available_stock === 0 ? 'cart-item-card--oos' : ''}`} aria-busy={pending}>

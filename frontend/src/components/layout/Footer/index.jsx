@@ -1,3 +1,4 @@
+import { pages, phone, email } from '../../../policies.json';
 import { Link } from 'react-router-dom';
 import { ROUTES } from '../../../constants/routes.js';
 import { STORE, normalizeExternalUrl } from '../../../config/store.js';
@@ -49,6 +50,11 @@ export function Footer() {
           {profile.supportPolicy && <div><h2>{t('supportPolicy')}</h2><p>{profile.supportPolicy}</p></div>}
         </section>}
 
+        <nav className="footer__help" aria-label={pages['contact-us'][language][0]}>
+          {Object.entries(pages).map(([slug,copy]) => <Link className="footer__link" to={'/'+slug} key={slug}>{copy[language][0]}</Link>)}
+          <a className="footer__link" href={'tel:'+phone}>+91 72761 86976</a>
+          <a className="footer__link" href={'mailto:'+email}>{email}</a>
+        </nav>
         <p className="footer__copy">
           © {year} {profile.storeName || STORE.name}. All rights reserved.
         </p>

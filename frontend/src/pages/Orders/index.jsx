@@ -1,3 +1,4 @@
+import {Link as CareLink} from 'react-router-dom';
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { PageLayout } from '../../components/layout/PageLayout/index.jsx';
 import { OrderCard } from './components/OrderCard/index.jsx';
@@ -14,7 +15,7 @@ import './index.css';
 const ACTIVE_STATUSES = ['placed', 'pending', 'confirmed', 'packed', 'ready_for_pickup', 'out_for_delivery', 'processing', 'shipped'];
 
 export default function Orders() {
-  const { t } = useLanguage();
+  const { t,language } = useLanguage();
   useDocumentTitle(t('myOrdersTitle'));
 
   // Page level states
@@ -104,7 +105,7 @@ export default function Orders() {
   const { label: headerLabel, countString: headerCount } = getHeaderInfo();
   const renderHeader = (showCount = false) => (
     <div className="orders-page__header">
-      <h1 className="orders-page__title">{t('myOrdersTitle')}</h1>
+      <h1 className="orders-page__title">{t('myOrdersTitle')}</h1><CareLink className="care-link" to="/care">{language==='hi'?'डिलीवरी और मदद':language==='mr'?'वितरण व मदत':'Deliveries & help'} →</CareLink>
       {showCount && <p className="orders-page__count-badge">{headerLabel} &bull; {headerCount}</p>}
     </div>
   );

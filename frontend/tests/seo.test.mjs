@@ -62,11 +62,11 @@ test('sitemap follows pagination and excludes test, demo, inactive and private U
   const { type, body } = await page('/sitemap.xml', [example, product, { ...product, sku: 'DEMO-1', product_id: 19 },
     { ...product, product_status: 'inactive', product_id: 20 }]);
   assert.equal(type, 'application/xml');
-  assert.equal(body.match(/<loc>/g).length, 3);
+  assert.equal(body.match(/<loc>/g).length, 3 + 6);
   assert.ok(body.includes(origin + categoryUrl));
   assert.ok(body.includes(origin + path));
   assert.doesNotMatch(body, /-18|-19|-20|admin|cart/);
-  assert.equal((await page('/sitemap.xml', [example])).body.match(/<loc>/g).length, 1);
+  assert.equal((await page('/sitemap.xml', [example])).body.match(/<loc>/g).length, 1 + 6);
 });
 
 test('private shell, filters, and illustrative listings stay out of search', async () => {
@@ -87,4 +87,22 @@ test('untrusted catalog text cannot inject HTML, scripts or metadata', async () 
   assert.doesNotMatch(body, /<script>alert/);
   assert.equal(data(body)[0].description, input);
   await assert.rejects(render(shell, '/', new URLSearchParams(), async () => new Response('', { status: 500 })));
+});
+
+test('all public policies render with support details before JavaScript and match Android', async () => {
+  const policies = JSON.parse(readFileSync('src/policies.json','utf8'));
+  assert.deepEqual(policies, JSON.parse(readFileSync('../mobile/src/policies.json','utf8')));
+  const home = await page('/');
+  const sitemap = await page('/sitemap.xml');
+  for (const [slug, translations] of Object.entries(policies.pages)) {
+    assert.ok(home.body.includes('href="/' + slug + '"'));
+    assert.ok(sitemap.body.includes(origin + '/' + slug));
+    const result = await page('/' + slug);
+    assert.equal(result.status, 200);
+    assert.ok(result.body.includes('mailto:' + policies.email));
+    assert.ok(result.body.includes('tel:' + policies.phone));
+    for (const lang of ['en','mr','hi']) {
+      assert.ok(translations[lang].length >= 3 && translations[lang].length % 2 === 1);
+    }
+  }
 });

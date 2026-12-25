@@ -147,3 +147,12 @@
     align-items: center;
   }
 }
+
+.login-page__verification {
+  background: #eef7f0;
+  color: #174f40;
+  border-radius: 12px;
+  line-height: 1.5;
+  padding: 16px;
+}
+.login-page__verification p { margin: 6px 0 10px; }

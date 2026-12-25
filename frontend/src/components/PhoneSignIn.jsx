@@ -5,7 +5,7 @@ import { InputField } from './ui/InputField/index.jsx';
 import './PhoneSignIn.css';
 import { Button } from './ui/Button/index.jsx';
 
-export function PhoneSignIn({ linking = false, onSession }) {
+export function PhoneSignIn({ linking = false, onSession, googleLink }) {
   const { t } = useLanguage();
   const [phone, setPhone] = useState('');
   const [code, setCode] = useState('');
@@ -24,7 +24,7 @@ export function PhoneSignIn({ linking = false, onSession }) {
         setChallenge(data.challengeId);
         setMessage(t('otpSent'));
       } else {
-        const { data } = await api.post(base + '/verify', { challengeId: challenge, code });
+        const { data } = await api.post(base + '/verify', { challengeId: challenge, code, googleLink });
         if (linking) {
           setMessage(t('otpLinked'));
           setChallenge('');

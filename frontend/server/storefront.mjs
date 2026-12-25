@@ -2,11 +2,15 @@ import { address, categoryPage, categoryPath, hasFilters, homePage, imageUrl, is
   origin, productIdFrom, productPage, productPath, storeName } from '../src/lib/seo.js';
 import { escapeHtml as esc, seoHead } from '../src/lib/seoHead.js';
 
+import policies from '../src/policies.json' with { type: 'json' };
+
 const api = 'https://hariom-kirana-api.vercel.app';
 const link = (path, label) => `<a href="${esc(path)}">${esc(label)}</a>`;
 const productLink = p => link(productPath(p.product_id, p.slug), p.product_name);
 const categoryLink = c => link(categoryPath(c.category_slug), c.category_name);
 const list = links => '<ul>' + links.map(item => '<li>' + item + '</li>').join('') + '</ul>';
+
+const policyLinks = Object.entries(policies.pages).map(([slug, copy]) => link('/' + slug, copy.en[0]));
 
 async function catalog(get) {
   const products = [];
@@ -21,7 +25,7 @@ async function catalog(get) {
 
 function sitemap(categories, products) {
   const ids = new Set(products.map(p => p.category_id));
-  const paths = new Set(['/', ...categories.filter(c => ids.has(c.category_id)).map(c => categoryPath(c.category_slug)),
+  const paths = new Set(['/', ...Object.keys(policies.pages).map(slug => '/' + slug), ...categories.filter(c => ids.has(c.category_id)).map(c => categoryPath(c.category_slug)),
     ...products.map(p => productPath(p.product_id, p.slug))]);
   if (paths.size > 50000) throw new Error('Sitemap needs splitting');
   const urls = [...paths].map(path => '<url><loc>' + esc(origin + path) + '</loc></url>');
@@ -34,7 +38,7 @@ function html(shell, page, content, status = 200) {
   const body = shell.replace('<title>HariOm Kirana Store</title>', () => '<title>' + title + '</title>')
     .replace(/<meta data-seo name="robots"[^>]*>/, () => seoHead(page))
     .replace('<div id="root"></div>', () => `<div id="root"><main style="max-width:68rem;margin:auto;padding:2rem">
-      ${content}<footer><address>${esc(address)}</address></footer></main></div>`);
+      ${content}<footer><address>${esc(address)}</address>${list(policyLinks)}</footer></main></div>`);
   return { status, body, type: 'text/html' };
 }
 
@@ -50,6 +54,14 @@ export async function render(shell, path, params, request = fetch, phone) {
   const missing = () => html(shell, null, '<h1>Page not found</h1>' + link('/', storeName), 404);
   const redirect = location => ({ status: 308, location });
   const filtered = hasFilters(params);
+  if (Object.hasOwn(policies.pages, path.slice(1))) {
+    const [title, ...lines] = policies.pages[path.slice(1)].en;
+    const page = { title, path, index: true, description: lines[1], image: imageUrl(),
+      data: { '@context': 'https://schema.org', '@type': 'WebPage', name: title, url: origin + path } };
+    const body = lines.map((line,i) => i % 2 ? '<p>' + esc(line) + '</p>' : '<h2>' + esc(line) + '</h2>').join('');
+    return html(shell, page, link('/', storeName) + '<h1>' + esc(title) + '</h1>' + body +
+      link('tel:' + policies.phone, policies.phone) + ' · ' + link('mailto:' + policies.email, policies.email));
+  }
   if (path === '/sitemap.xml') {
     const [categories, products] = await Promise.all([get('/store/categories'), catalog(get)]);
     return { status: 200, type: 'application/xml', body: sitemap(categories, products) };

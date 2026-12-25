@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import ShippingCard from './ShippingCard.jsx';
 import WarrantyCard from './WarrantyCard.jsx';
-import './ProductTabs.css';
 import { useLanguage } from '../../context/useLanguage.js';
+import './ProductTabs.css';
 
 export default function ProductTabs({ description, specifications = [], warranty, shipping }) {
   const { t } = useLanguage();
@@ -15,34 +15,45 @@ export default function ProductTabs({ description, specifications = [], warranty
     ...(shipping ? [{ id: 'shipping', label: t('delivery') }] : [])
   ];
 
+  const currentTab = tabs.some(tab => tab.id === activeTab) ? activeTab : 'description';
+
   return (
     <div className="product-tabs-container">
-      <div className="tabs-header-strip">
-        {tabs.map((tab) => (
-          <button
-            key={tab.id}
-            className={`tab-header-btn ${activeTab === tab.id ? 'active' : ''}`}
-            onClick={() => setActiveTab(tab.id)}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
-      <div className="tab-content-viewport">
-        {activeTab === 'description' && (
+      {tabs.length === 1 ? (
+        <div className="tabs-single-heading">
+          <h2>{tabs[0].label}</h2>
+        </div>
+      ) : (
+        <div className="tabs-header-strip" role="tablist" aria-label={t('productDetails')}>
+          {tabs.map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={currentTab === tab.id}
+              className={`tab-header-btn ${currentTab === tab.id ? 'active' : ''}`}
+              onClick={() => setActiveTab(tab.id)}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="tab-content-viewport" role={tabs.length > 1 ? 'tabpanel' : undefined}>
+        {currentTab === 'description' && (
           <div className="tab-pane-description fade-in">
             <p className="tab-description-text">{description || t('noDescription')}</p>
           </div>
         )}
 
-        {activeTab === 'specifications' && (
+        {currentTab === 'specifications' && (
           <div className="tab-pane-specs fade-in">
             {specifications.length > 0 ? (
               <table className="specs-table">
                 <tbody>
                   {specifications.map((spec, idx) => (
                     <tr key={idx} className="specs-row">
-                      <td className="specs-cell name">{spec.name}</td>
+                      <th scope="row" className="specs-cell name">{spec.name}</th>
                       <td className="specs-cell val">{spec.value}</td>
                     </tr>
                   ))}
@@ -54,13 +65,13 @@ export default function ProductTabs({ description, specifications = [], warranty
           </div>
         )}
 
-        {activeTab === 'warranty' && (
+        {currentTab === 'warranty' && (
           <div className="tab-pane-warranty fade-in">
             <WarrantyCard warranty={warranty} />
           </div>
         )}
 
-        {activeTab === 'shipping' && (
+        {currentTab === 'shipping' && (
           <div className="tab-pane-shipping fade-in">
             <ShippingCard shipping={shipping} />
           </div>

@@ -168,7 +168,7 @@ export function CartSummary({
             <span className="cart-summary-card__arrow">&rarr;</span>
           </button>
         ) : (
-          <Link to={ROUTES.CHECKOUT} className="btn btn--primary btn--lg cart-summary-card__checkout-btn">
+          <Link to={ROUTES.CHECKOUT} state={{coupon:summary.coupon_valid?appliedCouponCode:null}} className="btn btn--primary btn--lg cart-summary-card__checkout-btn">
             <span>{t('proceedCheckout')}</span>
             <span className="cart-summary-card__arrow">&rarr;</span>
           </Link>

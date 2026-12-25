@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect, useRef } from 'react';
-import { MessageSquare, ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { MessageSquare, ChevronLeft, ChevronRight, X, ThumbsUp, Check } from 'lucide-react';
 import { resolveMediaUrl } from '../../../../lib/mediaUrl.js';
 import { StarRating } from '../../../../components/ui/StarRating/index.jsx';
 import { Skeleton } from '../../../../components/ui/Skeleton/index.jsx';
@@ -23,7 +23,8 @@ const SORT_OPTIONS = [
  * ReviewItem — individual review card with expandable comment, helpful button, and verified badge.
  */
 function ReviewItem({ review }) {
-  const { t } = useLanguage();
+  const { language, t } = useLanguage();
+  const storeReplyLabel = { mr: 'दुकानाचे उत्तर', hi: 'दुकान का जवाब', en: 'Store response' }[language] || 'Store response';
   const { isAuthenticated } = useAuth();
   const { showToast } = useToast();
   const [isExpanded, setIsExpanded] = useState(false);
@@ -126,7 +127,10 @@ function ReviewItem({ review }) {
           <span className="reviews-section__date">{formatDate(review.created_at)}</span>
         </div>
         {review.verified_purchase && (
-          <span className="reviews-section__verified-badge">✓ {t('verifiedPurchase')}</span>
+          <span className="reviews-section__verified-badge">
+            <Check size={12} strokeWidth={2.5} aria-hidden="true" />
+            <span>{t('verifiedPurchase')}</span>
+          </span>
         )}
       </header>
 
@@ -168,6 +172,13 @@ function ReviewItem({ review }) {
         </div>
       )}
 
+      {review.owner_reply && (
+        <div className="reviews-section__owner-reply">
+          <span className="reviews-section__owner-reply-label">{storeReplyLabel}</span>
+          <p className="reviews-section__owner-reply-text">{review.owner_reply}</p>
+        </div>
+      )}
+
       <div className="reviews-section__item-footer">
         <button
           type="button"
@@ -177,7 +188,9 @@ function ReviewItem({ review }) {
           aria-busy={isVoting}
           disabled={isVoting}
         >
-          <span>👍 {t('helpful')}</span> {helpfulCount > 0 && <span className="helpful-count">({helpfulCount})</span>}
+          <ThumbsUp size={14} strokeWidth={2} aria-hidden="true" />
+          <span>{t('helpful')}</span>
+          {helpfulCount > 0 && <span className="helpful-count">({helpfulCount})</span>}
         </button>
       </div>
 

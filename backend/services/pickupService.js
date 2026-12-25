@@ -11,7 +11,8 @@ async function options(db) {
     WHERE s.enabled AND (d.pickup_date || ' ' || s.pickup_time)::timestamp >=
       (clock_timestamp() AT TIME ZONE 'Asia/Kolkata') + interval '10 minutes'
     GROUP BY s.pickup_time,s.capacity,d.pickup_date ORDER BY d.pickup_date,s.pickup_time`, [today,tomorrow]);
-  return rows.filter(row => row.remaining > 0);
+  const rules=await require('./deliveryService').getRules(db);
+  return rows.filter(row => row.remaining > 0&&!rules.holidays.includes(row.pickup_date));
 }
 
 // Called inside the serializable checkout or reschedule transaction.

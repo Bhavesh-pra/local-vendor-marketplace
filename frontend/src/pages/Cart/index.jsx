@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { PageLayout } from '../../components/layout/PageLayout/index.jsx';
 import { CartItemList } from './components/CartItemList/index.jsx';
+import {Offers} from '../../Deals';
 import { CartSummary } from './components/CartSummary/index.jsx';
 import { DeliveryOptions } from './components/DeliveryOptions.jsx';
 import { Spinner } from '../../components/ui/Spinner/index.jsx';
@@ -40,7 +41,7 @@ export default function Cart() {
 }
 
 function AccountCart() {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   useDocumentTitle(t('cartTitle'));
 
   const { cartId, setCartId, setItemCount } = useCart();
@@ -171,6 +172,7 @@ function AccountCart() {
         return {
           ...item,
           product_name: prod?.product_name || item.product_name,
+          product_name_hi: prod?.product_name_hi || item.product_name_hi,
           product_name_mr: prod?.product_name_mr || item.product_name_mr,
           image_url: prod?.image_url || item.image_url,
           brand: prod?.brand || item.brand,
@@ -360,6 +362,10 @@ function AccountCart() {
 
                 {/* Right Area (30%): Sticky Order Summary panel */}
                 <div className="cart-page__summary-wrap">
+                  <div className="shopping-page promo-area">
+                    <Offers offers={summary?.offers} language={language} code={appliedCouponCode} apply={setAppliedCouponCode}/>
+                    {Number(summary?.savings_total)>0&&<strong>{language==='mr'?'एकूण बचत':language==='hi'?'कुल बचत':'Total savings'} ₹{summary.savings_total}</strong>}
+                  </div>
                   <CartSummary
                     items={items}
                     cartId={cartId}

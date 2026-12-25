@@ -1,3 +1,5 @@
+const saleableInventory = require('../services/saleableInventory');
+const hindiProducts = require('../services/hindiProducts.json');
 const createCartController = (database) => ({
   createCart: async (req, res) => {
     try {
@@ -165,11 +167,11 @@ const createCartController = (database) => ({
         JOIN product_variants pv ON ci.variant_id = pv.variant_id
         JOIN products p ON pv.product_id = p.product_id
         LEFT JOIN product_images pi ON p.product_id = pi.product_id AND pi.is_primary = 1
-        LEFT JOIN inventory i ON pv.variant_id = i.variant_id
+        LEFT JOIN ${saleableInventory(database)} i ON pv.variant_id = i.variant_id
         LEFT JOIN product_shipping ps ON p.product_id = ps.product_id
         WHERE ci.cart_id = ?
       `, [targetCartId]);
-      res.json(items);
+      res.json(items.map(item => ({ ...item, product_name_hi: hindiProducts[item.product_name] || null })));
     } catch (err) {
       res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
@@ -210,11 +212,11 @@ const createCartController = (database) => ({
         JOIN product_variants pv ON ci.variant_id = pv.variant_id
         JOIN products p ON pv.product_id = p.product_id
         LEFT JOIN product_images pi ON p.product_id = pi.product_id AND pi.is_primary = 1
-        LEFT JOIN inventory i ON pv.variant_id = i.variant_id
+        LEFT JOIN ${saleableInventory(database)} i ON pv.variant_id = i.variant_id
         LEFT JOIN product_shipping ps ON p.product_id = ps.product_id
         WHERE ci.cart_id = ?
       `, [cart_id]);
-      res.json(items);
+      res.json(items.map(item => ({ ...item, product_name_hi: hindiProducts[item.product_name] || null })));
     } catch (err) {
       res.status(500).json({ message: 'Unable to complete this operation. Please try again.' });
     }
@@ -309,7 +311,7 @@ const createCartController = (database) => ({
         JOIN product_variants pv ON si.variant_id = pv.variant_id
         JOIN products p ON pv.product_id = p.product_id
         LEFT JOIN product_images pi ON p.product_id = pi.product_id AND pi.is_primary = 1
-        LEFT JOIN inventory i ON pv.variant_id = i.variant_id
+        LEFT JOIN ${saleableInventory(database)} i ON pv.variant_id = i.variant_id
         LEFT JOIN product_shipping ps ON p.product_id = ps.product_id
         WHERE si.user_id = ?
         ORDER BY si.created_at DESC
@@ -485,6 +487,9 @@ const createCartController = (database) => ({
           date: input.delivery_run_date,
         },
       });
+      summary.savings_total=Math.round((Number(summary.discount_amount||0)+Number(summary.coupon_savings||0)+Number(summary.delivery_discount_amount||0))*100)/100;
+      try{summary.offers=await require('../routes/deals').suggest(database,req.userId,summary)}
+      catch(err){console.warn('Offer suggestions unavailable',err.code);summary.offers=[]}
       res.json(summary);
     } catch (err) {
       if (err.code) return res.status(err.code === 'DELIVERY_NOT_CONFIGURED' ? 409 : 400).json({ message: err.message, code: err.code });

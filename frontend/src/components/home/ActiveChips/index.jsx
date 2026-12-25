@@ -5,17 +5,16 @@ import { useLanguage } from '../../../context/useLanguage.js';
 import './index.css';
 
 const PRICE_LABELS = {
+  under50: 'below50', '50-100':'between50and100', '100+':'above100',
   'under500': 'under500',
   '500-2000': 'range5002000',
   '2000-5000': 'range20005000',
   '5000+': 'over5000',
 };
 
-export function ActiveChips() {
-  const [searchParams, setSearchParams] = useSearchParams();
+export function ActiveChips({ categories, activeCategory, setSearchParams, clearAllFilters }) {
+  const [searchParams] = useSearchParams();
   const { t, tCategory } = useLanguage();
-
-  const activeCategory = searchParams.get('category') || 'all';
   const brand = searchParams.get('brand') || '';
   const priceRange = searchParams.get('priceRange') || '';
   const rating = searchParams.get('rating') || '';
@@ -24,18 +23,12 @@ export function ActiveChips() {
   const chips = useMemo(() => {
     const list = [];
 
-    if (activeCategory !== 'all') {
-      list.push({
-        id: 'category',
-        label: tCategory(activeCategory, activeCategory),
-      });
+    for (const slug of activeCategory.split(',').filter(value => value !== 'all')) {
+      const category = categories.find(item => item.slug === slug);
+      list.push({ id: 'category', value: slug, label: tCategory(category?.name || slug, slug) });
     }
-
-    if (brand) {
-      list.push({
-        id: 'brand',
-        label: `${t('brand')}: ${brand}`,
-      });
+    for (const value of brand.split(',').filter(Boolean)) {
+      list.push({ id: 'brand', value, label: t('brand') + ' · ' + value });
     }
 
     if (priceRange && PRICE_LABELS[priceRange]) {
@@ -60,24 +53,15 @@ export function ActiveChips() {
     }
 
     return list;
-  }, [activeCategory, brand, priceRange, rating, inStock, t, tCategory]);
+  }, [categories, activeCategory, brand, priceRange, rating, inStock, t, tCategory]);
 
-  const removeFilter = (id) => {
+  const removeFilter = ({ id, value }) => {
     setSearchParams(prev => {
       const next = new URLSearchParams(prev);
-      next.delete(id);
-      next.delete('page'); // Reset to page 1 on filter changes
-      return next;
-    });
-  };
-
-  const clearAllFilters = () => {
-    setSearchParams(prev => {
-      const next = new URLSearchParams();
-      const q = prev.get('q');
-      if (q) {
-        next.set('q', q);
-      }
+      const rest = value && next.get(id)?.split(',').filter(item => item !== value);
+      if (rest?.length) next.set(id, rest.join(','));
+      else next.delete(id);
+      next.delete('page');
       return next;
     });
   };
@@ -88,12 +72,12 @@ export function ActiveChips() {
     <div className="active-chips" aria-label={t('activeFilters')}>
       <div className="active-chips__scroll-container">
         {chips.map(chip => (
-          <div key={chip.id} className="active-chips__chip">
+          <div key={chip.id + (chip.value || '')} className="active-chips__chip">
             <span className="active-chips__chip-label">{chip.label}</span>
             <button
               type="button"
               className="active-chips__chip-remove-btn"
-              onClick={() => removeFilter(chip.id)}
+              onClick={() => removeFilter(chip)}
               aria-label={t('removeFilter').replace('{label}', chip.label)}
             >
               <X size={14} aria-hidden="true" />

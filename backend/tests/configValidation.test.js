@@ -50,3 +50,15 @@ test('PostgreSQL timeout defaults and invalid values are validated', () => {
  assert.throws(()=>getPostgresTimeoutSettings({PG_STATEMENT_TIMEOUT_MS:'60000',PG_QUERY_TIMEOUT_MS:'60000'}),/must be greater/);
 });
 
+
+test('only Vercel API shared session URLs switch to transaction pooling', () => {
+  const { apiDatabaseUrl } = require('../config');
+  const session = 'postgresql://postgres.project:p%40ss@aws-0-region.pooler.supabase.com:5432/postgres?application_name=store';
+  const tx = session.replace(':5432/', ':6543/');
+  const vercel = DATABASE_URL => apiDatabaseUrl({ VERCEL:'1', DATABASE_URL });
+  assert.equal(vercel(session),tx);
+  assert.equal(vercel(session.replace(':5432/', '/')),tx);
+  assert.equal(vercel(tx),tx);
+  assert.equal(vercel(common.DATABASE_URL),common.DATABASE_URL);
+  assert.equal(apiDatabaseUrl({DATABASE_URL:session}),session);
+});

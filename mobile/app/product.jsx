@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Image, Pressable, ScrollView, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { api, getError } from '../src/api';
+import { api, getSession, getError } from '../src/api';
 import { addPack } from '../src/basket';
 import { useLanguage } from '../src/LanguageContext';
 import { ActionButton, common, RetryState } from '../src/components/UI';
@@ -11,12 +11,13 @@ import { colors } from '../src/theme';
 import { CartButton } from '../src/components/CartButton';
 
 export default function Product() {
-  const { id } = useLocalSearchParams();
+  const { id, pack } = useLocalSearchParams();
   const router = useRouter();
   const { language, text } = useLanguage();
   const [state, setState] = useState({});
   const [attempt, retry] = useState(0);
   const [selected, select] = useState(null);
+  useEffect(()=>{if(selected?.variant_id)getSession().then(u=>u&&api.post('/club/view',{id:selected.variant_id})).catch(()=>{})},[selected?.variant_id]);
   const [quantity, setQuantity] = useState(1);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
@@ -29,7 +30,7 @@ export default function Product() {
         if (controller.signal.aborted) return;
         const variants = data.variants.filter(v => v.status === 'active');
         const available = variants.filter(v => Number(v.available_stock) > 0);
-        select(available.find(v => Number(v.is_default) === 1) || available[0] || variants[0]);
+        select(available.find(v=>String(v.variant_id)===String(pack)) || available.find(v => Number(v.is_default) === 1) || available[0] || variants[0]);
         setQuantity(1);
         setState({product:data, variants});
       } catch (error) {
@@ -38,7 +39,7 @@ export default function Product() {
     }
     load();
     return () => controller.abort();
-  }, [id,attempt]);
+  }, [id,pack,attempt]);
   const {product, variants, error} = state;
   const demo = product?.sku?.startsWith('DEMO-GROCERY-');
   const limit = Math.min(99, Number(selected?.available_stock || 0));
@@ -59,7 +60,7 @@ export default function Product() {
     <ScrollView contentContainerStyle={common.content}>
       {error ? <RetryState title={text('वस्तू सापडली नाही','Unable to load item')} message={getError(error)} onRetry={()=>retry(n=>n+1)}/> : !product ? <ActivityIndicator color={colors.forest}/> : <>
         <Image source={{uri:resolveMediaUrl(product.image_url,process.env.EXPO_PUBLIC_API_URL)}} resizeMode="contain" style={{height:235,backgroundColor:colors.surface,borderRadius:16,borderWidth:1,borderColor:colors.outline}}/>
-        <Text style={{fontSize:26,fontWeight:'700',color:colors.ink}}>{language==='mr' && product.product_name_mr || product.product_name}</Text>
+        <Text style={{fontSize:26,fontWeight:'700',color:colors.ink}}>{language==='hi' && product.product_name_hi || language==='mr' && product.product_name_mr || product.product_name}</Text>
         <Text style={{fontSize:24,color:colors.forest,fontWeight:'700'}}>₹{price.toLocaleString('en-IN')}</Text>
         <Text style={common.sectionTitle}>{text('पॅक निवडा','Choose a pack')}</Text>
         <View style={{flexDirection:'row',gap:10,flexWrap:'wrap'}}>
@@ -69,7 +70,7 @@ export default function Product() {
             <Text>{v.available_stock>0?'₹'+Number(v.selling_price):text('संपले','Sold out')}</Text>
           </Pressable>)}
         </View>
-        <Text style={common.body}>{product.description}</Text>
+        <Text style={common.body}>{/illustrative/i.test(product.description) ? text('चाचणीसाठी किंमत व साठा दाखवला आहे.','Test listing. Price and stock are illustrative.','कीमत और स्टॉक परीक्षण के लिए हैं।') : product.description}</Text>
         {demo || !limit || product.product_status!=='active' ? <Text style={common.sectionTitle}>{demo?text('डेमो · विक्रीसाठी नाही','Demo · not for sale'):text('संपले','Out of stock')}</Text> : <>
           <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}>
             <ActionButton title="−" secondary disabled={busy || quantity<=1} onPress={()=>setQuantity(quantity-1)}/>

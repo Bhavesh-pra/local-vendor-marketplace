@@ -2,3 +2,5 @@
 @import './styles/variables.css';
 @import './styles/reset.css';
 @import './styles/globals.css';
+
+.shop-shortcut{display:block;width:100%;background:#173f35;color:white;border:none;border-radius:15px;padding:16px;font:inherit;font-weight:700;cursor:pointer;margin:14px 0}.shop-save{display:inline-block;font-weight:650;color:#215340;padding:5px 0;text-decoration:none}.shop-save:hover{text-decoration:underline}

@@ -1,0 +1,50 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const {PGlite}=require('@electric-sql/pglite');
+const {createPgAdapter}=require('../pgAdapter');
+const fs=require('node:fs');
+test('shopping sync, history, price and stock guard, cart merge and isolation',async t=>{
+ const pg=new PGlite(); t.after(()=>pg.close());
+ await pg.exec(`
+ CREATE ROLE anon; CREATE ROLE authenticated;
+ CREATE TABLE users(user_id int primary key); INSERT INTO users VALUES(1),(2);
+ CREATE TABLE categories(category_id int,category_slug text);
+ CREATE TABLE products(product_id int,category_id int,product_name text,product_name_mr text,selling_price numeric,product_status text);
+ CREATE TABLE product_variants(variant_id int,product_id int,size text,price_override numeric,status text);
+ CREATE TABLE shop_lots(variant_id int,expiry date,quantity int);CREATE TABLE inventory(variant_id int,available_stock int,reorder_level int,last_restock_date date);
+ CREATE TABLE orders(order_id int,user_id int,status text,placed_at date,order_number text);
+ CREATE TABLE order_items(order_item_id serial,order_id int,variant_id int,quantity int,unit_price numeric,product_snapshot jsonb);
+ CREATE TABLE cart(cart_id serial,user_id int,status text,created_at timestamp default now());
+ CREATE TABLE cart_items(cart_item_id serial,cart_id int,variant_id int,quantity int,unit_price numeric,updated_at timestamp);
+ INSERT INTO categories VALUES(1,'kirana-rice');
+ INSERT INTO products VALUES(1,1,'Basmati Rice','तांदूळ',40,'active');
+ INSERT INTO product_variants VALUES(1,1,'1 kg',45,'active'),(2,1,'2 kg',80,'active');
+ INSERT INTO inventory VALUES(1,4),(2,0);
+ INSERT INTO orders VALUES(1,1,'completed',now(),'A'),(2,1,'completed',now(),'B'),(3,1,'cancelled',now(),'C');
+ INSERT INTO order_items(order_id,variant_id,quantity,unit_price,product_snapshot) VALUES(1,1,2,35,null),(2,1,1,40,'{"size":"500 g"}'),(3,2,1,10,null);
+ `+fs.readFileSync(require.resolve('../migrations/13_customer_shopping.sql'),'utf8'));
+ const db=createPgAdapter({connect:async()=>({query:pg.query.bind(pg),release(){}})});
+ const handler=require('../controllers/shopping')(db);
+ async function call(method='GET',body,userId=1,expected=200){
+   let code=200,data;
+   await handler({method,body,userId},{set(){},status(c){code=c;return this},json(v){data=v}});
+   assert.equal(code,expected,JSON.stringify(data));return data;
+ }
+ const d=await call();assert.equal(d.orders.length,2);assert.equal(d.frequent[0].count,2);
+ assert.equal(d.orders[0].items[0].size,'500 g');assert.equal(d.packs[0].price,45);
+ const x={...d.packs[0],qty:2};
+ const prefs={revision:0,favorites:[x],lists:[{name:'Weekly',items:[x]}]};
+ const saved=await call('PUT',prefs);assert.equal(saved.revision,1);
+ await call('PUT',prefs,1,409);
+ assert.equal((await call()).lists[0].items[0].qty,2);
+ const other=await call('GET',null,2);assert.deepEqual(other.orders,[]);assert.deepEqual(other.favorites,[]);assert.deepEqual(other.lists,[]);
+ for(const change of [{price:1},{qty:5},{size:'500 g'},{id:99}])await call('POST',{items:[{...x,...change}]},1,409);
+ await call('POST',{items:[x,x]},1,400);
+ await call('POST',{items:[x,{...d.packs[1],qty:1}]},1,409);
+ assert.equal((await call()).packs[0].cart,0);
+ assert.equal((await call('POST',{items:[x]})).packs[0].cart,2);
+ await call('POST',{items:[x]},1,409);
+ assert.equal((await call('POST',{items:[{...x,cart:2}]})).packs[0].cart,4);
+ assert.equal((await call('GET',null,2)).packs[0].cart,0);
+ assert.deepEqual((await call('PUT',{revision:1,lists:[],favorites:[]})).lists,[]);
+});

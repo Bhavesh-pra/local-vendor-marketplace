@@ -3,12 +3,13 @@
     "name": "HariOm Kirana",
     "slug": "hariom-kirana",
     "scheme": "hariomkirana",
-    "version": "1.0.2",
+    "version": "1.0.11",
     "icon": "./assets/ios-icon.png",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "plugins": [
       "expo-router",
+      ["expo-camera",{"recordAudioAndroid":false,"barcodeScannerEnabled":true}],
       "expo-secure-store",
       [
         "expo-speech-recognition",
@@ -27,7 +28,7 @@
       "supportsTablet": false
     },
     "android": {
-      "versionCode": 3,
+      "versionCode": 12,
       "adaptiveIcon": {
         "foregroundImage": "./assets/android-adaptive.png",
         "backgroundColor": "#FAF7EF"

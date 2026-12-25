@@ -1,6 +1,6 @@
 import './PriceBox.css';
 
-export default function PriceBox({ price, mrp }) {
+export default function PriceBox({ price, mrp, packLabel, unitPriceLabel }) {
   const sellingPrice = parseFloat(price || 0);
   const mrpVal = parseFloat(mrp || 0);
 
@@ -9,12 +9,21 @@ export default function PriceBox({ price, mrp }) {
 
   return (
     <div className="price-box-container">
-      <div className="price-selling">₹{sellingPrice.toLocaleString('en-IN')}</div>
-      {hasDiscount && (
-        <>
-          <div className="price-mrp">₹{mrpVal.toLocaleString('en-IN')}</div>
-          <div className="price-discount">{discountPct}% OFF</div>
-        </>
+      <div className="price-box-row">
+        <span className="price-selling">₹{sellingPrice.toLocaleString('en-IN')}</span>
+        {hasDiscount && (
+          <>
+            <span className="price-mrp">₹{mrpVal.toLocaleString('en-IN')}</span>
+            <span className="price-discount">{discountPct}% OFF</span>
+          </>
+        )}
+      </div>
+      {(packLabel || unitPriceLabel) && (
+        <p className="price-submeta">
+          {packLabel}
+          {packLabel && unitPriceLabel ? ' · ' : ''}
+          {unitPriceLabel}
+        </p>
       )}
     </div>
   );

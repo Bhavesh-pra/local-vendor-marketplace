@@ -140,6 +140,15 @@ const initializeDbAndServer = async () => {
     app.use(createProductRoutes(productController));
     app.use(createReviewRoutes(reviewController));
     app.use(createCartRoutes(cartController));
+    require('./routes/shop').register(app,database);
+    require('./routes/club').register(app,database);
+    require('./routes/care').register(app,database);
+    require('./routes/deals').register(app,database);
+    const shopping = require('./controllers/shopping')(database);
+    const customerAuth = require('./middleware/authenticate').authenticateHeader;
+    app.get('/shopping',customerAuth,shopping);
+    app.put('/shopping',customerAuth,shopping);
+    app.post('/shopping/cart',customerAuth,shopping);
     app.use(createOrderRoutes(orderController, database));
     app.use(createDeliveryRoutes(deliveryController));
     app.use(createUdhariRoutes(createUdhariController(database)));

@@ -16,7 +16,7 @@ export default function TabLayout() {
   const {language}=useLanguage();
   const insets = useSafeAreaInsets();
   const bottomInset = Math.max(insets.bottom, 8);
-  const labels={mr:['घर','विभाग','टोपली','उधारी','ऑर्डर'],en:['Home','Categories','Cart','Credit','Orders']};
+  const labels={hi:['होम','श्रेणियाँ','कार्ट','उधार','ऑर्डर'],mr:['घर','विभाग','टोपली','उधारी','ऑर्डर'],en:['Home','Categories','Cart','Credit','Orders']};
   return <Tabs screenOptions={({route})=>({headerShown:false,tabBarActiveTintColor:colors.forest,tabBarInactiveTintColor:colors.muted,tabBarLabelStyle:{fontSize:11,fontWeight:'700'},tabBarStyle:route.name==='cart'?{display:'none'}:{height:60+bottomInset,paddingTop:7,paddingBottom:bottomInset,borderTopColor:colors.outline,backgroundColor:'#FFFFFF',elevation:0},tabBarIcon:({focused,color,size})=>{
     if (route.name === 'cart') return <ShoppingCart color={color} size={23} />;
     const iconName = tabs[route.name]?.[0];

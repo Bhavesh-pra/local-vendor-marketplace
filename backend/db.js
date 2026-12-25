@@ -1,6 +1,6 @@
 const { Pool } = require('pg');
 const { createPgAdapter } = require('./pgAdapter');
-const { getPostgresTimeoutSettings, isSupabasePostgresUrl } = require('./config');
+const { apiDatabaseUrl, getPostgresTimeoutSettings, isSupabasePostgresUrl } = require('./config');
 const { postgresTlsOptions } = require('./securityConfig');
 const { logger } = require('./middleware/logger');
 const { assertRequiredSchema } = require('./requiredSchema');
@@ -41,7 +41,7 @@ const initDb = async () => {
   if (!isSupabasePostgresUrl(process.env.DATABASE_URL)) throw new Error('A valid Supabase PostgreSQL DATABASE_URL is required.');
 
   const pool = attachPostgresPoolErrorHandler(new Pool({
-    connectionString: process.env.DATABASE_URL,
+    connectionString: apiDatabaseUrl(),
     ssl: postgresTlsOptions(),
     ...getPostgresTimeoutSettings(),
   }));

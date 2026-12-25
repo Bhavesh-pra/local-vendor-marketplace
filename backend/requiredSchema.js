@@ -55,10 +55,12 @@ const REQUIRED_RUNTIME_TABLES = Object.freeze([
   'schema_versions',
   'refresh_tokens',
   'phone_challenges',
+  'google_challenges',
+  'google_link_requests',
 ]);
 
 const REQUIRED_POSTGRES_COLUMNS = Object.freeze({
-  users: ['user_id', 'role', 'status', 'session_version', 'verified_phone_e164', 'phone_verified_at'],
+  users: ['user_id', 'role', 'status', 'session_version', 'verified_phone_e164', 'phone_verified_at', 'google_subject', 'verified_email'],
   platform_settings: ['key', 'value'],
   products: ['product_id', 'product_name', 'slug', 'mrp', 'cost_price'],
   product_images: ['image_id', 'product_id', 'image_url'],
@@ -85,7 +87,7 @@ const REQUIRED_POSTGRES_COLUMNS = Object.freeze({
   review_images: ['image_id', 'review_id', 'image_url'],
   schema_versions: ['version'],
 });
-const REQUIRED_MIGRATION_ID = '012_pickup_schedule';
+const REQUIRED_MIGRATION_ID = '014_google_linking';
 const schemaError = (code, message) => Object.assign(new Error(message), { code });
 const getMissingRequiredTables = async (database) => {
   const rows = await database.all(

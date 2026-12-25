@@ -2,7 +2,7 @@ import { PhoneSignIn } from '../../components/PhoneSignIn.jsx';
 import { CustomerAddress } from './CustomerAddress.jsx';
 import { UdhariRequest } from './UdhariRequest.jsx';
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { PageLayout } from '../../components/layout/PageLayout/index.jsx';
 import { Badge } from '../../components/ui/Badge/index.jsx';
 import { Button } from '../../components/ui/Button/index.jsx';
@@ -14,6 +14,7 @@ import { useLanguage } from '../../context/useLanguage.js';
 import { changePassword } from '../../services/authService.js';
 import { extractErrorMessage } from '../../utils/extractErrorMessage.js';
 import { ROUTES } from '../../constants/routes.js';
+import { GoogleSignIn } from '../../components/GoogleSignIn.jsx';
 import './index.css';
 
 /**
@@ -81,6 +82,7 @@ export default function Profile() {
 
   // Safe fallback if user state is not populated
   const username = user?.username || 'User';
+  const say = (en,mr,hi) => ({en,mr,hi})[language];
   const role = user?.role || 'customer';
 
   // Determine badge variant by role
@@ -104,9 +106,19 @@ export default function Profile() {
             <Badge variant={roleVariant}>{t(role === 'admin' ? 'adminRole' : role === 'supplier' ? 'supplierRole' : 'customerRole')}</Badge>
           </header>
 
-          <div className="profile-page__details">
-            <h2 className="profile-page__section-title">{t('accountDetails')}</h2>
-            
+          {role === 'customer' && <>
+            <nav className="profile-actions" aria-label={t('profile')}>
+              <Link to={ROUTES.ORDERS}>{t('orders')}</Link>
+              <Link to={ROUTES.NOTIFICATIONS}>{t('notifications')}</Link>
+              <Link to={ROUTES.CUSTOMER_WALLET}>{say('Wallet','पाकीट','वॉलेट')}</Link>
+              <Link to="/contact-us">{say('Help','मदत','सहायता')}</Link>
+            </nav>
+            <CustomerAddress />
+            <h2 className="profile-page__section-title">{say('Sign-in methods','प्रवेशाचे पर्याय','साइन इन के तरीके')}</h2>
+            <GoogleSignIn linking /><PhoneSignIn linking />
+          </>}
+          <details className="profile-page__details">
+          <summary>{t('accountDetails')}</summary>
             <div className="profile-page__row">
               <span className="profile-page__label">{t('accountName')}</span>
               <span className="profile-page__value">{username}</span>
@@ -124,8 +136,9 @@ export default function Profile() {
                 {t('activeSession')}
               </span>
             </div>
-          </div>
+          </details>
 
+          <details><summary>{t('passwordSecurity')}</summary>
           <section className="profile-page__security" aria-labelledby="profile-security-title">
             <div>
               <h2 id="profile-security-title" className="profile-page__section-title">{t('passwordSecurity')}</h2>
@@ -175,7 +188,8 @@ export default function Profile() {
             </form>
           </section>
 
-          {role === 'customer' && <><PhoneSignIn linking /><CustomerAddress /><UdhariRequest /></>}
+          </details>
+          {role === 'customer' && <><UdhariRequest /><Link className="profile-delete-link" to="/account-deletion">{say('Request account deletion','खाते हटवण्याची विनंती','खाता हटाने का अनुरोध')}</Link></>}
           <footer className="profile-page__footer">
             <Button
               variant="outline"

@@ -88,6 +88,7 @@ const calculateOrderSummary = async (database, userId, couponCode = null, delive
   let couponValid = false;
   let couponMessage = '';
   let couponId = null;
+  let profit,net;
 
   if (couponCode) {
     const couponResult = await validateCouponAndCalculateDiscount(database, userId, cartId, couponCode, delivery.fulfillment_method ? standardShipping : 0);
@@ -98,12 +99,14 @@ const calculateOrderSummary = async (database, userId, couponCode = null, delive
       couponValid = true;
       couponMessage = couponResult.message;
       couponId = couponResult.coupon_id;
+      profit = couponResult.profit;net = couponResult.net;
     } else {
       couponMessage = couponResult.message;
     }
   }
 
   return {
+    ...(selectedCartId!=null&&profit!=null?{profit,net}:{}),
     original_price: originalPrice,
     subtotal,
     discount_amount: markdownDiscount,

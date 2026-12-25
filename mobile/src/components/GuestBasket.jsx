@@ -9,7 +9,7 @@ import { useLanguage } from '../LanguageContext';
 import { ActionButton, Field, common, PageTitle, RetryState } from './UI';
 
 export function GuestBasket({ signedIn, onFinish }) {
-  const {text} = useLanguage();
+  const {text,language} = useLanguage();
   const router = useRouter();
   const [rows,setRows] = useState([]);
   const [error,setError] = useState('');
@@ -42,7 +42,7 @@ export function GuestBasket({ signedIn, onFinish }) {
       for (const row of await basket()) {
         const {data} = await api.get('/products/'+row.product_id, {validateStatus:n=>n===200 || n===404});
         const pack = data.variants?.find(v=>v.variant_id===row.variant_id && v.status==='active');
-        result.push({...row,name:data.product_name || '#'+row.product_id,pack:pack?.size || pack?.sku,
+        result.push({...row,hi:data.product_name_hi,mr:data.product_name_mr,name:data.product_name || '#'+row.product_id,pack:pack?.size || pack?.sku,
           limit:Math.min(99,Number(pack?.available_stock || 0)),price:Number(pack?.selling_price || 0)});
       }
       setRows(result);
@@ -104,7 +104,7 @@ export function GuestBasket({ signedIn, onFinish }) {
     <PageTitle title={text('पाहुण्यांची टोपली','Guest basket')}/>
     {error ? <RetryState message={error} onRetry={load}/> : <>
       {rows.map(row=><View style={common.card} key={row.variant_id}>
-        <Text style={common.sectionTitle}>{row.name} · {row.pack}</Text>
+        <Text style={common.sectionTitle}>{row[language] || row.name} · {row.pack}</Text>
         <Text style={common.body}>{row.quantity>row.limit ? text('साठा तपासा','Check stock') : '₹'+(row.quantity*row.price).toFixed(2)}</Text>
         <View style={{flexDirection:'row',alignItems:'center',gap:16}}>
           <ActionButton secondary title={row.quantity===1 || row.quantity>row.limit?text('काढा','Remove'):'−'} disabled={busy} onPress={()=>change(row,row.quantity>row.limit?0:row.quantity-1)}/>
@@ -114,8 +114,9 @@ export function GuestBasket({ signedIn, onFinish }) {
       </View>)}
       <Text style={common.sectionTitle}>{text('अंदाजे एकूण','Estimated total')} · ₹{rows.reduce((sum,r)=>sum+r.price*r.quantity,0).toFixed(2)}</Text>
       {!!receipt && <Text style={common.sectionTitle}>{text('ऑर्डर स्वीकारली','Order confirmed')} · {receipt} {method==='pickup'&&pickup&&` · ${pickup.pickup_date} ${pickup.pickup_time} IST`}</Text>}
+      {!signedIn && !!rows.length && <ActionButton secondary title={text('कूपनसाठी प्रवेश करा','Sign in to use a coupon','कूपन के लिए साइन इन करें')} onPress={()=>router.push('/login')}/>}
       {!signedIn && !!rows.length && rows.every(r=>r.quantity<=r.limit) && <>
-        <Text style={common.sectionTitle}>{text('खाते न उघडता ऑर्डर करा · दुकानात पैसे द्या','Guest checkout · Pay at pickup')}</Text>
+        <Text style={common.sectionTitle}>{text('पाहुणे म्हणून ऑर्डर · रोख पैसे द्या','Guest checkout · Pay cash','गेस्ट ऑर्डर · नकद भुगतान')}</Text>
         <View style={{flexDirection:'row',gap:12}}><ActionButton secondary={method!=='pickup'} title={text('दुकानातून घ्या','Pickup')} onPress={()=>{setMethod('pickup');setKey('')}}/>
           {options.delivery_enabled&&<ActionButton secondary={method!=='delivery'} title={text('घरपोच','Delivery')} onPress={()=>{setMethod('delivery');setKey('')}}/>}</View>
         {method==='pickup'&&<PickupChoices slots={options.pickups} selected={pickup} onSelect={slot=>{setPickup(slot);setKey('');}}/>}

@@ -1,3 +1,4 @@
+import { AppUpdates } from '../src/components/AppUpdates';
 import { useEffect, useState } from 'react';
 import { Stack, usePathname, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -42,9 +43,9 @@ export default function RootLayout() {
   useEffect(() => {
     if (!ready) return;
     const isLogin = pathname === '/login';
-    if (!signedIn && ['/orders','/udhari'].includes(pathname)) router.replace('/login');
+    if (!signedIn && ['/orders','/udhari','/shopping','/campaigns','/owner','/club','/care'].includes(pathname)) router.replace('/login');
     else if (signedIn && isLogin) router.replace('/(tabs)');
   }, [ready, signedIn, pathname]);
   if (!ready||!fontsLoaded) return <View style={{flex:1,alignItems:'center',justifyContent:'center',backgroundColor:colors.canvas}}><ActivityIndicator color={colors.forest}/></View>;
-  return <SafeAreaProvider><StatusBar style="dark" backgroundColor={colors.canvas} translucent={false} /><LanguageProvider><Stack screenOptions={{headerShown:false,contentStyle:{backgroundColor:colors.canvas}}}/></LanguageProvider></SafeAreaProvider>;
+  return <SafeAreaProvider><StatusBar style="dark" backgroundColor={colors.canvas} translucent={false} /><LanguageProvider><AppUpdates/><Stack screenOptions={{headerShown:false,contentStyle:{backgroundColor:colors.canvas}}}/></LanguageProvider></SafeAreaProvider>;
 }

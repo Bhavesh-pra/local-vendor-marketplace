@@ -29,6 +29,17 @@ const createAuthRoutes = (authController) => {
   const router = express.Router();
   router.post('/register/', registerLimiter, validateSchema(registerSchema), authController.register);
   router.post('/login/', loginLimiter, validateSchema(loginSchema), authController.login);
+  const googleLimiter = require('express-rate-limit').rateLimit({
+    windowMs: 10 * 60 * 1000, limit: 30, standardHeaders: true, legacyHeaders: false,
+    message: { error: 'Too many Google sign-in requests. Try again in 10 minutes.' },
+  });
+  router.get('/login/google/status', authController.googleStatus);
+  router.post('/login/google/start', googleLimiter, authController.googleStart);
+  router.get('/login/social/google', authController.googleCallback);
+  router.post('/login/google/finish', googleLimiter, authController.googleFinish);
+  router.get('/me/google/status', authenticateHeader, authController.googleStatus);
+  router.post('/me/google/start', authenticateHeader, googleLimiter, authController.googleStart);
+  router.post('/me/google/finish', authenticateHeader, googleLimiter, authController.googleFinish);
   const otpLimiter = require('express-rate-limit').rateLimit({
     windowMs: 10 * 60 * 1000, limit: 20, standardHeaders: true, legacyHeaders: false,
     message: { error: 'Too many verification requests. Please try again in 10 minutes.' },

@@ -1,9 +1,10 @@
 const { phoneHandlers } = require('./phoneController');
+const { googleHandlers, completeGoogleLink, linkFailed } = require('./googleController');
 const bcrypt = require('bcrypt');
 const { createSessionService } = require('../services/sessionService');
 const { logger, safeErrorMetadata } = require('../middleware/logger');
 
-const createAuthController = (database, provider) => {
+const createAuthController = (database, provider = require('../services/phoneVerification')) => {
   const sessionService = createSessionService(database);
 
   async function issueSession(request, user) {
@@ -17,6 +18,7 @@ const createAuthController = (database, provider) => {
 
   return {
     ...phoneHandlers(database, issueSession, provider),
+    ...googleHandlers(database, issueSession, provider),
     register: async (request, response) => {
       try {
         const { name, username, password, email, emailId } = request.body;
@@ -100,6 +102,7 @@ const createAuthController = (database, provider) => {
           return response.status(401).json({ error: 'Invalid email or password' });
         }
 
+        if (!await completeGoogleLink(database, request.body.googleLink, dbUser)) return linkFailed(response);
         const session = await issueSession(request, dbUser);
         logger.info('USER_LOGIN_SUCCESS', { userId: dbUser.user_id, username: dbUser.username, role: dbUser.role });
         return response.json(session);

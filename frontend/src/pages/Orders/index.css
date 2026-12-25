@@ -158,3 +158,5 @@
   font-weight: 700;
   font-size: var(--font-size-sm);
 }
+
+.care-link{display:inline-flex;background:#173f35;color:white;border-radius:14px;padding:12px 18px;margin:10px 0 18px;text-decoration:none;font-weight:700}

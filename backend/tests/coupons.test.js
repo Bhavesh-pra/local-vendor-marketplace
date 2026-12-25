@@ -235,3 +235,26 @@ test('PostgreSQL coupon validation and redeemed-coupon mutation use isolated row
   const updated = await database.get('SELECT status FROM coupons WHERE coupon_id = ?', [1]);
   assert.equal(updated.status, 'inactive');
 });
+
+test('public offers are opt-in and exclude expired codes', async t => {
+  const old = process.env.PUBLIC_COUPON_CODES;
+  t.after(() => {
+    if (old === undefined) delete process.env.PUBLIC_COUPON_CODES;
+    else process.env.PUBLIC_COUPON_CODES = old;
+  });
+  delete process.env.PUBLIC_COUPON_CODES;
+  const controller = createCouponController({
+    all: async (sql, codes) => {
+      assert.match(sql, /coupon_code IN \(\?,\?\)/);
+      assert.deepEqual(codes, ['SAVE', 'OLD']);
+      return [{coupon_code:'SAVE'}, {coupon_code:'OLD', expiration_date:'2001-02-01'}];
+    },
+  });
+  let data;
+  const res = { json: value => { data = value; } };
+  await controller.publicCoupons({}, res);
+  assert.deepEqual(data, []);
+  process.env.PUBLIC_COUPON_CODES = 'SAVE, OLD';
+  await controller.publicCoupons({}, res);
+  assert.deepEqual(data, [{coupon_code:'SAVE'}]);
+});

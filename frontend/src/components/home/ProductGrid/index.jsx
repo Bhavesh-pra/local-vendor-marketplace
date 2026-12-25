@@ -72,8 +72,17 @@ export function ProductGrid({
           <SearchX size={40} className="product-grid-empty__icon" strokeWidth={1.5} />
           <h3 className="product-grid-empty__heading">{t('noProductsFound')}</h3>
           <p className="product-grid-empty__body">
-            {t('noProductsHint')}
+            {hasActiveSearch && hasActiveFilters ? {
+              en: 'No matches with these filters. Keep your search and check all groceries.',
+              mr: 'या निवडीत वस्तू मिळाल्या नाहीत. हाच शब्द सर्व वस्तूंमध्ये शोधा.',
+              hi: 'इन फ़िल्टर के साथ कुछ नहीं मिला। सभी सामान में यही शब्द खोजें।',
+            }[language] : t('noProductsHint')}
           </p>
+
+          {hasActiveSearch && hasActiveFilters && <button type="button"
+            className="product-grid-empty__clear-btn" onClick={onClearFilters}>
+            {{en:'Search without filters',mr:'फिल्टर काढून शोधा',hi:'फ़िल्टर हटाकर खोजें'}[language]}
+          </button>}
 
           {/* Typo Correction Recovery Option */}
           {didYouMean && (
@@ -126,7 +135,7 @@ export function ProductGrid({
           )}
 
           {/* Clear Filters Recovery Option */}
-          {onClearFilters && (
+          {onClearFilters && !hasActiveSearch && (
             <button
               type="button"
               className="product-grid-empty__clear-btn"
@@ -145,7 +154,7 @@ export function ProductGrid({
                   <ProductCard
                     key={prod.product_id}
                     product={prod}
-                    onAddToCart={() => onAddToCart(prod)}
+                    onAddToCart={onAddToCart}
                     isAdding={addingProductId === prod.product_id}
                   />
                 ))}

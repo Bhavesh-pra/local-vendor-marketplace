@@ -11,11 +11,12 @@
     { "source": "/index.html", "destination": "/", "permanent": true },
     {
       "source": "/downloads/hariom-kirana.apk",
-      "destination": "https://expo.dev/artifacts/eas/xo0rK-zKXhf3gQ0Ro4DXBitKyIqWz6SULM5H3m26nto.apk",
+      "destination": "https://expo.dev/artifacts/eas/oIoFEqrfweoVPPclz-a3J31Wi8vOrFrkQJ5dN0uAzfs.apk",
       "permanent": false
     }
   ],
   "headers": [
+    { "source": "/android-release.json", "headers": [{ "key": "Cache-Control", "value": "no-store" }] },
     { "source": "/sw.js", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] }
   ],
   "rewrites": [
@@ -24,6 +25,12 @@
     { "source": "/sitemap.xml", "destination": "/api/storefront?pagePath=/sitemap.xml" },
     { "source": "/products/:slug", "destination": "/api/storefront?pagePath=/products/:slug" },
     { "source": "/categories/:slug", "destination": "/api/storefront?pagePath=/categories/:slug" },
+    { "source": "/privacy-policy", "destination": "/api/storefront?pagePath=/privacy-policy" },
+    { "source": "/terms-and-conditions", "destination": "/api/storefront?pagePath=/terms-and-conditions" },
+    { "source": "/cancellation-and-refund-policy", "destination": "/api/storefront?pagePath=/cancellation-and-refund-policy" },
+    { "source": "/shipping-and-delivery-policy", "destination": "/api/storefront?pagePath=/shipping-and-delivery-policy" },
+    { "source": "/account-deletion", "destination": "/api/storefront?pagePath=/account-deletion" },
+    { "source": "/contact-us", "destination": "/api/storefront?pagePath=/contact-us" },
     { "source": "/(.*)", "destination": "/app.html" }
   ]
 }

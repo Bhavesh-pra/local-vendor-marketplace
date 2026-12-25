@@ -7,7 +7,7 @@ export function CheckoutCustomerForm({
   formData, errors, onChange, submitting,
   deliveryOptions = { delivery_enabled: false, areas: [], runs: [] },
 }) {
-  const { t } = useLanguage();
+  const { t,language } = useLanguage();
   const areas = deliveryOptions.areas || [];
   const runs = deliveryOptions.runs || [];
   const availableRuns = runs.filter((run) => run.available);
@@ -61,7 +61,7 @@ export function CheckoutCustomerForm({
             <InputField id="addressLine1" label={t('houseStreetAddress')} autoComplete="shipping address-line1" value={formData.addressLine1} onChange={onChange} error={errors.addressLine1} required />
             <InputField id="delivery_area_id" label={t('villageLocality')} as="select" value={formData.delivery_area_id} onChange={handleAreaChange} error={errors.delivery_area_id} required>
               <option value="">{t('selectVillage')}</option>
-              {areas.map((area) => <option key={area.delivery_area_id} value={area.delivery_area_id}>{area.village_name}{area.fixed_fee != null && ` · ₹${Number(area.fixed_fee)}`}{area.free_above != null && ` · ${t('freeDeliveryFrom')} ₹${Number(area.free_above)}`}</option>)}
+              {areas.map((area) => <option key={area.delivery_area_id} value={area.delivery_area_id}>{area.village_name}{Number(area.minimum)>0?' · '+(language==='hi'?'न्यूनतम':language==='mr'?'किमान':'Minimum')+' ₹'+area.minimum:''}{area.fixed_fee != null && ` · ₹${Number(area.fixed_fee)}`}{area.free_above != null && ` · ${t('freeDeliveryFrom')} ₹${Number(area.free_above)}`}</option>)}
             </InputField>
           </div>
           <InputField id="delivery_landmark" label={t('landmarkOptional')} autoComplete="off" value={formData.delivery_landmark} onChange={onChange} className="checkout-customer-form__field-full" />

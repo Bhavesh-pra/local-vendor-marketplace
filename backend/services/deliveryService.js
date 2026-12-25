@@ -29,6 +29,10 @@ const timeSeconds = (time) => {
 
 const visibleArea = area => process.env.NODE_ENV === 'development' || !area.village_name.startsWith('[DEV]');
 
+async function getRules(db){
+ const row=await db.get("SELECT value FROM platform_settings WHERE key='dispatch_rules'");
+ return row?.value?.startsWith('{')?JSON.parse(row.value):{paused:false,holidays:[],minimum:{}};
+}
 async function getDeliverySetup(database) {
   const [baseFeeRow, rateRow] = await Promise.all([
     database.get("SELECT value FROM platform_settings WHERE key = 'delivery_base_fee'"),
@@ -52,12 +56,15 @@ async function getDeliverySetup(database) {
 }
 
 async function getDeliveryRunOptions(database, now = new Date()) {
+  const rules=await getRules(database);
+  if(rules.paused)return [];
   const slots = await database.all('SELECT delivery_run_id, run_time, max_orders FROM delivery_run_slots WHERE is_active = 1 ORDER BY run_time');
   const local = localDateTime(now);
   const dates = [local.date, nextDate(local.date)];
   const results = [];
 
   for (const date of dates) {
+    if(rules.holidays.includes(date))continue;
     for (const slot of slots) {
       const cutoffSeconds = timeSeconds(slot.run_time) - ORDER_CUTOFF_MINUTES * 60;
       let available = date !== local.date || local.seconds <= cutoffSeconds;
@@ -91,7 +98,7 @@ async function resolveDeliveryRun(database, requestedRun = {}, now = new Date())
   return { ...firstAvailable, shifted: true };
 }
 
-async function calculateDeliveryCharge(database, { fulfillment_method, delivery_area_id, pincode, subtotal, delivery_run = {}, now = new Date() }) {
+async function calculateDeliveryCharge(database, { fulfillment_method, delivery_area_id, pincode, subtotal, delivery_run = {}, revision=false, now = new Date() }) {
   if (fulfillment_method === 'pickup') {
     return {
       fulfillment_method: 'pickup', delivery_area_id: null, delivery_village: null,
@@ -109,6 +116,8 @@ async function calculateDeliveryCharge(database, { fulfillment_method, delivery_
   const area = await database.get('SELECT delivery_area_id, village_name, pincode, road_distance_km, fixed_fee, free_above FROM delivery_areas WHERE delivery_area_id = ? AND is_active = 1', [delivery_area_id]);
   if (!area || !visibleArea(area) || (area.fixed_fee == null && !setup.distanceEnabled)) throw Object.assign(new Error('That delivery village is not available. Choose a listed village or store pickup.'), { code: 'INVALID_DELIVERY_AREA' });
 
+  const rules=await getRules(database);
+  if(subtotal < Number(rules.minimum[area.delivery_area_id]||0))throw Object.assign(new Error('Minimum order ₹'+rules.minimum[area.delivery_area_id]),{code:'INVALID_DELIVERY_AREA'});
   const distance = Number(area.road_distance_km);
   const fixed = area.fixed_fee != null;
   const extraKm = fixed ? 0 : Math.max(0, Math.ceil(distance - 1));
@@ -123,7 +132,7 @@ async function calculateDeliveryCharge(database, { fulfillment_method, delivery_
   if (pincode && String(pincode) !== String(area.pincode)) {
     throw Object.assign(new Error('Pincode does not match the selected delivery village.'), { code: 'INVALID_DELIVERY_PINCODE' });
   }
-  const run = await resolveDeliveryRun(database, delivery_run, now);
+  const run = revision ? delivery_run : await resolveDeliveryRun(database, delivery_run, now);
 
   return {
     fulfillment_method: 'delivery',
@@ -147,7 +156,7 @@ async function calculateDeliveryCharge(database, { fulfillment_method, delivery_
 }
 
 module.exports = {
-  visibleArea,
+  visibleArea,getRules,
   ORDER_CUTOFF_MINUTES,
   TIME_ZONE,
   getDeliverySetup,

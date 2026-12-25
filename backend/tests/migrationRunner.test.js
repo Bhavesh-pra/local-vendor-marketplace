@@ -31,7 +31,7 @@ function createMigrationDb() {
 test('runtime migrations are ordered and tracked by immutable checksums', async () => {
   const migrations = readMigrations();
   assert.deepEqual(migrations.map(migration => migration.id), [
-    '000_supabase_baseline', '001_runtime_core', '002_delivery', '003_udhari', '004_order_compatibility', '005_customer_payment_support', '006_public_schema_lockdown', '007_order_notes', '008_supplier_payout_reference', '009_verified_customer_phone', '010_phone_challenges', '011_order_item_snapshot', '012_pickup_schedule',
+    '000_supabase_baseline', '001_runtime_core', '002_delivery', '003_udhari', '004_order_compatibility', '005_customer_payment_support', '006_public_schema_lockdown', '007_order_notes', '008_supplier_payout_reference', '009_verified_customer_phone', '010_phone_challenges', '011_order_item_snapshot', '012_pickup_schedule', '013_google_login', '014_google_linking',
   ]);
   const { database, records, calls } = createMigrationDb();
   await runMigrations(database);

@@ -1,4 +1,5 @@
 import { useState, useRef } from 'react';
+import { ChevronLeft, ChevronRight, ImageOff, ZoomIn } from 'lucide-react';
 import ImageViewerModal from './ImageViewerModal.jsx';
 import { useLanguage } from '../../context/useLanguage.js';
 import './ProductGallery.css';
@@ -28,13 +29,14 @@ export default function ProductGallery({ media, badge, productName }) {
   if (assets.length === 0) {
     return (
       <div className="gallery-empty-state">
-        <span className="gallery-empty-icon">🖼️</span>
+        <ImageOff size={36} strokeWidth={1.5} aria-hidden="true" className="gallery-empty-icon" />
         <p>{t('noImages')}</p>
       </div>
     );
   }
 
-  const currentAsset = assets[activeIndex];
+  const safeIndex = Math.min(activeIndex, assets.length - 1);
+  const currentAsset = assets[safeIndex];
   const imageAssets = assets.filter(a => a.type === 'image');
 
   const goNext = () => setActiveIndex(prev => Math.min(prev + 1, assets.length - 1));
@@ -56,15 +58,14 @@ export default function ProductGallery({ media, badge, productName }) {
 
   return (
     <div className="product-gallery-container">
-      {/* Badge Overlay */}
-      {badge && (
-        <span className={`product-gallery-badge ${badge.toLowerCase().replace(/\s+/g, '-')}`}>
-          {badge.toUpperCase()}
-        </span>
-      )}
-
       {/* Main Viewer */}
       <div className="gallery-main-viewer">
+        {badge && (
+          <span className={`product-gallery-badge ${badge.toLowerCase().replace(/\s+/g, '-')}`}>
+            {badge}
+          </span>
+        )}
+
         {currentAsset.type === 'video' ? (
           <div className="gallery-video-wrapper">
             <video
@@ -92,7 +93,10 @@ export default function ProductGallery({ media, badge, productName }) {
               loading="eager"
               fetchPriority="high"
             />
-            <span className="gallery-zoom-hint">🔍 {t('zoomHint')}</span>
+            <span className="gallery-zoom-hint">
+              <ZoomIn size={14} strokeWidth={2} aria-hidden="true" />
+              <span>{t('zoomHint')}</span>
+            </span>
           </button>
         )}
 
@@ -100,17 +104,23 @@ export default function ProductGallery({ media, badge, productName }) {
         {assets.length > 1 && (
           <>
             <button
+              type="button"
               className="gallery-nav-btn gallery-nav-btn--prev"
               onClick={(e) => { e.stopPropagation(); goPrev(); }}
-              disabled={activeIndex === 0}
+              disabled={safeIndex === 0}
               aria-label={t('previousImage')}
-            >‹</button>
+            >
+              <ChevronLeft size={20} strokeWidth={2.2} aria-hidden="true" />
+            </button>
             <button
+              type="button"
               className="gallery-nav-btn gallery-nav-btn--next"
               onClick={(e) => { e.stopPropagation(); goNext(); }}
-              disabled={activeIndex === assets.length - 1}
+              disabled={safeIndex === assets.length - 1}
               aria-label={t('nextImage')}
-            >›</button>
+            >
+              <ChevronRight size={20} strokeWidth={2.2} aria-hidden="true" />
+            </button>
           </>
         )}
       </div>
@@ -122,10 +132,10 @@ export default function ProductGallery({ media, badge, productName }) {
             <button
               type="button"
               key={idx}
-              className={`gallery-thumb-btn ${idx === activeIndex ? 'active' : ''}`}
+              className={`gallery-thumb-btn ${idx === safeIndex ? 'active' : ''}`}
               onClick={() => setActiveIndex(idx)}
               aria-label={t('viewImage').replace('{label}', asset.alt)}
-              aria-pressed={idx === activeIndex}
+              aria-pressed={idx === safeIndex}
             >
               {asset.type === 'video' ? (
                 <div className="gallery-thumb-video-placeholder">
@@ -143,7 +153,7 @@ export default function ProductGallery({ media, badge, productName }) {
       {isViewerOpen && currentAsset.type === 'image' && (
         <ImageViewerModal
           assets={imageAssets}
-          initialIndex={imageAssets.findIndex(a => a.url === currentAsset.url)}
+          initialIndex={Math.max(0, imageAssets.findIndex(a => a.url === currentAsset.url))}
           onClose={() => setIsViewerOpen(false)}
         />
       )}

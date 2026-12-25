@@ -1,47 +1,68 @@
 .product-tabs-container {
-  margin: 20px 0;
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--border-color, #2d3139);
-  background: var(--bg-card, #1e2028);
-  border-radius: 8px;
+  border: 1px solid var(--color-border-subtle);
+  background: var(--color-surface-raised);
+  border-radius: var(--radius-xl);
   overflow: hidden;
+}
+
+.tabs-single-heading {
+  padding: var(--space-4) var(--space-6);
+  background: var(--color-surface-base);
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+
+.tabs-single-heading h2 {
+  margin: 0;
+  font-family: var(--font-family-heading);
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-bold);
+  color: var(--color-text-heading);
 }
 
 .tabs-header-strip {
   display: flex;
-  background: rgba(0, 0, 0, 0.15);
-  border-bottom: 1px solid var(--border-color, #2d3139);
+  background: var(--color-surface-base);
+  border-bottom: 1px solid var(--color-border-subtle);
   overflow-x: auto;
-  scrollbar-width: none; /* Firefox */
+  scrollbar-width: none;
 }
 
 .tabs-header-strip::-webkit-scrollbar {
-  display: none; /* Safari and Chrome */
+  display: none;
 }
 
 .tab-header-btn {
   background: transparent;
-  color: var(--text-muted, #8a8d93);
+  color: var(--color-text-muted);
   border: none;
-  padding: 11px 16px;
-  font-size: 0.94rem;
-  font-weight: 600;
+  padding: 14px 20px;
+  font-family: var(--font-family-heading);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
   cursor: pointer;
   white-space: nowrap;
   position: relative;
+  min-height: 48px;
   transition:
-    color 150ms ease,
-    background-color 150ms ease;
+    color var(--duration-fast) var(--easing-out),
+    background-color var(--duration-fast) var(--easing-out);
 }
 
 .tab-header-btn:hover {
-  color: var(--text-main, #ffffff);
+  color: var(--color-text-heading);
+  background: var(--color-surface-elevated);
+}
+
+.tab-header-btn:focus-visible {
+  outline: 2px solid var(--color-brand-primary);
+  outline-offset: -2px;
 }
 
 .tab-header-btn.active {
-  color: var(--accent-color, #a855f7);
-  background: rgba(168, 85, 247, 0.02);
+  color: var(--color-brand-primary);
+  background: var(--color-surface-raised);
 }
 
 .tab-header-btn.active::after {
@@ -50,29 +71,31 @@
   bottom: 0;
   left: 0;
   right: 0;
-  height: 2px;
-  background: var(--accent-color, #a855f7);
+  height: 2.5px;
+  background: var(--color-brand-primary);
 }
 
 .tab-content-viewport {
-  padding: 16px;
+  padding: var(--space-5) var(--space-6);
 }
 
 .tab-description-text {
-  font-size: 0.94rem;
-  line-height: 1.5;
-  color: var(--text-muted, #8a8d93);
+  font-size: 0.95rem;
+  line-height: var(--line-height-relaxed);
+  color: var(--color-text-body);
   margin: 0;
+  max-width: 68ch;
+  white-space: pre-line;
 }
 
 .specs-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 0.9rem;
+  font-size: var(--font-size-sm);
 }
 
 .specs-row {
-  border-bottom: 1px solid rgba(255, 255, 255, 0.03);
+  border-bottom: 1px solid var(--color-border-subtle);
 }
 
 .specs-row:last-child {
@@ -80,43 +103,55 @@
 }
 
 .specs-cell {
-  padding: 8px 10px;
+  padding: 12px 8px;
+  text-align: left;
+  vertical-align: top;
 }
 
 .specs-cell.name {
-  width: 30%;
-  font-weight: 500;
-  color: var(--text-muted, #8a8d93);
+  width: 34%;
+  font-family: var(--font-family-heading);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-muted);
 }
 
 .specs-cell.val {
-  font-weight: 600;
-  color: var(--text-main, #ffffff);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-heading);
 }
 
 .specs-empty {
-  font-size: 0.94rem;
-  color: var(--text-muted, #8a8d93);
-  font-style: italic;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
   margin: 0;
 }
 
 @keyframes tabPaneFade {
-  from { opacity: 0; transform: translateY(4px); }
+  from { opacity: 0; transform: translateY(3px); }
   to { opacity: 1; transform: translateY(0); }
 }
 
 .fade-in {
-  animation: tabPaneFade 250ms ease forwards;
+  animation: tabPaneFade 200ms var(--easing-out) forwards;
 }
 
 @media (max-width: 767px) {
-  .tab-header-btn {
-    height: 44px;
-    padding-block: 0;
+  .tabs-single-heading,
+  .tab-content-viewport {
+    padding: var(--space-4);
   }
+
+  .tab-header-btn {
+    min-height: 44px;
+    padding: 0 var(--space-4);
+  }
+
   .tab-pane-specs {
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
+  }
+
+  .specs-cell.name {
+    width: 42%;
   }
 }

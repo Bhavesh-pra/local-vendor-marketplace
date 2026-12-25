@@ -10,7 +10,10 @@ import { Button } from '../../../components/ui/Button/index.jsx';
 import { extractErrorMessage } from '../../../utils/extractErrorMessage.js';
 import './index.css';
 
+import {Campaigns} from '../../../Deals';
+import {useLanguage} from '../../../context/useLanguage';
 export default function Coupons() {
+  const {language}=useLanguage();
   useDocumentTitle('Coupons & Promotions — Admin');
   const { showToast } = useToast();
 
@@ -193,6 +196,10 @@ export default function Coupons() {
 
   return (
     <div className="admin-coupons-page">
+      <details className="campaign-editor">
+        <summary>{language==='mr'?'ऑफर, कॉम्बो आणि विक्री':language==='hi'?'ऑफर, कॉम्बो और बिक्री':'Promotions, bundles & sales'}</summary>
+        <section className="shopping-page promo-area"><Campaigns language={language}/></section>
+      </details>
       <div className="admin-coupons-page__header">
         <div>
           <h1 className="admin-coupons-page__title">Coupons & Campaigns</h1>

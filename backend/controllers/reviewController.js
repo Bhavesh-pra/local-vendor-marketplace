@@ -30,7 +30,7 @@ const createReviewController = (database) => ({
       const [reviews, totalCountObj] = await Promise.all([
         database.all(
           `SELECT r.review_id, r.product_id, r.user_id, r.order_item_id, r.rating, r.title, r.comment, 
-                  r.is_verified_purchase, r.helpful_count, r.status, r.created_at, u.username
+                  r.owner_reply, r.is_verified_purchase, r.helpful_count, r.status, r.created_at, u.username
            FROM reviews r
            JOIN users u ON r.user_id = u.user_id
            WHERE r.product_id = ? AND r.status <> 'hidden'
@@ -66,7 +66,7 @@ const createReviewController = (database) => ({
 
           return {
             ...review,
-            verified_purchase: !!review.is_verified_purchase,
+            verified_purchase: !!review.is_verified_purchase, owner_reply:review.owner_reply,
             images,
             user_marked_helpful: userMarkedHelpful
           };

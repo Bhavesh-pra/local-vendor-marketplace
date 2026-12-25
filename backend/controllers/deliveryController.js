@@ -16,13 +16,13 @@ const createDeliveryController = (database) => ({
   saveSlot: pickup.saveSlot(database),
   getOptions: async (_req, res) => {
     try {
-      const [setup, areas, runs, pickups] = await Promise.all([
+      const [setup, areas, runs, pickups,rules] = await Promise.all([
         getDeliverySetup(database),
         database.all('SELECT delivery_area_id, village_name, pincode, road_distance_km, fixed_fee, free_above FROM delivery_areas WHERE is_active = 1 ORDER BY village_name'),
-        getDeliveryRunOptions(database), pickup.options(database),
+        getDeliveryRunOptions(database), pickup.options(database),require('../services/deliveryService').getRules(database),
       ]);
-      res.json({ delivery_enabled: setup.configured,
-        areas: areas.filter(a => visibleArea(a) && (a.fixed_fee != null || setup.distanceEnabled)), runs, pickups });
+      res.json({ delivery_enabled: setup.configured&&!rules.paused,
+        areas: areas.filter(a => visibleArea(a) && (a.fixed_fee != null || setup.distanceEnabled)).map(a=>({...a,minimum:rules.minimum[a.delivery_area_id]||0})), runs, pickups });
     } catch (err) {
       console.error('[delivery] getOptions:', safeErrorMetadata(err));
       res.status(500).json({ message: 'Unable to load delivery options.' });

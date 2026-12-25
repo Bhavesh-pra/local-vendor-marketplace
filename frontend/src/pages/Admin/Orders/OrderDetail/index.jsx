@@ -189,10 +189,16 @@ export default function OrderDetail() {
     <div className="order-detail">
       <header className="order-detail__header">
         <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', width: '100%' }}>
-          <Link to={ROUTES.ADMIN_ORDERS} className="ap-btn ap-btn--ghost order-detail__back" style={{ width: 'fit-content' }}>
-            <ArrowLeft size={16} style={{ marginRight: '6px' }} />
-            <span>Back to Orders</span>
-          </Link>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+            <Link to={ROUTES.ADMIN_ORDERS} className="ap-btn ap-btn--ghost order-detail__back" style={{ width: 'fit-content' }}>
+              <ArrowLeft size={16} style={{ marginRight: '6px' }} />
+              <span>Back to Orders</span>
+            </Link>
+            <Link to="/care" className="ap-btn ap-btn--ghost" style={{ width: 'fit-content' }}>
+              <Truck size={16} style={{ marginRight: '6px' }} />
+              <span>Delivery, Packing &amp; Handover</span>
+            </Link>
+          </div>
           <div className="order-detail__header-banner" style={{
             display: 'flex',
             justifyContent: 'space-between',

@@ -21,7 +21,7 @@ export function addGuest(product, variant, quantity) {
   const limit = Math.min(99, Number(variant.available_stock));
   if (!Number.isSafeInteger(next) || next < 1 || !(next <= limit)) throw new Error('Available quantity: ' + limit);
   saveBasket([...rows.filter(r => r.variant_id !== variant.variant_id), {
-    variant_id: variant.variant_id, product_id: product.product_id, name: product.product_name,
+    variant_id: variant.variant_id, product_id: product.product_id, name: product.product_name, hi: product.product_name_hi, mr: product.product_name_mr,
     pack: variant.size || variant.weight || variant.sku, price: Number(variant.selling_price),
     quantity: next, limit,
   }]);

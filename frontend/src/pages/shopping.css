@@ -1,0 +1,29 @@
+.shopping-page{width:min(820px,92%);margin:32px auto 80px;color:#173f35;overflow-wrap:anywhere}
+.shopping-page h1{font-size:clamp(28px,5vw,40px);margin:4px 0;letter-spacing:-.02em}
+.shopping-stack,.shopping-card{display:grid;gap:16px;min-width:0;grid-template-columns:minmax(0,1fr)}
+.shopping-card{border:1px solid #dae4d6;border-radius:18px;padding:20px;background:white;gap:10px}
+.shopping-card strong{font-size:18px}
+.shopping-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.shopping-page>.shopping-stack>.shopping-row:first-child{justify-content:space-between}
+.shopping-page button,.shopping-page input{padding:11px 16px;border:1px solid #d7e5d4;border-radius:13px;font:inherit;min-height:44px;min-width:0}
+.shopping-page input{flex:1 1 240px}
+.shopping-page button{cursor:pointer;background:#edf5e8;color:#173f35;font-weight:650}
+.shopping-page button.selected,.shopping-page button:hover:enabled{color:white;background:#173f35}
+.shopping-page button:disabled{opacity:.55;cursor:default}
+.shopping-alert{color:#9a4105;font-weight:600}
+.shopping-card .shopping-row button:last-child{margin-left:auto}
+
+.shopping-page.promo-area{margin:12px 0;width:100%;min-width:0}
+.promo-area .shopping-card{background:linear-gradient(115deg,#fffdf6,#edf5e7);border-color:#ccddc8}
+.promo-area .shopping-card strong{color:#184d36}
+.promo-area button{font-size:14px;padding:9px 12px;white-space:normal}
+.store-highlights>.promo-area .shopping-stack .shopping-stack{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));align-items:start}
+.store-highlights>.promo-area .shopping-stack .shopping-stack>strong{grid-column:1/-1}
+.promo-area:not(:has(button,input,strong)){display:none}
+
+.campaign-editor{padding:16px;background:#f6faf3;border-radius:16px;border:1px solid #c5dac0;color:#173f35;margin-bottom:18px}
+.campaign-editor summary{font-weight:700;cursor:pointer}
+.campaign-fields,.campaign-packs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:12px}
+.campaign-packs{max-height:52vh;overflow:auto;padding:4px}
+.campaign-packs .shopping-card{display:flex;flex-direction:column;padding:12px}
+.campaign-fields input{width:100%}

@@ -13,6 +13,7 @@ import { login } from '../../services/authService.js';
 import { ROUTES } from '../../constants/routes.js';
 import { validateEmail, validatePassword } from '../../utils/validators.js';
 import { extractErrorMessage } from '../../utils/extractErrorMessage.js';
+import { GoogleSignIn } from '../../components/GoogleSignIn.jsx';
 import './index.css';
 
 /**
@@ -31,6 +32,15 @@ export default function Login() {
     email: '',
     password: '',
   });
+  const [verification, setVerification] = useState(null);
+  function changeVerification(step) {
+    setVerification(step);
+    setPhoneMode(false);
+    setShowPassword(false);
+    setErrors({});
+    setBackendError(null);
+    setFormData({ email: step?.email || '', password: '' });
+  }
   const [phoneMode, setPhoneMode] = useState(false);
   const [errors, setErrors] = useState({});
   const [submitting, setSubmitting] = useState(false);
@@ -43,7 +53,7 @@ export default function Login() {
   }, [language]);
 
   // Redirect destination after successful login
-  const from = location.state?.from?.pathname || ROUTES.HOME;
+  const from = /^\/(?![/\\])/.test(verification?.from) ? verification.from : location.state?.from?.pathname || ROUTES.HOME;
 
   // If already authenticated, redirect
   if (isAuthenticated) {
@@ -98,6 +108,7 @@ export default function Login() {
       const data = await login({
         email: formData.email.trim(),
         password: formData.password,
+        googleLink: verification?.googleLink,
       });
 
       acceptSession(data);
@@ -117,6 +128,12 @@ export default function Login() {
             <h1 className="login-page__title">{t('signInTitle')}</h1>
             <p className="login-page__subtitle">{t('welcomeBack')}</p>
           </header>
+          {verification ? <section className="login-page__verification" aria-live="polite">
+            <strong>{t('googleConfirm')}</strong>
+            <p>{t('googleExplain')}</p>
+            <button type="button" className="login-page__link" disabled={submitting}
+              onClick={() => changeVerification(null)}>{t('googleCancel')}</button>
+          </section> : <GoogleSignIn from={from} disabled={submitting} onVerify={changeVerification} />}
 
           {backendError && (
             <div className="login-page__error-banner" role="alert">
@@ -124,10 +141,10 @@ export default function Login() {
             </div>
           )}
 
-          <button className="login-page__link" type="button" disabled={submitting} onClick={() => {setPhoneMode(!phoneMode); setBackendError(null);}}>
+          {(!verification || verification.phoneAvailable) && <button className="login-page__link" type="button" disabled={submitting} onClick={() => {setPhoneMode(!phoneMode); setBackendError(null);}}>
             {phoneMode ? t('otpPassword') : t('otpLogin')}
-          </button>
-          {phoneMode ? <PhoneSignIn onSession={acceptSession} /> : <form className="login-page__form" onSubmit={handleSubmit} noValidate>
+          </button>}
+          {phoneMode ? <PhoneSignIn googleLink={verification?.googleLink} onSession={acceptSession} /> : <form className="login-page__form" onSubmit={handleSubmit} noValidate>
             {/* Email field */}
             <InputField
               id="email"
@@ -136,6 +153,7 @@ export default function Login() {
               autoComplete="email"
               placeholder="you@example.com"
               value={formData.email}
+              readOnly={Boolean(verification)}
               onChange={handleInputChange}
               error={errors.email}
               required
@@ -179,18 +197,18 @@ export default function Login() {
               className="login-page__submit-btn"
               loading={submitting}
             >
-              {t('signInTitle')}
+              {t(verification ? 'googleConfirm' : 'signInTitle')}
             </Button>
           </form>}
 
-          <footer className="login-page__footer">
+          {!verification && <footer className="login-page__footer">
             <p className="login-page__footer-text">
               {t('noAccount')}{' '}
               <Link to={ROUTES.REGISTER} className="login-page__link">
                 {t('signUp')}
               </Link>
             </p>
-          </footer>
+          </footer>}
         </div>
       </div>
     </PageLayout>

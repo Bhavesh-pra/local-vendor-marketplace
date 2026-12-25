@@ -290,3 +290,9 @@
     min-height: 44px;
   }
 }
+
+.card-packs { display:flex; flex-wrap:wrap; gap:5px; margin-top:6px; }
+.card-packs button { padding:6px 9px; border:1px solid #c4d6cb; border-radius:9px; font:inherit; font-size:.84rem; min-height:38px; cursor:pointer; background:#f6faf6; color:#174f40; }
+.card-packs button[aria-pressed=true] { background:#174f40; color:white; border-color:#174f40; }
+.card-packs button:disabled { opacity:.5; cursor:default; }
+.card-unit { color:#50695f; font-variant-numeric:tabular-nums; }

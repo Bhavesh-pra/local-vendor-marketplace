@@ -1,29 +1,51 @@
 .price-box-container {
-  margin: 4px 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
+}
+
+.price-box-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 10px;
 }
 
 .price-selling {
-  font-size: 1.75rem;
-  font-weight: 800;
-  color: var(--text-main, #ffffff);
-  letter-spacing: -0.5px;
+  font-family: var(--font-family-mono);
+  font-size: 1.85rem;
+  font-weight: var(--font-weight-bold);
+  color: var(--color-brand-primary);
+  letter-spacing: -0.02em;
   line-height: 1.1;
+  font-variant-numeric: tabular-nums;
 }
 
 .price-mrp {
-  font-size: 0.88rem;
-  font-weight: 500;
-  color: var(--text-muted, #8a8d93);
+  font-family: var(--font-family-mono);
+  font-size: 0.95rem;
+  font-weight: var(--font-weight-regular);
+  color: var(--color-text-muted);
   text-decoration: line-through;
   line-height: 1.2;
+  font-variant-numeric: tabular-nums;
 }
 
 .price-discount {
-  font-size: 0.88rem;
-  font-weight: 700;
-  color: #10b981; /* Compact Emerald Green text */
+  font-family: var(--font-family-heading);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-bold);
+  color: var(--color-status-warning);
+  background: var(--color-brand-amber-bg);
+  padding: 3px 9px;
+  border-radius: var(--radius-full);
   line-height: 1.2;
+}
+
+.price-submeta {
+  margin: 0;
+  font-family: var(--font-family-mono);
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
 }

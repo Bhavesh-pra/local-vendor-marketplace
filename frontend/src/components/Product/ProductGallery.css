@@ -1,27 +1,48 @@
-/* ── ProductGallery — Adaptive Vertical/Horizontal Strips ── */
+/* ── ProductGallery — Warm Studio Frame ── */
 .product-gallery-container {
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: var(--space-3);
   width: 100%;
-  max-width: 550px;
   margin-inline: auto;
+}
+
+.gallery-empty-state {
+  aspect-ratio: 1 / 1;
+  width: 100%;
+  max-height: 480px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  background: var(--color-surface-raised);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-xl);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.gallery-empty-icon {
+  color: var(--color-brand-secondary);
+  opacity: 0.7;
 }
 
 /* Badge Overlay */
 .product-gallery-badge {
   position: absolute;
-  top: 12px;
-  left: 12px;
-  z-index: 5;
-  font-size: 0.64rem;
-  font-weight: 800;
-  letter-spacing: 0.5px;
-  color: #fff;
-  background: linear-gradient(135deg, #f59e0b, #d97706);
-  padding: 3px 9px;
-  border-radius: 4px;
+  top: var(--space-5);
+  left: var(--space-5);
+  z-index: 3;
+  font-family: var(--font-family-heading);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-bold);
+  letter-spacing: 0.02em;
+  color: var(--color-text-inverted);
+  background: var(--color-brand-amber);
+  padding: 4px 10px;
+  border-radius: var(--radius-full);
 }
 
 /* Main Viewer */
@@ -29,28 +50,42 @@
   position: relative;
   width: 100%;
   aspect-ratio: 1 / 1;
-  background: #0f1015;
-  border: 1px solid var(--border-color, #2d3139);
-  border-radius: 16px; /* rounding from Image 1 */
+  max-height: 520px;
+  background: var(--color-surface-raised);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-xl);
   overflow: hidden;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 24px; /* padding from Image 1 */
+  padding: var(--space-3);
 }
 
 .gallery-image-wrapper {
+  position: relative;
   width: 100%;
   height: 100%;
-  padding: 0;
+  padding: var(--space-4);
   border: 0;
-  background: transparent;
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-base);
   font: inherit;
   text-align: inherit;
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: zoom-in;
+  overflow: hidden;
+  transition: background-color var(--duration-normal) var(--easing-out);
+}
+
+.gallery-image-wrapper:focus-visible {
+  outline: 2px solid var(--color-brand-primary);
+  outline-offset: 2px;
+}
+
+.gallery-image-wrapper:hover .gallery-main-img {
+  transform: scale(1.025);
 }
 
 .gallery-main-img {
@@ -58,37 +93,61 @@
   max-height: 100%;
   width: auto;
   height: auto;
-  object-fit: contain; /* exact requirement from Image 1 & 2 */
+  object-fit: contain;
+  border-radius: var(--radius-md);
+  transition: transform 280ms var(--easing-out);
+}
+
+.gallery-video-wrapper {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-surface-base);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+
+.gallery-video-player {
+  max-width: 100%;
+  max-height: 100%;
+  border-radius: var(--radius-md);
 }
 
 /* Thumbnails list */
 .gallery-thumbnails-strip {
   display: flex;
-  gap: var(--space-3);
+  gap: var(--space-2);
   overflow-x: auto;
   overflow-y: hidden;
-  padding-block: var(--space-1);
+  padding: 2px;
 }
 
 .gallery-thumb-btn {
-  width: 80px;
-  height: 80px;
-  padding: 4px;
-  border: 2px solid var(--border-color, #2d3139);
-  background: var(--bg-card, #1e2028);
-  border-radius: 8px;
+  width: 72px;
+  height: 72px;
+  padding: 6px;
+  border: 1.5px solid var(--color-border-subtle);
+  background: var(--color-surface-raised);
+  border-radius: var(--radius-lg);
   cursor: pointer;
   overflow: hidden;
   flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: border-color 120ms ease;
+  transition: border-color var(--duration-fast) var(--easing-out),
+    background-color var(--duration-fast) var(--easing-out);
 }
 
-.gallery-thumb-btn:hover,
+.gallery-thumb-btn:hover {
+  border-color: var(--color-border-strong);
+}
+
 .gallery-thumb-btn.active {
-  border-color: var(--color-brand-primary); /* active highlight */
+  border-color: var(--color-brand-primary);
+  background: var(--color-brand-primary-muted);
 }
 
 .gallery-thumb-img {
@@ -97,6 +156,18 @@
   width: auto;
   height: auto;
   object-fit: contain;
+  border-radius: var(--radius-sm);
+}
+
+.gallery-thumb-video-placeholder {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-surface-elevated);
+  border-radius: var(--radius-sm);
+  color: var(--color-brand-primary);
 }
 
 /* Navigation arrows */
@@ -104,42 +175,54 @@
   position: absolute;
   top: 50%;
   transform: translateY(-50%);
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  background: rgba(0, 0, 0, 0.6);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  color: #fff;
-  font-size: 1.5rem;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-full);
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid var(--color-border-subtle);
+  color: var(--color-text-heading);
+  box-shadow: var(--shadow-sm);
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
   z-index: 2;
-  transition: background 120ms ease;
+  transition: background-color var(--duration-fast) var(--easing-out),
+    border-color var(--duration-fast) var(--easing-out),
+    opacity var(--duration-fast) var(--easing-out);
 }
 
 .gallery-nav-btn:hover:not(:disabled) {
-  background: rgba(0, 0, 0, 0.8);
+  background: var(--color-surface-raised);
+  border-color: var(--color-border-strong);
+  color: var(--color-brand-primary);
 }
 
 .gallery-nav-btn:disabled {
-  opacity: 0.25;
+  opacity: 0.35;
   cursor: not-allowed;
 }
 
-.gallery-nav-btn--prev { left: 12px; }
-.gallery-nav-btn--next { right: 12px; }
+.gallery-nav-btn--prev { left: var(--space-5); }
+.gallery-nav-btn--next { right: var(--space-5); }
 
+/* Zoom hint pill */
 .gallery-zoom-hint {
   position: absolute;
-  bottom: 12px;
-  right: 12px;
-  font-size: 0.68rem;
-  color: var(--color-text-muted);
-  background: rgba(0, 0, 0, 0.55);
-  padding: 2px 8px;
-  border-radius: 4px;
+  bottom: var(--space-3);
+  right: var(--space-3);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--font-family-heading);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-brand-primary);
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid var(--color-border-subtle);
+  padding: 5px 10px;
+  border-radius: var(--radius-full);
+  backdrop-filter: blur(6px);
   pointer-events: none;
 }
 
@@ -148,23 +231,23 @@
   .product-gallery-container {
     flex-direction: row-reverse;
     align-items: flex-start;
-    gap: 16px;
+    gap: var(--space-3);
   }
 
   .gallery-thumbnails-strip {
     flex-direction: column;
     overflow-y: auto;
     overflow-x: hidden;
-    max-height: 400px;
+    max-height: 520px;
     width: auto;
-    padding-inline-end: 4px;
+    padding: 2px 4px 2px 2px;
   }
 
   .gallery-main-viewer {
     flex: 1;
+    min-width: 0;
   }
 
-  /* Custom scrollbar for vertical thumbs */
   .gallery-thumbnails-strip::-webkit-scrollbar {
     width: 4px;
   }
@@ -180,8 +263,11 @@
 /* Mobile constraints */
 @media (max-width: 767px) {
   .gallery-main-viewer {
-    max-height: 320px;
-    padding: 12px;
+    max-height: 340px;
+    padding: var(--space-2);
+  }
+  .gallery-image-wrapper {
+    padding: var(--space-3);
   }
   .gallery-thumb-btn {
     width: 64px;
@@ -190,7 +276,11 @@
   .gallery-nav-btn {
     width: 44px;
     height: 44px;
-    border: 4px solid transparent;
-    background-clip: padding-box;
+  }
+  .gallery-nav-btn--prev { left: var(--space-3); }
+  .gallery-nav-btn--next { right: var(--space-3); }
+  .product-gallery-badge {
+    top: var(--space-4);
+    left: var(--space-4);
   }
 }

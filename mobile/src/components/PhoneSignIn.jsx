@@ -4,7 +4,7 @@ import { api, getError } from '../api';
 import { ActionButton, Field, Notice } from './UI';
 import { useLanguage } from '../LanguageContext';
 
-export function PhoneSignIn({ linking = false, onSession }) {
+export function PhoneSignIn({ linking = false, onSession, googleLink }) {
   const { text } = useLanguage();
   const [phone, setPhone] = useState('');
   const [code, setCode] = useState('');
@@ -22,7 +22,7 @@ export function PhoneSignIn({ linking = false, onSession }) {
         setChallenge(data.challengeId);
         setMessage(text('पात्र क्रमांकावर कोड येईल. ३० सेकंदांनंतर पुन्हा विनंती करा.', 'If eligible, your number will receive a code. Request another after 30 seconds.'));
       } else {
-        const { data } = await api.post(base + '/verify', { challengeId: challenge, code });
+        const { data } = await api.post(base + '/verify', { challengeId: challenge, code, googleLink });
         if (linking) {
           setMessage(text('मोबाइल क्रमांक सत्यापित झाला.', 'Mobile number verified for sign-in.'));
           setChallenge('');

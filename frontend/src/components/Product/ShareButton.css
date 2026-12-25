@@ -1,72 +1,99 @@
 .share-button-wrapper {
   position: relative;
-  display: inline-block;
+  display: inline-flex;
+  flex-shrink: 0;
 }
 
 .share-btn {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  justify-content: center;
+  gap: 6px;
+  min-width: 44px;
   min-height: 44px;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid var(--border-color, #2d3139);
-  color: var(--text-main, #ffffff);
-  padding: 8px 16px;
-  font-size: 0.85rem;
-  font-weight: 600;
-  border-radius: 6px;
+  background: var(--color-surface-raised);
+  border: 1px solid var(--color-border-subtle);
+  color: var(--color-text-muted);
+  padding: 0 14px;
+  font-family: var(--font-family-heading);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  border-radius: var(--radius-full);
   cursor: pointer;
+  white-space: nowrap;
   transition:
-    background-color 0.2s ease,
-    border-color 0.2s ease;
+    background-color var(--duration-fast) var(--easing-out),
+    border-color var(--duration-fast) var(--easing-out),
+    color var(--duration-fast) var(--easing-out);
 }
 
 .share-btn:hover {
-  background: rgba(168, 85, 247, 0.1);
-  border-color: var(--accent-color, #a855f7);
+  background: var(--color-brand-primary-muted);
+  border-color: var(--color-border-strong);
+  color: var(--color-brand-primary);
 }
 
-.share-icon {
-  font-size: 0.95rem;
+.share-btn:focus-visible {
+  outline: 2px solid var(--color-brand-primary);
+  outline-offset: 2px;
+}
+
+.share-btn--copied {
+  background: var(--color-brand-primary-muted);
+  border-color: var(--color-brand-primary);
+  color: var(--color-brand-primary);
 }
 
 .share-tooltip {
   position: absolute;
-  bottom: 125%;
-  left: 50%;
-  transform: translateX(-50%);
-  background: var(--accent-color, #a855f7);
-  color: #ffffff;
-  padding: 4px 10px;
-  font-size: 0.72rem;
-  font-weight: 600;
-  border-radius: 4px;
+  bottom: calc(100% + 8px);
+  right: 0;
+  left: auto;
+  transform: none;
+  background: var(--color-brand-primary);
+  color: var(--color-text-inverted);
+  padding: 6px 10px;
+  font-family: var(--font-family-heading);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  border-radius: var(--radius-md);
   white-space: nowrap;
   pointer-events: none;
-  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
-  animation: tooltipFade 0.2s ease forwards;
+  box-shadow: var(--shadow-md);
+  z-index: var(--z-dropdown);
+  animation: tooltipFade 180ms var(--easing-out) forwards;
 }
 
 .share-tooltip--error {
-  background: #b42318;
+  background: var(--color-status-error);
 }
 
 .share-tooltip::after {
   content: '';
   position: absolute;
   top: 100%;
-  left: 50%;
-  transform: translateX(-50%);
+  right: 16px;
   border-width: 5px;
   border-style: solid;
-  border-color: var(--accent-color, #a855f7) transparent transparent transparent;
+  border-color: var(--color-brand-primary) transparent transparent transparent;
 }
 
 .share-tooltip--error::after {
-  border-top-color: #b42318;
+  border-top-color: var(--color-status-error);
 }
 
 @keyframes tooltipFade {
-  from { opacity: 0; transform: translate(-50%, 4px); }
-  to { opacity: 1; transform: translate(-50%, 0); }
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (max-width: 479px) {
+  .share-btn {
+    padding: 0;
+    width: 44px;
+  }
+
+  .share-text {
+    display: none;
+  }
 }

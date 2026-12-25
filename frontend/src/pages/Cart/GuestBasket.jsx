@@ -88,7 +88,7 @@ export function GuestBasket({ signedIn }) {
     <h1>{label('Guest basket','पाहुण्यांची टोपली','गेस्ट कार्ट')}</h1>
     {receipt && <h2 role="status">{label('Order confirmed','ऑर्डर स्वीकारली','ऑर्डर स्वीकार हुआ')} · {receipt} {method==='pickup' && pickup && ` · ${pickup.pickup_date} ${pickup.pickup_time} IST`}</h2>}
     {rows.map(r => <div key={r.variant_id} style={{display:'flex',flexWrap:'wrap',gap:12,alignItems:'center',paddingBlock:18,borderBottom:'1px solid #d6d6d6'}}>
-      <Link style={{flex:'1 1 180px'}} to={productPath(r.product_id)}>{r.name} · {String(r.pack || '')}</Link>
+      <Link style={{flex:'1 1 180px'}} to={productPath(r.product_id)}>{r[language] || r.name} · {String(r.pack || '')}</Link>
       <button className="qty-step-btn" disabled={busy} aria-label={'− '+r.name} onClick={()=>change(r.variant_id,-1)}>−</button>
       <span>{r.quantity}</span>
       <button className="qty-step-btn" disabled={busy || r.quantity >= r.limit} aria-label={'+ '+r.name} onClick={()=>change(r.variant_id,1)}>+</button>
@@ -96,11 +96,12 @@ export function GuestBasket({ signedIn }) {
     </div>)}
     {!receipt && <p style={{marginBlock:20}}>{label('Estimated total','अंदाजे एकूण','अनुमानित कुल')} · ₹{rows.reduce((n,r)=>n+r.quantity*r.price,0).toFixed(2)}</p>}
     {!signedIn && !!rows.length && <form onSubmit={submit} style={{display:'grid',gap:12,maxWidth:440,marginBottom:24}}>
+      <Link className="variant-pill active" to={ROUTES.LOGIN} state={{from:{pathname:ROUTES.CART}}}>{label('Sign in to use a coupon','कूपनसाठी प्रवेश करा','कूपन के लिए साइन इन करें')}</Link>
       <h2>{label('Guest checkout · Pay cash','खाते न उघडता ऑर्डर करा · रोख पैसे द्या','बिना खाते के ऑर्डर करें · नकद भुगतान करें')}</h2>
       <label>{label('Fulfilment','डिलिव्हरी पर्याय','डिलीवरी विकल्प')}<select value={method} onChange={e=>setMethod(e.target.value)} style={{display:'block',width:'100%',padding:12}}><option value="pickup">{label('Store pickup','दुकानातून घ्या','दुकान से लें')}</option>{options.delivery_enabled&&<option value="delivery">{label('Home delivery','घरपोच','घर पर डिलीवरी')}</option>}</select></label>
       {method==='pickup'&&<PickupSelect slots={options.pickups} value={pickup} onChange={setPickup} disabled={busy}/>}
       {method==='delivery'&&<>
-        <label>{label('Village','गाव','गाँव')}<select required value={areaId} onChange={e=>setAreaId(e.target.value)} style={{display:'block',width:'100%',padding:12}}><option value="">Choose village</option>{options.areas?.map(area=><option key={area.delivery_area_id} value={area.delivery_area_id}>{area.village_name} · {area.pincode}{area.fixed_fee!=null&&` · ₹${Number(area.fixed_fee)}`}{area.free_above!=null&&` · ${t('freeDeliveryFrom')} ₹${Number(area.free_above)}`}</option>)}</select></label>
+        <label>{label('Village','गाव','गाँव')}<select required value={areaId} onChange={e=>setAreaId(e.target.value)} style={{display:'block',width:'100%',padding:12}}><option value="">Choose village</option>{options.areas?.map(area=><option key={area.delivery_area_id} value={area.delivery_area_id}>{area.village_name} · {area.pincode}{Number(area.minimum)>0?' · '+label('Minimum','किमान','न्यूनतम')+' ₹'+area.minimum:''}{area.fixed_fee!=null&&` · ₹${Number(area.fixed_fee)}`}{area.free_above!=null&&` · ${t('freeDeliveryFrom')} ₹${Number(area.free_above)}`}</option>)}</select></label>
         <label>{label('Delivery slot','डिलिव्हरी वेळ','डिलीवरी समय')}<select required value={runKey} onChange={e=>setRunKey(e.target.value)} style={{display:'block',width:'100%',padding:12}}><option value="">Choose slot</option>{options.runs?.filter(run=>run.available).map(run=><option key={run.delivery_run_id+'|'+run.date} value={run.delivery_run_id+'|'+run.date}>{run.date} · {run.time}</option>)}</select></label>
         <label>{label('Landmark','ओळखण्याची खूण','पहचान की जगह')}<input name="landmark" maxLength={200} style={{display:'block',width:'100%',padding:12}}/></label>
       </>}

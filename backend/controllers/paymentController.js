@@ -1024,6 +1024,21 @@ const createPaymentController = (database, integrations = {}) => {
 
         await database.run('BEGIN TRANSACTION');
         try {
+          const hasCare = database.isPostgres
+            ? (await database.get("SELECT to_regclass('public.care_tasks') AS name"))?.name
+            : null;
+          if (hasCare) {
+            const careTask = await database.get(
+              'SELECT 1 FROM care_tasks WHERE order_id = ? AND (proposal IS NOT NULL OR driver IS NOT NULL)',
+              [order_id]
+            );
+            if (careTask) {
+              await database.run('ROLLBACK');
+              return res.status(409).json({
+                message: 'Use the Delivery & Orders workflow (/care) to collect payment for this order.'
+              });
+            }
+          }
           const claimed = await database.run(
             `UPDATE orders SET payment_status = 'paid', updated_at=CURRENT_TIMESTAMP
              WHERE order_id=? AND payment_method='COD' AND payment_status IN ('pending','failed')

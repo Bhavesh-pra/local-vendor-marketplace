@@ -1,4 +1,5 @@
 const { randomUUID } = require('node:crypto');
+const { completeGoogleLink, linkFailed } = require('./googleController');
 const sms = require('../services/phoneVerification');
 
 function normalizePhone(value) {
@@ -63,6 +64,7 @@ function phoneHandlers(db, issueSession, provider = sms) {
         const user = await db.get(`SELECT user_id,username,email,role,session_version FROM users
           WHERE user_id=? AND verified_phone_e164=? AND role='customer' AND status='active'`, [claimed.user_id,challenge.phone]);
         if (!user) return invalid();
+        if (!await completeGoogleLink(db, req.body.googleLink, user)) return linkFailed(res);
         return res.json(await issueSession(req,user));
       } catch (error) {
         if (error.code === '23505') return res.status(409).json({error:'This number is already linked to an account.'});

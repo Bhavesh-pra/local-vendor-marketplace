@@ -28,6 +28,7 @@ const payments = {
 const money = value => '₹' + Number(value).toLocaleString('en-IN', { maximumFractionDigits: 2 });
 
 function OrderCard({ order }) {
+  const navigation=useRouter();
   const { text, language } = useLanguage();
   const [open, setOpen] = useState(false);
   const [details, setDetails] = useState(null);
@@ -52,7 +53,7 @@ function OrderCard({ order }) {
   const pickup = current.fulfillment_method === 'pickup';
   const method = current.payment_mode === 'udhari' ? text('उधारी', 'Udhari') : current.payment_method;
   const status = key => labels[key] ? text(...labels[key]) : key;
-  const date = value => new Date(value).toLocaleString(language === 'mr' ? 'mr-IN' : 'en-IN');
+  const date = value => new Date(value).toLocaleString(language+'-IN');
   return <View style={[common.card, styles.stack]}>
     <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)} style={styles.stack}>
       <View style={styles.row}>
@@ -67,13 +68,14 @@ function OrderCard({ order }) {
       <Text style={common.body}>{method} · {payments[current.payment_status] ? text(...payments[current.payment_status]) : current.payment_status}</Text>
       <Text style={common.muted}>{order.item_count} {text('वस्तू', 'items')} · {open ? text('तपशील लपवा', 'Hide details') : text('तपशील पहा', 'View details')}</Text>
     </Pressable>
+    {order.status==='completed'&&<Pressable accessibilityRole="button" style={{paddingVertical:12}} onPress={()=>navigation.push({pathname:'/shopping',params:{order:id}})}><Text style={styles.name}>{text('पुन्हा खरेदी','Buy again','फिर से खरीदें')}  ›</Text></Pressable>}
     {open && (error ? <RetryState message={error} onRetry={() => setRetry(n => n + 1)}/> : !details ?
       <Text style={common.muted}>{text('लोड होत आहे…', 'Loading…')}</Text> :
       <View style={styles.section}>
         {pickup ? <PickupDetails order={details} reload={()=>setRetry(n=>n+1)}/> :
           details.delivery_run_time && <Text style={common.body}>{details.delivery_run_date} · {details.delivery_run_time} IST</Text>}
         {details.items.map(item => <View style={styles.row} key={item.order_item_id}>
-          <Text style={styles.item}>{language === 'mr' && item.product_name_mr || item.product_name} {[item.size, item.color].filter(Boolean).join(' · ')}{ '\n' }{item.quantity} × {money(item.unit_price)}</Text>
+          <Text style={styles.item}>{language === 'hi' && item.product_name_hi || language === 'mr' && item.product_name_mr || item.product_name} {[item.size, item.color].filter(Boolean).join(' · ')}{ '\n' }{item.quantity} × {money(item.unit_price)}</Text>
           <Text style={common.body}>{money(item.line_total)}</Text>
         </View>)}
         {Number(details.discount_amount) > 0 && <Text>{text('सवलत', 'Discount')} −{money(details.discount_amount)}</Text>}
@@ -124,7 +126,7 @@ export default function Orders() {
   }, [refresh]));
   return <SafeAreaView edges={['top']} style={common.screen}><FlatList style={common.screen} contentContainerStyle={styles.content} data={orders}
     refreshing={loading} onRefresh={reload} keyExtractor={order => String(order.order_id)}
-    ListHeaderComponent={<PageTitle title={text('माझ्या ऑर्डर्स', 'My orders')} subtitle={text('ताजी स्थिती पाहण्यासाठी खाली ओढा', 'Pull down to refresh')}/>}
+    ListHeaderComponent={<View style={{gap:10}}><PageTitle title={text('माझ्या ऑर्डर्स', 'My orders')} subtitle={text('ताजी स्थिती पाहण्यासाठी खाली ओढा', 'Pull down to refresh','रीफ्रेश करने के लिए नीचे खींचें')}/><ActionButton title={text('वितरण व मदत','Deliveries & help','डिलीवरी और मदद')} onPress={()=>router.push('/care')}/></View>}
     renderItem={({ item }) => <OrderCard order={item}/>}
     ListEmptyComponent={loading ? null : error ? <RetryState message={error} onRetry={reload}/> :
       guest ? <ActionButton title={text('प्रवेश करा', 'Sign in to view orders')} onPress={() => router.push('/login')}/> :

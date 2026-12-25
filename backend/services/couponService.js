@@ -24,7 +24,7 @@ const calculateShippingFee = (subtotal, cartItems) => {
 };
 
 const validateCouponAndCalculateDiscount = async (database, userId, cartId, couponCode, shippingFeeOverride = null) => {
-  const normalizedCode = couponCode?.trim();
+  const normalizedCode = typeof couponCode==='string'?couponCode.trim():'';
   if (!normalizedCode) {
     return { valid: false, message: 'Coupon code is required.' };
   }
@@ -58,8 +58,8 @@ const validateCouponAndCalculateDiscount = async (database, userId, cartId, coup
 
   if (coupon.expiration_date) {
     const now = new Date();
-    const expiry = new Date(`${coupon.expiration_date}T23:59:59.999`);
-    if (now > expiry) {
+    const expiry = new Date(`${String(coupon.expiration_date).slice(0,10)}T23:59:59.999+05:30`);
+    if (!Number.isFinite(expiry.getTime()) || now > expiry) {
       return { valid: false, message: 'This coupon has expired.' };
     }
   }
@@ -144,7 +144,23 @@ const validateCouponAndCalculateDiscount = async (database, userId, cartId, coup
     : calculateShippingFee(subtotal, cartItems);
 
   let discount = 0;
-  if (coupon.coupon_type === 'fixed') {
+  let profit,net;
+  if(coupon.club_owner!=null){
+    if(!await require('./club').validateReward(database,userId,coupon,cartItems,subtotal))return {valid:false,message:'Check your points, prices, minimum spend and discount limit.'};
+    discount=Number(coupon.discount_value);
+  } else if (coupon.promotion) {
+    if(!await require('./club').eligible(database,userId,coupon.promotion.segment))return {valid:false,message:'This offer is not available for this account.'};
+
+    const { catalog, quote, cents } = require('./deals');
+    const rows=(await catalog(database)).map(p=>{
+      const line=cartItems.find(item=>item.variant_id===p.id);
+      return {...p,quantity:line&&cents(line.unit_price)===cents(p.price)?Number(line.quantity):0};
+    });
+    const deal=quote(coupon.promotion,rows);
+    if(!deal)return {valid:false,message:'Check required packs, stock, current price and offer dates.'};
+    discount=deal.discount;
+    profit=deal.profit;net=deal.net;
+  } else if (coupon.coupon_type === 'fixed') {
     discount = Math.min(coupon.discount_value, qualifyingSubtotal);
   } else if (coupon.coupon_type === 'percentage') {
     discount = (coupon.discount_value / 100) * qualifyingSubtotal;
@@ -157,6 +173,8 @@ const validateCouponAndCalculateDiscount = async (database, userId, cartId, coup
 
   discount = Math.round(discount * 100) / 100;
 
+  if(!Number.isFinite(discount)||discount<0||discount>(coupon.coupon_type==='free_shipping'?shipping:qualifyingSubtotal)+0.001)
+    return {valid:false,message:'Invalid discount.'};
   let finalTotal = subtotal + shipping - discount;
   if (finalTotal < 0) {
     finalTotal = 0;
@@ -170,7 +188,8 @@ const validateCouponAndCalculateDiscount = async (database, userId, cartId, coup
     discount_amount: discount,
     shipping_fee: shipping,
     final_total: finalTotal,
-    coupon,
+    profit,net,
+    coupon: coupon.promotion || coupon.club_owner ? undefined : coupon,
     message: 'Coupon applied successfully!',
   };
 };

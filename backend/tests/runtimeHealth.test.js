@@ -7,7 +7,7 @@ const { REQUIRED_RUNTIME_TABLES, REQUIRED_POSTGRES_COLUMNS } = require('../requi
 
 const readyDb = {
   isPostgres: true,
-  get: async sql => sql.includes('SELECT 1') ? { ok: 1 } : { id: '012_pickup_schedule' },
+  get: async sql => sql.includes('SELECT 1') ? { ok: 1 } : { id: '014_google_linking' },
   all: async sql => sql.includes('information_schema.tables')
     ? REQUIRED_RUNTIME_TABLES.map(name => ({ name }))
     : Object.entries(REQUIRED_POSTGRES_COLUMNS).flatMap(([table_name, columns]) => columns.map(column_name => ({ table_name, column_name }))),

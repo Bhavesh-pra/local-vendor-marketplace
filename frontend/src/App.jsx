@@ -1,3 +1,6 @@
+import AndroidUpdate from './pages/AndroidUpdate.jsx';
+import Policy from './pages/Policy.jsx';
+import { pages } from './policies.json';
 import { useAuth } from './hooks/useAuth.js';
 import { lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
@@ -19,6 +22,10 @@ import Home from './pages/Home/index.jsx';
 // ─── Lazy page modules — MUST be defined at module scope, never inside render ─
 // Defining them here ensures React reuses the same lazy component across renders.
 const LazyProductDetails = lazy(() => import('./pages/ProductDetails/index.jsx'));
+const LazyOwner = lazy(() => import('./pages/OwnerPage.jsx'));
+const LazyCare=lazy(()=>import('./pages/CarePage.jsx'));
+const LazyClub=lazy(()=>import('./pages/ClubPage.jsx'));
+const LazyShopping = lazy(() => import('./pages/ShoppingPage.jsx'));
 const LazyLogin          = lazy(() => import('./pages/Login/index.jsx'));
 const LazyRegister       = lazy(() => import('./pages/Register/index.jsx'));
 const LazyCart           = lazy(() => import('./pages/Cart/index.jsx'));
@@ -95,6 +102,9 @@ function AppRoutes() {
       {/* Public routes */}
       <Route path={ROUTES.HOME}            element={<Home />} />
       <Route path="/products"              element={<Home />} />
+      {Object.keys(pages).map(slug => <Route key={slug} path={'/'+slug} element={<Policy slug={slug} />} />)}
+      <Route path="/android-update" element={<AndroidUpdate />} />
+      <Route path="/search" element={<Home />} />
       <Route path="/categories/:categorySlug" element={<Home />} />
       <Route path={ROUTES.PRODUCT_DETAILS} element={<LazyRoute element={LazyProductDetails} />} />
       <Route path={ROUTES.LOGIN}           element={<LazyRoute element={LazyLogin} />} />
@@ -108,6 +118,9 @@ function AppRoutes() {
 
       {/* Customer-protected routes */}
       <Route element={<ProtectedRoute />}>
+        <Route path="/care" element={<LazyRoute element={LazyCare} />} />
+        <Route path="/club" element={<LazyRoute element={LazyClub} />} />
+        <Route path="/shopping" element={<LazyRoute element={LazyShopping} />} />
         <Route path={ROUTES.ORDERS}   element={<LazyRoute element={LazyOrders} />} />
         <Route path={ROUTES.ORDER_DETAILS} element={<LazyRoute element={LazyOrderDetail} />} />
         <Route path={ROUTES.PROFILE}  element={<LazyRoute element={LazyProfile} />} />
@@ -137,6 +150,7 @@ function AppRoutes() {
 
       {/* Admin-only dashboard routes */}
       <Route element={<ProtectedRoute allowedRoles={['admin']} />}>
+        <Route path="/owner" element={<LazyRoute element={LazyOwner} />} />
         <Route element={<LazyRoute element={LazyAdminLayout} />}>
           <Route path={ROUTES.ADMIN}                 element={<LazyRoute element={LazyAdminDashboard} />} />
           <Route path={ROUTES.ADMIN_ANALYTICS}       element={<LazyRoute element={LazyAdminAnalytics} />} />

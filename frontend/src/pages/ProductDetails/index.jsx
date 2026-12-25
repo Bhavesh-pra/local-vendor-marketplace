@@ -1,6 +1,8 @@
+import clubApi from '../../lib/axios';
 import { addGuest } from '../../lib/guestBasket.js';
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useLocation } from 'react-router-dom';
+import { Info } from 'lucide-react';
 import { PageLayout } from '../../components/layout/PageLayout/index.jsx';
 import { ReviewsSection } from './components/ReviewsSection/index.jsx';
 import { ReviewForm } from './components/ReviewForm/index.jsx';
@@ -24,6 +26,7 @@ import Breadcrumbs from '../../components/Product/Breadcrumbs.jsx';
 import HighlightsSection from '../../components/Product/HighlightsSection.jsx';
 import RatingSummary from '../../components/Product/RatingSummary.jsx';
 import { optionName } from '../../lib/optionName.js';
+import { unitPrice } from '../../packs.mjs';
 import VariantSelector from '../../components/Product/VariantSelector.jsx';
 import BuyBox from '../../components/Product/BuyBox.jsx';
 import TrustBadges from '../../components/Product/TrustBadges.jsx';
@@ -39,6 +42,7 @@ import './index.css';
  * ProductDetails Page — displays the product details, reviews, and related products recommendations.
  */
 export default function ProductDetails() {
+  const packId = useLocation().state?.packId;
   const { productId: segment } = useParams();
   const productId = productIdFrom(segment);
   const navigate = useNavigate();
@@ -58,6 +62,8 @@ export default function ProductDetails() {
   const [reviewsLoading, setReviewsLoading] = useState(true);
   const [reviewsError, setReviewsError] = useState('');
   const fetchRequestRef = useRef(0);
+  const buyBoxRef = useRef(null);
+  const [showStickyBar, setShowStickyBar] = useState(false);
   const [error, setError] = useState(null);
   const [isAdding, setIsAdding] = useState(false);
 
@@ -97,7 +103,7 @@ export default function ProductDetails() {
       // Auto-select first/default variant parameters
       const variants = productData.variants || [];
       const available = variants.filter(v => v.status === 'active' && Number(v.available_stock) > 0);
-      setSelectedId((available.find(v => Number(v.is_default) === 1) || available[0] || variants[0])?.variant_id);
+      setSelectedId((available.find(v=>v.variant_id===packId) || available.find(v => Number(v.is_default) === 1) || available[0] || variants[0])?.variant_id);
       setQuantity(1);
     } catch (err) {
       if (requestId === fetchRequestRef.current) {
@@ -123,7 +129,7 @@ export default function ProductDetails() {
       setReviewsTotalCount(Number.isFinite(Number(reviewsResponse.total_count)) ? Number(reviewsResponse.total_count) : reviewsResponse.reviews.length);
     }
     setReviewsLoading(false);
-  }, [productId, t]);
+  }, [productId, t, packId]);
 
   useEffect(() => {
     fetchData();
@@ -207,7 +213,25 @@ export default function ProductDetails() {
   }, []);
 
   // Get active selected variant
+  useEffect(()=>{if(isAuthenticated&&selectedId)clubApi.post('/club/view',{id:selectedId}).catch(()=>{})},[isAuthenticated,selectedId]);
   const activeVariant = product?.variants?.find(v => v.variant_id === selectedId);
+
+  // Show mobile sticky purchase bar only after the inline BuyBox scrolls out of view
+  useEffect(() => {
+    const node = buyBoxRef.current;
+    if (!node || typeof IntersectionObserver === 'undefined') {
+      setShowStickyBar(false);
+      return undefined;
+    }
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        setShowStickyBar(!entry.isIntersecting && entry.boundingClientRect.bottom < 0);
+      },
+      { threshold: 0 }
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [product, selectedId]);
 
   // Add to cart handler
   const handleAddToCart = useCallback(async (qty) => {
@@ -309,13 +333,24 @@ export default function ProductDetails() {
     );
   }
 
+  const testListing = /illustrative/i.test(product.description || product.short_description);
+  const testNote = {en:'Test listing. Prices and stock are illustrative.',mr:'चाचणीसाठी किंमत व साठा दाखवला आहे.',hi:'कीमत और स्टॉक परीक्षण के लिए हैं।'}[language];
   const purchaseDisabled = !activeVariant || activeVariant.status !== 'active' || String(product.sku || '').startsWith('DEMO-GROCERY-');
-  const primaryName = language === 'mr' && product.product_name_mr ? product.product_name_mr : product.product_name;
+  const primaryName = language === 'hi' && product.product_name_hi ? product.product_name_hi : language === 'mr' && product.product_name_mr ? product.product_name_mr : product.product_name;
   const secondaryName = product.product_name_mr && product.product_name_mr !== product.product_name
-    ? (language === 'mr' ? product.product_name : product.product_name_mr)
+    ? (language !== 'en' ? product.product_name : product.product_name_mr)
     : '';
   const canReview = isAuthenticated && role === 'customer' && !purchaseDisabled;
   const selectedVariantDesc = activeVariant ? optionName(activeVariant) : '';
+  const activePackLabel = activeVariant?.size || [product.pack_size, product.pack_unit].filter(Boolean).join(' ');
+  const activePrice = activeVariant ? activeVariant.selling_price : product.selling_price;
+  const activeUnitPrice = unitPrice(activePackLabel, activePrice);
+  const showAdminStock = isAuthenticated && (role === 'admin' || role === 'supplier') && activeVariant;
+  const stockLevelClass = activeVariant?.available_stock === 0
+    ? 'product-details__admin-stock-val--error'
+    : activeVariant?.available_stock <= activeVariant?.reorder_level
+      ? 'product-details__admin-stock-val--warning'
+      : 'product-details__admin-stock-val--success';
 
   return (
     <PageLayout>
@@ -327,37 +362,39 @@ export default function ProductDetails() {
         <div className="product-details-grid">
           {/* Left Column: Gallery Section */}
           <div className="product-details-col-left">
-            <ProductGallery media={product.media} badge={product.badge} productName={primaryName} />
+            <ProductGallery key={product.product_id} media={product.media} badge={product.badge} productName={primaryName} />
           </div>
 
           {/* Right Column: Information & Buy Box */}
           <div className="product-details-col-right">
             <div className="product-meta-header">
-              {product.brand && <span className="product-brand-tag">{product.brand}</span>}
-              <h1 className="product-title-text">
-                <span>{primaryName}</span>
-                {secondaryName && <span className="product-title-text__secondary">{secondaryName}</span>}
-              </h1>
-              {(product.pack_size || product.pack_unit) && (
-                <p className="product-pack-size">
-                  {t('packSize').replace('{size}', activeVariant?.size || [product.pack_size, product.pack_unit].filter(Boolean).join(' '))}
-                </p>
-              )}
-              
-              {/* Star Rating Widget + Share inline */}
-              <div className="meta-rating-share">
-                <RatingSummary rating={product.average_rating} reviewsCount={product.reviews_count} />
+              <div className="product-title-row">
+                <h1 className="product-title-text">
+                  <span>{primaryName}</span>
+                  {secondaryName && <span className="product-title-text__secondary">{secondaryName}</span>}
+                </h1>
                 <ShareButton />
               </div>
-              
-              {/* Product Short Description */}
-              {(purchaseDisabled || product.short_description) && (
-                <p className="product-short-desc">{purchaseDisabled ? t('demoCatalogNote') : product.short_description}</p>
-              )}
-            </div>
 
-            {/* Highlights List */}
-            <HighlightsSection specifications={product.specifications} />
+              {/* Compact meta strip: Brand, Rating, Pack Size & Unit Rate */}
+              <div className="product-meta-strip">
+                {product.brand && <span className="product-brand-tag">{product.brand}</span>}
+                <RatingSummary rating={product.average_rating} reviewsCount={product.reviews_count} />
+                {activePackLabel && (
+                  <span className="product-pack-chip">{activePackLabel}</span>
+                )}
+              </div>
+
+              {/* Product Short Description or Listing Notice */}
+              {(purchaseDisabled || testListing) ? (
+                <div className="product-listing-notice" role="note">
+                  <Info size={16} aria-hidden="true" className="product-listing-notice__icon" />
+                  <span>{purchaseDisabled ? t('demoCatalogNote') : testNote}</span>
+                </div>
+              ) : product.short_description ? (
+                <p className="product-short-desc">{product.short_description}</p>
+              ) : null}
+            </div>
 
             {/* Dynamic Variant Selector */}
             <VariantSelector
@@ -367,62 +404,57 @@ export default function ProductDetails() {
             />
 
             {/* Privileged Stock & Last Movement Date Display */}
-            {isAuthenticated && (role === 'admin' || role === 'supplier') && activeVariant && (
-              <div className="product-details__admin-stock-box" style={{
-                background: 'var(--color-bg-hover)',
-                border: '1px solid var(--color-border)',
-                borderRadius: 'var(--radius-md)',
-                padding: '16px',
-                margin: '16px 0',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '8px'
-              }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span style={{ fontSize: '12px', fontWeight: '600', color: 'var(--color-text-muted)', letterSpacing: '0.5px' }}>{t('currentStock')}</span>
-                  <span style={{ 
-                    fontWeight: '700', 
-                    fontSize: '15px',
-                    color: activeVariant.available_stock === 0 ? 'var(--color-danger)' : activeVariant.available_stock <= activeVariant.reorder_level ? 'var(--color-warning)' : 'var(--color-success)'
-                  }}>
+            {showAdminStock && (
+              <div className="product-details__admin-stock-box">
+                <div className="product-details__admin-stock-row">
+                  <span className="product-details__admin-stock-label">{t('currentStock')}</span>
+                  <span className={`product-details__admin-stock-val ${stockLevelClass}`}>
                     {activeVariant.available_stock} Units
                   </span>
                 </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span style={{ fontSize: '12px', fontWeight: '600', color: 'var(--color-text-muted)', letterSpacing: '0.5px' }}>{t('lastMovementDate')}</span>
-                  <span style={{ fontSize: '13px', fontWeight: '500', color: 'var(--color-text)' }}>
-                    {activeVariant.last_movement_date 
-                      ? new Date(activeVariant.last_movement_date).toLocaleString('en-IN') 
-                      : (activeVariant.last_restock_date 
-                          ? new Date(activeVariant.last_restock_date).toLocaleString('en-IN') 
-                          : 'None Recorded')}
+                <div className="product-details__admin-stock-row">
+                  <span className="product-details__admin-stock-label">{t('lastMovementDate')}</span>
+                  <span className="product-details__admin-stock-date">
+                    {activeVariant.last_movement_date
+                      ? new Date(activeVariant.last_movement_date).toLocaleString('en-IN')
+                      : (activeVariant.last_restock_date
+                        ? new Date(activeVariant.last_restock_date).toLocaleString('en-IN')
+                        : 'None Recorded')}
                   </span>
                 </div>
               </div>
             )}
 
-            {/* Sticky/Conversion Buy Box */}
-            <BuyBox
-              product={product}
-              selectedVariant={activeVariant}
-              quantity={quantity}
-              onQuantityChange={setQuantity}
-              onAddToCart={handleAddToCart}
-              onBuyNow={handleBuyNow}
-              isAdding={isAdding}
-              shipping={product.shipping}
-              warranty={product.warranty}
-              purchaseDisabled={purchaseDisabled}
-            />
+            {/* Conversion Buy Box */}
+            <div ref={buyBoxRef}>
+              <BuyBox
+                product={product}
+                selectedVariant={activeVariant}
+                quantity={quantity}
+                onQuantityChange={setQuantity}
+                onAddToCart={handleAddToCart}
+                onBuyNow={handleBuyNow}
+                isAdding={isAdding}
+                shipping={product.shipping}
+                warranty={product.warranty}
+                purchaseDisabled={purchaseDisabled}
+                packLabel={activePackLabel}
+                unitPriceLabel={activeUnitPrice}
+                testListing={testListing}
+              />
+            </div>
+
+            {/* Highlights List */}
+            <HighlightsSection specifications={product.specifications} />
           </div>
         </div>
 
         {/* Bottom Section: Badges and Detailed Tabs */}
         <div className="product-details-bottom">
-          <TrustBadges product={product} />
+          {!testListing && <TrustBadges product={product} />}
 
           <ProductTabs
-            description={purchaseDisabled ? t('demoCatalogNote') : product.description}
+            description={purchaseDisabled ? t('demoCatalogNote') : testListing ? testNote : product.description}
             specifications={product.specifications}
             warranty={product.warranty}
             shipping={product.shipping}
@@ -430,7 +462,11 @@ export default function ProductDetails() {
         </div>
 
         {/* Reviews Section */}
-        <div className="product-details-page__reviews">
+        <section
+          id="product-reviews"
+          className={`product-details-page__reviews${canReview && !loading ? ' product-details-page__reviews--with-form' : ''}`}
+          aria-label={t('reviews')}
+        >
           <ReviewsSection
             reviews={reviews}
             loading={reviewsLoading}
@@ -447,7 +483,7 @@ export default function ProductDetails() {
           {canReview && !loading && (
             <ReviewForm productId={productId} onSubmitSuccess={refreshReviews} />
           )}
-        </div>
+        </section>
 
         {/* Dynamic Recommendations Rails */}
         <RecommendationRails productId={product.product_id} />
@@ -455,13 +491,14 @@ export default function ProductDetails() {
         {/* Mobile Sticky Bottom Purchase Panel */}
         <StickyPurchaseBar
           productName={primaryName}
-          price={activeVariant ? activeVariant.selling_price : product.selling_price}
+          price={activePrice}
           selectedVariantDesc={selectedVariantDesc}
           isOutOfStock={activeVariant ? activeVariant.available_stock <= 0 : false}
           onAddToCart={() => handleAddToCart(quantity)}
           onBuyNow={() => handleBuyNow(quantity)}
           loading={isAdding}
           purchaseDisabled={purchaseDisabled}
+          visible={showStickyBar}
         />
       </div>
     </PageLayout>

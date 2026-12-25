@@ -1,5 +1,5 @@
-import './StickyPurchaseBar.css';
 import { useLanguage } from '../../context/useLanguage.js';
+import './StickyPurchaseBar.css';
 
 export default function StickyPurchaseBar({
   productName,
@@ -9,7 +9,8 @@ export default function StickyPurchaseBar({
   onAddToCart,
   onBuyNow,
   loading = false,
-  purchaseDisabled = false
+  purchaseDisabled = false,
+  visible = true
 }) {
   const { t } = useLanguage();
 
@@ -18,7 +19,7 @@ export default function StickyPurchaseBar({
   if (purchaseDisabled) return null;
 
   return (
-    <div className="sticky-purchase-bar-wrapper">
+    <div className={`sticky-purchase-bar-wrapper${visible ? ' is-visible' : ''}`} aria-hidden={!visible}>
       <div className="sticky-purchase-bar-content">
         <div className="sticky-bar-info">
           <p className="sticky-bar-title">{productName}</p>
@@ -31,18 +32,20 @@ export default function StickyPurchaseBar({
         </div>
         <div className="sticky-bar-actions">
           <button
-            className="sticky-action-btn secondary"
+            type="button"
+            className="sticky-action-btn primary"
             disabled={isOutOfStock || loading || purchaseDisabled}
             onClick={onAddToCart}
           >
-            {purchaseDisabled ? t('notForSaleYet') : t('addToCart')}
+            {purchaseDisabled ? t('orderingAtLaunch') : t('addToCart')}
           </button>
           <button
-            className="sticky-action-btn primary"
+            type="button"
+            className="sticky-action-btn secondary"
             disabled={isOutOfStock || loading || purchaseDisabled}
             onClick={onBuyNow}
           >
-            {purchaseDisabled ? t('orderingAtLaunch') : t('buyNow')}
+            {purchaseDisabled ? t('notForSaleYet') : t('buyNow')}
           </button>
         </div>
       </div>

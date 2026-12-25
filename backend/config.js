@@ -130,7 +130,19 @@ const validateEnvironment = (env = process.env) => {
   return { database: 'supabase-postgresql' };
 };
 
+// Serverless instances must not reserve a Supabase session between requests.
+// The adapter uses unnamed queries and pins a client for each explicit transaction.
+function apiDatabaseUrl(env = process.env) {
+  if (env.VERCEL !== '1') return env.DATABASE_URL;
+  const url = new URL(env.DATABASE_URL);
+  if (!url.hostname.toLowerCase().endsWith('.pooler.supabase.com') ||
+      (url.port && url.port !== '5432')) return env.DATABASE_URL;
+  url.port = '6543';
+  return url.href;
+}
+
 module.exports = {
+  apiDatabaseUrl,
   validateEnvironment,
   isPostgresUrl,
   isSupabasePostgresUrl,

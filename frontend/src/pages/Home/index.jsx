@@ -1,3 +1,4 @@
+import { StoreHighlights } from './StoreHighlights.jsx';
 import { addGuest } from '../../lib/guestBasket.js';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -22,6 +23,12 @@ import { ALL_CATEGORIES } from '../../constants/categories.js';
 import './index.css';
 
 const ALL_TAB = { ...ALL_CATEGORIES, id: 0 };
+function toggleValue(list, item) {
+  const selected = new Set(list.split(',').filter(Boolean));
+  if (selected.has(item)) selected.delete(item);
+  else selected.add(item);
+  return [...selected].join(',');
+}
 const DEBOUNCE_MS = 300;
 const SIDEBAR_COLLAPSED_STORAGE_KEY = 'sidebarCollapsed';
 
@@ -81,14 +88,16 @@ export default function Home() {
     if (categorySlug) current.set('category', categorySlug);
     const next = update(current);
     const category = next.get('category');
-    next.delete('category');
-    navigate({ pathname: category && category !== 'all' ? categoryPath(category) : '/', search: next.toString() });
+    const single = category && category !== 'all' && !category.includes(',') && !next.has('q');
+    if (single || category === 'all') next.delete('category');
+    const pathname = single ? categoryPath(category) : next.size ? '/search' : '/';
+    navigate({ pathname, search: next.toString() }, { replace: !!searchParams.get('q') && next.has('q') && searchParams.get('q') !== next.get('q') });
   }, [categorySlug, navigate, searchParams]);
   const q = searchParams.get('q') || '';
   const activeCategory = categorySlug || searchParams.get('category') || 'all';
   const selected = categoryTabs.find(tab => tab.slug === activeCategory);
   const filtered = hasFilters(searchParams);
-  const page = activeCategory === 'all' ? { ...homePage(STORE.phone), index: !filtered }
+  const page = activeCategory === 'all' || activeCategory.includes(',') ? { ...homePage(STORE.phone), index: !filtered && activeCategory === 'all' }
     : loading || categoriesLoading ? undefined
       : selected ? categoryPage(selected, !filtered && products.some(isPublicProduct)) : null;
   useStoreSeo(page);
@@ -377,8 +386,8 @@ export default function Home() {
       category: activeCategory,
       sort: sortOption,
       brand: activeBrand || undefined,
-      minPrice: priceRange === 'under500' ? 0 : priceRange === '500-2000' ? 500 : priceRange === '2000-5000' ? 2000 : priceRange === '5000+' ? 5000 : undefined,
-      maxPrice: priceRange === 'under500' ? 500 : priceRange === '500-2000' ? 2000 : priceRange === '2000-5000' ? 5000 : undefined,
+      minPrice: priceRange === '50-100' ? 50 : priceRange === '100+' ? 100 : priceRange === 'under500' ? 0 : priceRange === '500-2000' ? 500 : priceRange === '2000-5000' ? 2000 : priceRange === '5000+' ? 5000 : undefined,
+      maxPrice: priceRange === 'under50' ? 49.99 : priceRange === '50-100' ? 99.99 : priceRange === 'under500' ? 500 : priceRange === '500-2000' ? 2000 : priceRange === '2000-5000' ? 5000 : undefined,
       rating: minRating || undefined,
       stock: inStock ? 'true' : undefined
     };
@@ -432,8 +441,8 @@ export default function Home() {
     if (priceRange) count++;
     if (minRating != null) count++;
     if (inStock) count++;
-    if (activeBrand) count++;
-    if (activeCategory && activeCategory !== 'all') count++;
+    if (activeBrand) count += activeBrand.split(',').length;
+    if (activeCategory && activeCategory !== 'all') count += activeCategory.split(',').length;
     return count;
   }, [priceRange, minRating, inStock, activeBrand, activeCategory]);
 
@@ -447,10 +456,11 @@ export default function Home() {
       try {
         const detail = await getProduct(product.product_id);
         const active = detail.variants?.filter(v => v.status === 'active' && Number(v.available_stock) > 0);
-        addGuest(detail, active?.find(v => Number(v.is_default) === 1) || active?.[0], 1);
+        addGuest(detail, product.variant_id ? active?.find(v=>v.variant_id===product.variant_id) : active?.find(v=>Number(v.is_default)===1) || active?.[0], 1);
         showToast('success', product.product_name + ' ✓');
       } catch (err) {
         showToast('error', err.message);
+        return false;
       } finally {
         setAddingProductId(null);
       }
@@ -465,9 +475,9 @@ export default function Home() {
         activeCartId = newCart.cart_id ?? newCart.id;
         setCartId(activeCartId);
       }
-      await addCartItem({ cart_id: activeCartId, product_id: product.product_id, quantity: 1 });
+      await addCartItem({ cart_id: activeCartId, product_id: product.product_id, variant_id: product.variant_id, quantity: 1 });
       incrementCount(1);
-      showToast('success', `${product.product_name} added to cart!`);
+      showToast('success', product.product_name + ' ✓');
 
       // Telemetry: add_to_cart
       trackEvent('add_to_cart', {
@@ -477,6 +487,7 @@ export default function Home() {
       });
     } catch (err) {
       showToast('error', extractErrorMessage(err, 'Failed to add item to cart.'));
+      return false;
     } finally {
       setAddingProductId(null);
     }
@@ -491,17 +502,10 @@ export default function Home() {
     return !!q.trim();
   }, [q]);
 
-  // Facets should describe the current search results, not the whole store.
-  // Keep the selected category visible so shoppers can always clear it.
-  const visibleCategoryTabs = useMemo(() => {
-    if (!hasActiveSearch) return categoryTabs;
-    const matchingNames = new Set(products.map((product) => product.category_name || product.category).filter(Boolean));
-    const selectedCategory = categoryTabs.find((category) => category.slug === activeCategory);
-    if (selectedCategory) matchingNames.add(selectedCategory.name);
-    return categoryTabs.filter((category) => category.slug === 'all' || matchingNames.has(category.name));
-  }, [hasActiveSearch, products, categoryTabs, activeCategory]);
-
-  // ── Derived: show Hero only when no active search/filter ─────────────────
+  const visibleCategoryTabs = categoryTabs;
+  const toggleCategory = slug => setActiveCategory(slug === 'all' ? 'all' : toggleValue(activeCategory === 'all' ? '' : activeCategory, slug) || 'all');
+  const toggleBrand = name => setBrand(toggleValue(activeBrand, name));
+  const browsing = hasActiveFilters || hasActiveSearch || sortOption !== 'relevance';
 
   return (
     <PageLayout>
@@ -516,7 +520,7 @@ export default function Home() {
         categoriesError={categoriesError}
         onRetryCategories={() => setCategoryRetryCount((count) => count + 1)}
         activeCategory={activeCategory}
-        setActiveCategory={setActiveCategory}
+        setActiveCategory={toggleCategory}
         isFiltersOpen={mobileFiltersOpen || (window.innerWidth > 992 && showFiltersSidebar)}
         isSortOpen={mobileSortOpen}
         activeFiltersCount={activeFiltersCount}
@@ -531,49 +535,16 @@ export default function Home() {
       />
 
       <div className="container">
-        {!hasActiveSearch && (
-          <section className="home-village-strip" aria-label="Village and hill-station dispatch">
-            <div className="home-village-strip__art" aria-hidden="true">
-              <svg viewBox="0 0 64 44" fill="none">
-                <circle cx="48" cy="12" r="6" fill="#E9A23B" fillOpacity="0.85" />
-                <path d="M2 40L20 17L34 31L46 21L62 40H2Z" fill="#4E8B62" fillOpacity="0.22" />
-                <path d="M12 40L29 22L44 36L52 29L62 40H12Z" fill="#173F35" fillOpacity="0.88" />
-                <path d="M12 10C7 11 4 15 3 21C8 21 12 17 12 10Z" fill="#A3D977" />
-              </svg>
-            </div>
-            <div className="home-village-strip__copy">
-              <div className="home-village-strip__badge">
-                <span className="home-village-strip__pulse" aria-hidden="true" />
-                <span>
-                  {language === 'mr'
-                    ? 'कशेळे व डोंगरमाथा ताजी डिलिव्हरी'
-                    : language === 'hi'
-                      ? 'कशेले और पहाड़ी क्षेत्र ताज़ा डिलीवरी'
-                      : 'Kashele & Foothills Dispatch'}
-                </span>
-              </div>
-              <p className="home-village-strip__text">
-                {language === 'mr'
-                  ? 'गावरान किराणा, ताजी धान्ये आणि घरगुती साहित्य थेट दारात.'
-                  : language === 'hi'
-                    ? 'गाँव का ताज़ा किराना, अनाज और रोज़मर्रा का सामान सीधे घर पर।'
-                    : 'Handpicked village staples, fresh grains, and daily essentials delivered to your doorstep.'}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setInStock(!inStock)}
-              className={`home-village-strip__action ${inStock ? 'home-village-strip__action--active' : ''}`}
-              aria-pressed={inStock}
-            >
-              {language === 'mr'
-                ? (inStock ? 'सर्व वस्तू पहा' : 'ताज्या उपलब्ध वस्तू')
-                : language === 'hi'
-                  ? (inStock ? 'सभी वस्तुएँ देखें' : 'ताज़ा उपलब्ध स्टॉक')
-                  : (inStock ? 'Show all items' : 'Fresh in-stock')}
+        {!browsing && isAuthenticated && <button className="shop-shortcut" onClick={()=>navigate('/shopping')}>{language==='mr'?'पुन्हा खरेदी · आवडत्या वस्तू · याद्या':language==='hi'?'फिर से खरीदें · पसंदीदा · सूचियाँ':'Buy again · Favourites · Lists'}  →</button>}
+        {browsing ? (
+          <div className="result-heading">
+            <button type="button" onClick={() => {setSearchQuery(''); navigate('/');}}>
+              ← {language==='mr'?'मुख्यपृष्ठ':language==='hi'?'होम':'Home'}
             </button>
-          </section>
-        )}
+            <h2>{q ? (language==='mr'?'शोध परिणाम':language==='hi'?'खोज के नतीजे':'Search results') + ' · ' + q
+              : (language==='mr'?'निवडलेल्या वस्तू':language==='hi'?'चुने हुए उत्पाद':'Filtered products')}</h2>
+          </div>
+        ) : !loading && !error && <StoreHighlights products={products} />}
         <div className={`home-layout ${showFiltersSidebar ? 'home-layout--with-sidebar' : ''}`}>
           {/* Filter Sidebar */}
           <FilterSidebar
@@ -588,25 +559,20 @@ export default function Home() {
             isOpen={mobileFiltersOpen}
             onClose={() => setMobileFiltersOpen(false)}
             onOpenSort={openMobileSort}
-            onOpenSort={() => {
-              setMobileFiltersOpen(false);
-              setMobileSortOpen(true);
-            }}
             
             categories={visibleCategoryTabs.filter(c => c.slug !== 'all')}
             activeCategory={activeCategory}
-            onCategoryChange={setActiveCategory}
+            onCategoryChange={toggleCategory}
             brands={facets.brands}
             activeBrand={activeBrand}
-            onBrandChange={setBrand}
+            onBrandChange={toggleBrand}
             loadingFacets={loading}
-            searchActive={hasActiveSearch}
-            searchProducts={products}
           />
 
           {/* Main content area */}
           <div className="home-layout__main">
             {/* Sort bar above grid */}
+            {!browsing && <h2 id="catalogue">{t('products')}</h2>}
             <div className="home-sort-bar">
               {!loading && totalCount > 0 && (
                 <p className="home-sort-bar__count" aria-live="polite">
@@ -645,7 +611,7 @@ export default function Home() {
             </div>
 
             {/* Active Chips Row */}
-            <ActiveChips />
+            <ActiveChips categories={categoryTabs} activeCategory={activeCategory} setSearchParams={setSearchParams} clearAllFilters={handleClearAll} />
 
             {/* Search Intent Notification Banner */}
             {activeIntent && (

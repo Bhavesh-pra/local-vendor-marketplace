@@ -6,6 +6,18 @@ const { validateCouponAndCalculateDiscount } = require('../services/couponServic
 const createCouponController = (database) => ({
 
   // ─── POST /coupons/validate ───────────────────────────────────────────────
+  // Only advertise codes the shop explicitly opts into publishing.
+  publicCoupons: async (_req, res) => {
+    const codes = (process.env.PUBLIC_COUPON_CODES || '').split(',').map(code => code.trim()).filter(Boolean).slice(0, 10);
+    if (!codes.length) return res.json([]);
+    const coupons = await database.all(`
+      SELECT coupon_code, coupon_type, discount_value, min_order_value, max_discount_amount, expiration_date
+      FROM coupons c WHERE promotion IS NULL AND status='active' AND coupon_code IN (${codes.map(() => '?').join(',')})
+      AND (usage_limit IS NULL OR usage_limit > (SELECT count(*) FROM coupon_redemptions r WHERE r.coupon_id=c.coupon_id))
+      ORDER BY coupon_id DESC`, codes);
+    res.json(coupons.filter(c => !c.expiration_date || Date.parse(c.expiration_date + 'T23:59:59.999') >= Date.now()));
+  },
+
   validateCoupon: async (req, res) => {
     try {
       const { coupon_code, cart_id } = req.body;
@@ -15,6 +27,7 @@ const createCouponController = (database) => ({
       }
 
       const result = await validateCouponAndCalculateDiscount(database, req.userId, cart_id, coupon_code);
+      delete result.profit;delete result.net;
       res.json(result);
     } catch (err) {
       res.status(500).json({ valid: false, message: 'Unable to complete this operation. Please try again.' });
@@ -24,7 +37,7 @@ const createCouponController = (database) => ({
   // ─── GET /admin/coupons ───────────────────────────────────────────────────
   getAllCoupons: async (req, res) => {
     try {
-      const coupons = await database.all(`SELECT * FROM coupons ORDER BY created_at DESC`);
+      const coupons = await database.all(`SELECT * FROM coupons WHERE promotion IS NULL AND club_owner IS NULL ORDER BY created_at DESC`);
       if (coupons.length === 0) return res.json([]);
 
       const couponIds = coupons.map((coupon) => coupon.coupon_id);
@@ -81,6 +94,11 @@ const createCouponController = (database) => ({
         return res.status(400).json({ message: 'coupon_code, coupon_type, and discount_value are required.' });
       }
 
+      if(typeof coupon_code!=='string'||!coupon_code.trim()||coupon_code.trim().length>64||
+        !Number.isFinite(Number(discount_value))||Number(discount_value)<0||
+        (coupon_type==='percentage'&&Number(discount_value)>100)){
+        return res.status(400).json({message:'Check the coupon code and amount.'});
+      }
       const validTypes = ['fixed', 'percentage', 'free_shipping'];
       if (!validTypes.includes(coupon_type)) {
         return res.status(400).json({ message: 'Invalid coupon_type. Must be: fixed, percentage, or free_shipping.' });
@@ -90,7 +108,7 @@ const createCouponController = (database) => ({
         `INSERT INTO coupons (coupon_code, coupon_type, discount_value, min_order_value, max_discount_amount, usage_limit, per_user_limit, expiration_date, status)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
-          coupon_code,
+          coupon_code.trim().toUpperCase(),
           coupon_type,
           discount_value,
           min_order_value || 0,
@@ -143,6 +161,8 @@ const createCouponController = (database) => ({
         return res.status(404).json({ message: 'Coupon not found.' });
       }
 
+      if(coupon.club_owner!=null)return res.status(403).json({message:'Private rewards cannot be edited.'});
+      if(coupon.promotion)return res.status(400).json({message:'Use the promotions editor.'});
       // Check if coupon has redemptions — block coupon_type and discount_value changes
       const { count } = await database.get(
         `SELECT COUNT(*) AS count FROM coupon_redemptions WHERE coupon_id = ?`,
@@ -158,6 +178,11 @@ const createCouponController = (database) => ({
         }
       }
 
+      const type=req.body.coupon_type??coupon.coupon_type;
+      const amount=Number(req.body.discount_value??coupon.discount_value);
+      if(!Number.isFinite(amount)||amount<0||(type==='percentage'&&amount>100)){
+        return res.status(400).json({message:'Check the coupon amount.'});
+      }
       // Build dynamic update for allowed fields
       const allowedFields = ['status', 'expiration_date', 'usage_limit', 'per_user_limit'];
       const updates = [];

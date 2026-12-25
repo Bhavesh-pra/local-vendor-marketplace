@@ -20,15 +20,19 @@ const copy = {
   },
 };
 
-export function InstallApp({ language }) {
+export function InstallApp({ language, alwaysShow = false }) {
   const state = useSyncExternalStore(subscribeInstall, getInstallState);
   const dialog = useRef(null);
   const titleId = useId();
   const platform = appPlatform(navigator);
   const text = copy[language] || copy.en;
   const label = <><Download size={16} aria-hidden="true" />{text.title}</>;
-  if (platform === 'android') return <a className="download-app" href={apk} download>{label}</a>;
-  if (state === 'installed') return null;
+  if (!alwaysShow && state === 'installed' && platform !== 'android') return null;
+  const guidance = {
+    en: 'Android may warn about APKs downloaded outside Google Play. Keep Play Protect on. If it flags the file as harmful, stop. To upgrade, open the latest signed APK and choose Update without uninstalling.',
+    mr: 'Google Play बाहेरून APK घेताना Android इशारा देऊ शकते. Play Protect चालू ठेवा. फाइल हानिकारक असल्यास थांबा. जुने अ‍ॅप न काढता नवीन APK उघडून अपडेट निवडा.',
+    hi: 'Google Play के बाहर से APK डाउनलोड करने पर चेतावनी आ सकती है। Play Protect चालू रखें। फ़ाइल हानिकारक बताई जाए तो रुकें। पुराना ऐप हटाए बिना नया APK खोलकर अपडेट चुनें।',
+  }[language];
   const ios = platform === 'ios';
   return (
     <>
@@ -41,13 +45,14 @@ export function InstallApp({ language }) {
             onClick={() => dialog.current.close()}><X size={21} /></button>
           <img src="/hariom-basket.png" width="66" height="70" alt="" />
           <h2 id={titleId}>{ios ? text.heading : 'HariOm Kirana'}</h2>
+          {!ios && <p>{guidance}</p>}
           {!ios && <div className="app-guide__options">
             <a href={apk} download className="download-app"><Download size={17} aria-hidden="true" />Android APK</a>
             {state === 'ready' && <button type="button" className="app-guide__web"
               onClick={() => { dialog.current.close(); promptInstall().catch(() => dialog.current?.showModal()); }}>{text.web}</button>}
           </div>}
-          {!ios && <h3>iPhone / iPad</h3>}
-          <ol>{text.steps.map(step => <li key={step}>{step}</li>)}</ol>
+          {!ios && platform !== 'android' && <h3>iPhone / iPad</h3>}
+          {platform !== 'android' && <ol>{text.steps.map(step => <li key={step}>{step}</li>)}</ol>}
         </div>
       </dialog>
     </>
