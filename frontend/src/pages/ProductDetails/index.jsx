@@ -385,13 +385,13 @@ export default function ProductDetails() {
                 )}
               </div>
 
-              {/* Product Short Description or Listing Notice */}
-              {(purchaseDisabled || testListing) ? (
+              {/* Product Short Description or Demo Listing Notice */}
+              {purchaseDisabled ? (
                 <div className="product-listing-notice" role="note">
                   <Info size={16} aria-hidden="true" className="product-listing-notice__icon" />
-                  <span>{purchaseDisabled ? t('demoCatalogNote') : testNote}</span>
+                  <span>{t('demoCatalogNote')}</span>
                 </div>
-              ) : product.short_description ? (
+              ) : !testListing && product.short_description ? (
                 <p className="product-short-desc">{product.short_description}</p>
               ) : null}
             </div>
